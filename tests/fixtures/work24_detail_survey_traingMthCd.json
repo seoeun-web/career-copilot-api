@@ -1,0 +1,286 @@
+[
+ {
+  "trprId": "AIG20250000517746",
+  "title": "베이커리 실무과정 (식빵,소금빵,브리오슈,프레첼,베이글)",
+  "address": "서울 노원구",
+  "traingMthCd": "M1001",
+  "wkendSe": "3",
+  "inst": "한솔요리커피제과제빵아카데미"
+ },
+ {
+  "trprId": "AIG20250000519504",
+  "title": "요양보호사 자격증(간호조무사, 물리치료사, 작업치료사)",
+  "address": "서울 강서구",
+  "traingMthCd": "M1001",
+  "wkendSe": "2",
+  "inst": "아름다운세상만들기요양보호사교육원"
+ },
+ {
+  "trprId": "AIG20250000516289",
+  "title": "실무역량강화_한식요리실무(국,탕,찌개,반찬)",
+  "address": "서울 강서구",
+  "traingMthCd": "M1001",
+  "wkendSe": "3",
+  "inst": "한솔요리커피제과제빵아카데미 발산"
+ },
+ {
+  "trprId": "AIG20250000512701",
+  "title": "요양보호사 자격취득과정(사회복지사 자격증 소지자반)",
+  "address": "부산 해운대구",
+  "traingMthCd": "M1001",
+  "wkendSe": "3",
+  "inst": "주식회사양지요양보호사교육원"
+ },
+ {
+  "trprId": "AIG20250000533366",
+  "title": "요양보호사 국가자격증 양성과정_(사회복지사자격증 소지자반)",
+  "address": "부산 북구",
+  "traingMthCd": "M1001",
+  "wkendSe": "2",
+  "inst": "부경요양보호사교육원"
+ },
+ {
+  "trprId": "AIG20250000519336",
+  "title": "방수기능사자격취득과정",
+  "address": "부산 동래구",
+  "traingMthCd": "M1001",
+  "wkendSe": "3",
+  "inst": "대한건축기술학원"
+ },
+ {
+  "trprId": "AIG20240000475525",
+  "title": "[전산회계세무] 전산회계 1급 자격증 취득과정",
+  "address": "경기 성남시 분당구",
+  "traingMthCd": "M1001",
+  "wkendSe": "2",
+  "inst": "두드림컴퓨터학원"
+ },
+ {
+  "trprId": "AIG20260000545365",
+  "title": "[AI융복합과정] 편집디자인 포토샵&일러스트 실무. 디지털콘텐츠 제작 실무자 양성과정",
+  "address": "경기 성남시 분당구",
+  "traingMthCd": "M1001",
+  "wkendSe": "2",
+  "inst": "두드림컴퓨터학원"
+ },
+ {
+  "trprId": "AIG20240000475446",
+  "title": "[초보자도 딴다] 컴활2급_필기,실기 자격증취득과정",
+  "address": "경기 성남시 분당구",
+  "traingMthCd": "M1001",
+  "wkendSe": "2",
+  "inst": "두드림컴퓨터학원"
+ },
+ {
+  "trprId": "AIG20250000518738",
+  "title": "굴착기운전기능사취득과정(실기)",
+  "address": "전남광주 여수시",
+  "traingMthCd": "M1001",
+  "wkendSe": "3",
+  "inst": "여수중장비학원"
+ },
+ {
+  "trprId": "AIG20250000533705",
+  "title": "커피바리스타1급 자격증취득실기과정(핸드드립과 라떼아트)",
+  "address": "전남광주 서구",
+  "traingMthCd": "M1001",
+  "wkendSe": "3",
+  "inst": "류직업전문학교"
+ },
+ {
+  "trprId": "AIG20240000492534",
+  "title": "동력수상레저기구조종면허취득및실무과정",
+  "address": "전남광주 나주시",
+  "traingMthCd": "M1001",
+  "wkendSe": "2",
+  "inst": "사단법인대한수상안전교육협회광주전남지부"
+ },
+ {
+  "trprId": "AIG20250000518444",
+  "title": "기초 조리 집밥반찬",
+  "address": "강원 원주시",
+  "traingMthCd": "M1001",
+  "wkendSe": "3",
+  "inst": "남원주요리학원"
+ },
+ {
+  "trprId": "AIG20250000528588",
+  "title": "직업상담사 2급 자격증 취득과정(필기시험 대비)",
+  "address": "강원 강릉시",
+  "traingMthCd": "M1001",
+  "wkendSe": "1",
+  "inst": "강릉여성인력개발센터"
+ },
+ {
+  "trprId": "AIG20250000512030",
+  "title": "카페브런치자격증 실기",
+  "address": "강원 춘천시",
+  "traingMthCd": "M1001",
+  "wkendSe": "1",
+  "inst": "김희진 요리제과제빵바리스타 학원"
+ },
+ {
+  "trprId": "AIG20250000530389",
+  "title": "커피지도사 자격증 취득 과정",
+  "address": "제주 서귀포시",
+  "traingMthCd": "M1001",
+  "wkendSe": "3",
+  "inst": "강현주바리스타학원"
+ },
+ {
+  "trprId": "AIG20260000545039",
+  "title": "CAD활용 기초편_CADian활용",
+  "address": "제주 제주시",
+  "traingMthCd": "M1001",
+  "wkendSe": "1",
+  "inst": "(주)제주직업전문학교"
+ },
+ {
+  "trprId": "AIG20250000509901",
+  "title": "제빵기능사자격증취득 과정",
+  "address": "제주 제주시",
+  "traingMthCd": "M1001",
+  "wkendSe": "1",
+  "inst": "(사)CH부설제주직업전문학원"
+ },
+ {
+  "trprId": "AIG20240000483446",
+  "title": "《포토샵+상세페이지》 SNS 마케팅 및 온라인 쇼핑몰 운영을 위한 디자인",
+  "address": "인천 서해구",
+  "traingMthCd": "M1001",
+  "wkendSe": "3",
+  "inst": "연희직업전문학교(주)"
+ },
+ {
+  "trprId": "AIG20250000515887",
+  "title": "AI 기반 온라인 광고 영상콘텐츠 제작 및 편집",
+  "address": "부산 북구",
+  "traingMthCd": "M1001",
+  "wkendSe": "3",
+  "inst": "덕천미래컴퓨터학원"
+ },
+ {
+  "trprId": "AIG20250000510475",
+  "title": "온라인마케팅입문&실무과정(블로그,페이스북,인스타그램)",
+  "address": "전남광주 광산구",
+  "traingMthCd": "M1001",
+  "wkendSe": "3",
+  "inst": "비전컴퓨터학원"
+ },
+ {
+  "trprId": "AIG20250000520127",
+  "title": "PC정비(원격A/S)",
+  "address": "경기 부천시",
+  "traingMthCd": "M1001",
+  "wkendSe": "1",
+  "inst": "경인디지털컴퓨터학원"
+ },
+ {
+  "trprId": "AIG20250000520481",
+  "title": "온라인마케팅(블로그, 인스타그램, 유튜브)",
+  "address": "제주 제주시",
+  "traingMthCd": "M1001",
+  "wkendSe": "3",
+  "inst": "제주여성인력개발센터",
+  "trainTargetCd": "C0061"
+ },
+ {
+  "trprId": "AIG20250000506646",
+  "title": "요양보호사 국가자격 취득과정",
+  "address": "대전 동구",
+  "traingMthCd": "M1001",
+  "wkendSe": "3",
+  "inst": "국제요양보호사교육원",
+  "trainTargetCd": "C0061"
+ },
+ {
+  "trprId": "AIG20250000531564",
+  "title": "기초봉제입문",
+  "address": "대전 중구",
+  "traingMthCd": "M1001",
+  "wkendSe": "3",
+  "inst": "베이직패션학원",
+  "trainTargetCd": "C0061"
+ },
+ {
+  "trprId": "AIG20250000513552",
+  "title": "[국가자격] 컴퓨터활용능력 2급(이론+실기)",
+  "address": "부산 사하구",
+  "traingMthCd": "M1001",
+  "wkendSe": "3",
+  "inst": "새동아직업전문학교",
+  "trainTargetCd": "C0061"
+ },
+ {
+  "trprId": "AIG20250000505458",
+  "title": "제빵기능사자격증 취득과정(실기)",
+  "address": "서울 관악구",
+  "traingMthCd": "M1001",
+  "wkendSe": "3",
+  "inst": "한솔요리커피바리스타제과제빵학원",
+  "trainTargetCd": "C0061"
+ },
+ {
+  "trprId": "AIG20260000543935",
+  "title": "컴활1급[필기실기] & 총무관리원",
+  "address": "경남 양산시",
+  "traingMthCd": "M1001",
+  "wkendSe": "3",
+  "inst": "양산미래직업학교",
+  "trainTargetCd": "C0061"
+ },
+ {
+  "trprId": "AIG20250000502542",
+  "title": "한식조리기능사 (실기+실전모의고사)",
+  "address": "서울 동대문구",
+  "traingMthCd": "M1001",
+  "wkendSe": "3",
+  "inst": "제일요리아카데미학원",
+  "trainTargetCd": "C0061"
+ },
+ {
+  "trprId": "AIG20250000521074",
+  "title": "굴착기자격증실기(60A)",
+  "address": "울산 북구",
+  "traingMthCd": "M1001",
+  "wkendSe": "3",
+  "inst": "이화중장비학원",
+  "trainTargetCd": "C0061"
+ },
+ {
+  "trprId": "ACG20263001504075",
+  "title": "NCS기반의 고객감성 CS교육",
+  "address": "경기 수원시 권선구",
+  "traingMthCd": "M2005",
+  "wkendSe": "9",
+  "inst": "한국공동주택교육진흥원원격평생교육원",
+  "trainTargetCd": "C0031"
+ },
+ {
+  "trprId": "ACG20263001407528",
+  "title": "챗GPT와 유튜브로 완성하는 우리 회사 브랜딩 전략",
+  "address": "서울 구로구",
+  "traingMthCd": "M2005",
+  "wkendSe": "9",
+  "inst": "에듀윌원격국비교육원",
+  "trainTargetCd": "C0031"
+ },
+ {
+  "trprId": "ACG20263001488869",
+  "title": "알아두면 편리한 의료정보관리 실무",
+  "address": "서울 강남구",
+  "traingMthCd": "M2005",
+  "wkendSe": "9",
+  "inst": "윈스펙원격평생교육원",
+  "trainTargetCd": "C0031"
+ },
+ {
+  "trprId": "ACG20263001463713",
+  "title": "식품품질관리 실무",
+  "address": "부산 부산진구",
+  "traingMthCd": "M2005",
+  "wkendSe": "9",
+  "inst": "러닝플러스 주식회사",
+  "trainTargetCd": "C0031"
+ }
+]

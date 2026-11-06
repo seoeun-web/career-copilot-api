@@ -1,0 +1,11 @@
+{
+ "_설명": "고용24 상세 API traingMthCd → 수업 방식(delivery). source: official=공식 코드표, observed=실제 과정 페이지로 확인한 관찰 기반. 여기에 없는 코드는 '확인 불가'로 표시하고 로그에 남긴다.",
+ "methods": {
+  "M1001": {"label": "일반과정", "delivery": "대면", "source": "official"},
+  "M1005": {"label": "인터넷과정", "delivery": "원격", "source": "official"},
+  "M1010": {"label": "혼합과정(BL)", "delivery": "혼합", "source": "official"},
+  "M1014": {"label": "스마트혼합훈련(집체+비대면 원격)", "delivery": "혼합", "source": "official"},
+  "M2005": {"label": "공식 표에 없음 (근로자원격훈련 과정에서 관찰)", "delivery": "원격", "source": "observed"}
+ },
+ "delivery_order": ["대면", "혼합", "확인 불가", "원격"]
+}

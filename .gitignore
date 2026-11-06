@@ -1,0 +1,27 @@
+# 비밀 정보: 절대 업로드 금지 (.env.example 은 빈 값이라 올림)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# 로컬 환경·캐시
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+healthcheck_report.md
+
+# 백업·로컬 전용 파일 (초기 실험 스크립트와 응답 원본)
+*.bak
+/job_search.py
+/job_detail.py
+/*.xml
+
+# 외부 명세 원본 (공공데이터포털에서 받은 파일, 담당자 연락처 포함). 필요하면 포털에서 다시 받음
+docs/*.docx
+docs/*.pdf
+
+# 공고문 원본 PDF (사람이 넣는 원본, 정리본 JSON만 올림)
+data/announcements/raw/**
+!data/announcements/raw/.keep

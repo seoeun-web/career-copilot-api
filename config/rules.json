@@ -1,0 +1,15 @@
+{
+ "_설명": "판단 기준값. CLAUDE.md '구분 불가 기간'과 급수별 일정 처리 참고",
+ "unsplit_max_days": 7,
+ "pro_grade_specific_series": [
+  "66",
+  "49",
+  "50",
+  "43"
+ ],
+ "training_detail_top_n": 15,
+ "training_detail_concurrency": 5,
+ "training_detail_max": 45,
+ "training_list_max_pages": 5,
+ "training_default_days": 92
+}

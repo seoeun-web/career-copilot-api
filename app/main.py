@@ -1,0 +1,542 @@
+"""공공 API 중계 서버 (Dify 커스텀 도구용)."""
+from __future__ import annotations
+
+import json
+import os
+import logging
+import secrets
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Security
+from fastapi.security import APIKeyHeader
+from pydantic import BaseModel, Field
+
+from app import schedule as S
+from app import sources as src
+
+log = logging.getLogger("training")
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _load_dotenv():
+    env = ROOT / ".env"
+    if env.exists():
+        for line in env.read_text(encoding="utf-8").splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                k, v = line.split("=", 1)
+                os.environ.setdefault(k.strip(), v.strip())
+
+
+def _json(name):
+    return {k: v for k, v in json.loads((ROOT / "config" / name).read_text(encoding="utf-8")).items()
+            if not k.startswith("_")}
+
+
+_load_dotenv()
+CATEGORIES = _json("exam_categories.json")
+RULES = _json("rules.json")
+S.UNSPLIT_MAX_DAYS = int(RULES["unsplit_max_days"])
+GRADE_SPECIFIC_SERIES = set(RULES["pro_grade_specific_series"])
+SERIES_NOTE = "계열(seriesCd) 단위 일정이라 급수·분야별 차이는 반영되지 않음"
+MAX_QUALS = 5
+SOURCES = {  # source_type → (출처 이름, 공식 사이트, 등급)
+    "tech": ("한국산업인력공단 국가자격 시험일정 조회 서비스 (공공데이터포털)", "https://www.q-net.or.kr", 1),
+    "pro": ("한국산업인력공단 국가전문자격 시험 시행일정 조회 서비스", "https://www.q-net.or.kr", 1),
+    "kuksiwon": ("한국보건의료인국가시험원 시험일정 정보 (공공데이터포털)", "https://www.kuksiwon.or.kr", 2),
+}
+
+app = FastAPI(
+    title="커리어 코칭 공공 API 중계 서버",
+    version="0.2.0",
+    description="대학생 커리어 코칭 에이전트용 도구. 공공 API 결과를 서버에서 필터링·날짜 계산까지 끝낸 JSON으로 돌려준다. "
+                "날짜·상태 판단은 이 서버의 결과를 그대로 사용하고, 값이 null이면 '공식 사이트에서 확인 필요'로 안내할 것.",
+    servers=[{"url": os.environ["PUBLIC_BASE_URL"]}] if os.environ.get("PUBLIC_BASE_URL") else None,
+)
+
+@app.get("/health", include_in_schema=False)
+def health():
+    """배포 서비스의 헬스체크용. 키 없이 접근 가능하고 외부 API는 호출하지 않는다."""
+    return {"status": "ok"}
+
+
+
+_api_key = APIKeyHeader(name="X-API-Key", auto_error=False, description="서버 접근 키 (.env의 SERVER_API_KEY)")
+
+
+def require_key(key: str | None = Security(_api_key)):
+    expected = os.environ.get("SERVER_API_KEY")
+    if not expected:
+        raise HTTPException(503, "서버에 SERVER_API_KEY가 설정되지 않음")
+    if not key or not secrets.compare_digest(key, expected):
+        raise HTTPException(401, "X-API-Key가 없거나 올바르지 않음")
+
+
+
+@app.get("/health/upstream", include_in_schema=False, dependencies=[Depends(require_key)])
+def health_upstream():
+    """배포된 서버(해외 리전 등)에서 각 공공 API가 실제로 응답하는지 점검. 키 필요, 외부 API 호출함."""
+    from app import healthcheck as hc
+    results, warnings = hc.run_checks(datetime.now(src.KST).date())
+    return {"ok": all(ok for _, ok, _ in results), "warnings": warnings,
+            "results": [{"api": n, "ok": ok, "detail": m} for n, ok, m in results]}
+
+
+class Period(BaseModel):
+    start: str | None = Field(None, description="시작일 YYYY-MM-DD")
+    end: str | None = Field(None, description="종료일 YYYY-MM-DD")
+
+
+class ExamItem(BaseModel):
+    qualification: str | None = Field(None, description="자격명")
+    source_type: str | None = Field(None, description="tech=국가기술자격, pro=국가전문자격, kuksiwon=국시원, announcement=연간 공고문")
+    year: int | None = Field(None, description="시행 연도")
+    round: int | None = Field(None, description="회차")
+    phase: str | None = Field(None, description="필기/실기/면접/1차/2차 등 시험 단계. 알 수 없으면 null")
+    phase_raw: str | None = Field(None, description="원본 설명 문자열 (단계 파싱 실패 시 이 값을 참고)")
+    reg_regular: Period | None = Field(None, description="정기 원서접수 기간. 정기/추가를 구분할 수 없으면 null")
+    reg_additional: Period | None = Field(None, description="추가(빈자리) 접수 기간. 없으면 null")
+    reg_period_unsplit: Period | None = Field(
+        None, description="정기+추가 접수가 합쳐져 나눌 수 없는 접수기간. 이 값이 있으면 '시작일에 접수 권장'으로 안내")
+    exam: Period | None = Field(None, description="시험 기간 (하루면 start=end)")
+    pass_announce: Period | None = Field(None, description="합격자 발표일 (기간이면 start~end)")
+    status: str | None = Field(None, description="접수 예정 / 접수 중 / 추가 접수 중 / 접수 기간(추가 접수 포함 가능) / 접수 마감 / 시험 종료. 판단 불가면 null")
+    note: str | None = Field(None, description="주의사항")
+    data_as_of: str | None = Field(None, description="데이터 기준일 (실시간 API는 조회일, 공고문은 공고일)")
+    source_file: str | None = Field(None, description="공고문 원본 파일명 (공고문 출처일 때)")
+    source_page: int | None = Field(None, description="공고문 원본 페이지 (공고문 출처일 때)")
+
+
+class ExamResponse(BaseModel):
+    status: str = Field(description="ok | no_result | api_error | invalid_input")
+    reason: str = Field(description="무엇을 어떤 조건으로 찾았는지, 실패했다면 왜인지 (한국어)")
+    query: dict[str, Any] = Field(description="실제 적용된 조건")
+    source: str | None = Field(None, description="데이터 출처 이름")
+    data_as_of: str | None = Field(None, description="출처별 데이터 기준일")
+    official_url: str | None = Field(None, description="사용자가 직접 확인할 수 있는 공식 사이트")
+    fetched_at: str = Field(description="조회 시각 (Asia/Seoul, ISO 8601)")
+    items: list[ExamItem] = []
+
+
+def _meta(key: str, docs: dict) -> tuple[str, str, str | None]:
+    """출처 키 → (이름, 공식 URL, 기준일). 공고문은 'announcement:<파일명>' 형태."""
+    if key.startswith("announcement:"):
+        d = docs[key.split(":", 1)[1]]
+        return f"{d['institution_name']} {d['year']}년 시행계획 공고 (공고문 정리본)", d["official_url"], d["data_as_of"]
+    name, url, _ = SOURCES[key]
+    as_of = src.KUKSIWON_AS_OF if key == "kuksiwon" else datetime.now(src.KST).date().isoformat()
+    return name, url, as_of
+
+
+def _resp(status, reason, query, used=(), items=(), docs=None):
+    metas = [_meta(u, docs or {}) for u in dict.fromkeys(used)]
+    return ExamResponse(
+        status=status, reason=reason, query=query,
+        source=" / ".join(m[0] for m in metas) or None,
+        data_as_of=" / ".join(f"{m[0].split(' (')[0]}: {m[2]}" for m in metas if m[2]) or None,
+        official_url=" / ".join(dict.fromkeys(m[1] for m in metas)) or None,
+        fetched_at=datetime.now(src.KST).isoformat(timespec="seconds"), items=list(items))
+
+
+def find_candidates(name: str, kuksiwon_names: set[str], announce_names: set[str]) -> list[dict]:
+    """[{name, source, qual?}] — exact 일치가 있으면 exact만, 없으면 부분 일치."""
+    found = []
+    for q in src.qualifications():
+        m = S.name_matches(name, q["jmfldnm"] or "")
+        if m:
+            found.append({"name": q["jmfldnm"], "source": "tech" if q["qualgbcd"] == "T" else "pro", "qual": q, "m": m})
+    for src_name, names in (("kuksiwon", kuksiwon_names), ("announcement", announce_names)):
+        for n in names:
+            m = S.name_matches(name, n)
+            if m:
+                found.append({"name": n, "source": src_name, "m": m})
+    exact = [f for f in found if f["m"] == "exact"]
+    return exact or found
+
+
+def _pro_items(cands: list[dict], year: int) -> list[dict]:
+    """같은 계열 후보들을 묶어 API 3을 한 번 호출. 급수별 일정이 다른 계열에서 종목이 하나로 특정되면
+    qualExamSchd(jmCd)로 그 종목에 있는 (회차, 단계)만 남기고, 애매하면 계열 전체 + 안내."""
+    out = []
+    by_series: dict[str, list[dict]] = {}
+    for c in cands:
+        by_series.setdefault(c["qual"]["seriescd"], []).append(c["qual"])
+    for series_cd, quals in by_series.items():
+        base = [i for i in S.from_pro(src.pro_rows(series_cd), quals[0]["seriesnm"]) if i["year"] in (year, None)]
+        kept = None
+        if series_cd in GRADE_SPECIFIC_SERIES and len(quals) == 1:
+            try:
+                kept = S.filter_pro_by_phases(base, S.schd_phases(src.tech_rows(year, quals[0]["jmcd"], "S")))
+            except src.ApiError:
+                kept = None
+        if kept is not None:
+            for i in kept:
+                i["qualification"] = quals[0]["jmfldnm"]
+            out += kept
+        else:
+            for i in base:
+                i["note"] = "; ".join(x for x in (i["note"], SERIES_NOTE) if x)
+            out += base
+    return out
+
+
+@app.get(
+    "/exam/schedule",
+    response_model=ExamResponse,
+    operation_id="getExamSchedule",
+    summary="국가자격 시험일정 조회 (원서접수·시험일·합격자 발표, 접수 상태 포함)",
+    description=(
+        "자격증 시험 일정을 물을 때 사용한다. 국가기술자격(정보처리기사 등, 필기/실기), 국가전문자격(청소년상담사 등, 1차/2차·필기/면접), "
+        "보건의료 국가시험(간호사·의사 등 국시원)을 지원한다. 회차별 정기 접수기간과 추가(빈자리) 접수기간, 시험일, 합격자 발표일, "
+        "오늘 기준 상태(접수 예정/접수 중/추가 접수 중/접수 마감/시험 종료)를 서버가 계산해 준다. 오늘 이후 일정이 먼저 정렬된다. "
+        "reg_period_unsplit이 있으면 정기·추가 접수가 합쳐진 기간이므로 '시작일에 접수'를 권장할 것. "
+        "국시원 데이터는 공공데이터 기준일 이후 회차가 없을 수 있으므로 data_as_of와 reason을 반드시 사용자에게 함께 안내할 것."
+    ),
+    dependencies=[Depends(require_key)],
+)
+def exam_schedule(
+    name: str = Query(..., description="자격명. 예: 정보처리기사, 청소년상담사 2급, 간호사. 띄어쓰기·급수 표기(2급/Ⅱ급)는 자동 정규화되고 부분 일치도 찾는다."),
+    year: int | None = Query(None, description="시행 연도 (YYYY). 생략하면 올해 (Asia/Seoul 기준)."),
+):
+    today = datetime.now(src.KST).date()
+    year = year or today.year
+    query = {"name": name, "year": year, "today": today.isoformat()}
+    if not S.normalize(name)[0]:
+        return _resp("invalid_input", "자격명(name)이 비어 있습니다.", query)
+    if not 2000 <= year <= today.year + 2:
+        return _resp("invalid_input", f"year는 2000~{today.year + 2} 사이여야 합니다.", query)
+
+    docs = {d["file"]: d for d in src.announcements()}
+    announce_items = {f: S.from_announcement(d) for f, d in docs.items()}
+    announce_names = {i["qualification"] for its in announce_items.values() for i in its if i["qualification"]}
+
+    errors, used, items = [], [], []
+    kuksiwon_data = None
+    kk_names = set(n for n, s in CATEGORIES.items() if s == "kuksiwon")
+    cands = find_candidates(name, kk_names, announce_names)
+    if not cands:  # 매핑에 없으면 국시원 실데이터의 직종명까지 확인 (기술/전문자격은 종목 목록 전체가 이미 검색됨)
+        try:
+            kuksiwon_data = src.kuksiwon_rows()
+            cands = find_candidates(name, {S.kuksiwon_name(r.get("직종"))[0] for r in kuksiwon_data}, announce_names)
+        except src.ApiError as e:
+            errors.append(("kuksiwon", e))
+    query["matched"] = sorted({c["name"] for c in cands})
+    if len(query["matched"]) > MAX_QUALS:
+        return _resp("no_result", f"'{name}'과 부분 일치하는 자격이 {len(query['matched'])}개라 범위를 좁혀야 합니다. "
+                     f"후보 예: {', '.join(query['matched'][:10])}", query)
+    if not cands:
+        if errors:
+            return _resp("api_error", f"'{name}' 검색 중 국시원 API {errors[0][1].korean()}", query, ["kuksiwon"])
+        return _resp("no_result", f"'{name}'과 일치하는 자격을 국가기술자격·국가전문자격 종목 목록과 국시원 직종에서 찾지 못했습니다. "
+                     "공식 자격명(예: '정보처리기사', '청소년상담사 2급')으로 다시 검색해 보세요.", query)
+
+    for kind in ("tech", "pro", "kuksiwon", "announcement"):
+        group = [c for c in cands if c["source"] == kind]
+        if not group:
+            continue
+        try:
+            if kind == "tech":
+                for c in group:
+                    q = c["qual"]
+                    items += S.from_tech(src.tech_rows(year, q["jmcd"]), q["jmfldnm"], q["seriesnm"])
+            elif kind == "pro":
+                items += _pro_items(group, year)
+            elif kind == "kuksiwon":
+                kuksiwon_data = kuksiwon_data or src.kuksiwon_rows()
+                wanted = {c["name"] for c in group}
+                rows = [r for r in kuksiwon_data if S.kuksiwon_name(r.get("직종"))[0] in wanted and r.get("연도") == year]
+                for i in S.from_kuksiwon(rows):
+                    i["data_as_of"] = src.KUKSIWON_AS_OF
+                    items.append(i)
+            else:
+                wanted = {c["name"] for c in group}
+                for f, its in announce_items.items():
+                    got = [i for i in its if i["qualification"] in wanted and i["year"] in (year, None)]
+                    for i in got:
+                        i["source_type"] = f"announcement:{f}"
+                    items += got
+        except src.ApiError as e:
+            errors.append((kind, e))
+    for i in items:
+        if i["source_type"] in ("tech", "pro") and not i["data_as_of"]:
+            i["data_as_of"] = today.isoformat()
+
+    items, dropped = S.choose_sources(items, today)
+    used = list(dict.fromkeys(i["source_type"] for i in items)) or [c["source"] for c in cands if c["source"] in SOURCES]
+    for i in items:
+        if i["source_type"].startswith("announcement:"):
+            i["source_type"] = "announcement"
+    used_keys = used
+    items = S.finalize(items, today)
+    names = ", ".join(query["matched"])
+    err_txt = "; ".join(f"{SOURCES[s][0] if s in SOURCES else '공고문'} {e.korean()}" for s, e in errors)
+    if not items and errors and len(errors) >= len({c["source"] for c in cands}):
+        return _resp("api_error", f"{names} {year}년 일정 조회 실패 — {err_txt}", query, [s for s, _ in errors], docs=docs)
+    if not items:
+        reason = f"{names}의 {year}년 일정이 데이터에 없습니다."
+        if "kuksiwon" in used_keys:
+            reason += f" 국시원 공공데이터는 {src.KUKSIWON_AS_OF} 기준이라 그 이후 공고된 회차는 없을 수 있습니다. 국시원 누리집에서 시행계획 공고를 확인하세요."
+        else:
+            reason += " 다른 연도(year)로 조회해 보세요."
+        if errors:
+            reason += f" (일부 조회 실패: {err_txt})"
+        return _resp("no_result", reason, query, used_keys, docs=docs)
+
+    upcoming = sum(1 for i in items if i["status"] not in ("시험 종료", None))
+    reason = f"{names}의 {year}년 일정 {len(items)}건 (진행 중·예정 {upcoming}건). 상태는 {today.isoformat()} 기준 정기 접수기간으로 계산."
+    if "kuksiwon" in used_keys:
+        reason += f" 국시원 데이터는 {src.KUKSIWON_AS_OF} 기준입니다."
+        if not upcoming:
+            reason += " 다음 회차는 기준일 이후 공고되어 아직 데이터에 없을 수 있으니 국시원 누리집의 시행계획 공고를 확인하세요."
+    if any(i["reg_period_unsplit"] for i in items):
+        reason += " 일부 접수기간은 정기·추가 접수가 합쳐져 있어 reg_period_unsplit으로 표시했습니다."
+    if dropped:
+        reason += " 출처 선택: " + "; ".join(dropped)
+    if errors:
+        reason += f" 일부 조회 실패: {err_txt}"
+    return _resp("ok", reason, query, used_keys, items, docs=docs)
+
+
+# ======================= /training/search =======================
+from concurrent.futures import ThreadPoolExecutor  # noqa: E402
+from datetime import date, timedelta  # noqa: E402
+
+from app import training as T  # noqa: E402
+
+REGIONS = json.loads((ROOT / "config" / "regions.json").read_text(encoding="utf-8"))["regions"]
+_methods_cfg = json.loads((ROOT / "config" / "training_methods.json").read_text(encoding="utf-8"))
+METHODS, DELIVERY_ORDER = _methods_cfg["methods"], _methods_cfg["delivery_order"]
+TRAINING_SOURCE = ("고용24 국민내일배움카드 훈련과정 목록·상세 API", "https://www.work24.go.kr")
+TRAINING_TYPES = json.loads((ROOT / "config" / "training_types.json").read_text(encoding="utf-8"))
+
+
+class TrainingItem(BaseModel):
+    title: str | None = Field(None, description="과정명")
+    institution: str | None = Field(None, description="훈련기관명")
+    address: str | None = Field(None, description="지역 (시·군·구까지)")
+    address_detail: str | None = Field(None, description="상세 주소 (상세 API)")
+    start_date: str | None = Field(None, description="훈련 시작일 YYYY-MM-DD")
+    end_date: str | None = Field(None, description="훈련 종료일 YYYY-MM-DD")
+    duration_days: int | None = Field(None, description="훈련기간(일, 시작·종료일 포함)")
+    duration_months: float | None = Field(None, description="훈련기간(개월, 30일=1개월 환산)")
+    capacity: int | None = Field(None, description="정원")
+    confirmed_count: int | None = Field(None, description="수강확정 인원 (신청 후 확정 전인 인원은 포함되지 않음)")
+    seats_left_estimate: int | None = Field(None, description="남은 자리 추정 (정원 - 수강확정 인원). 확정 전 신청자가 있으면 실제로는 더 적음")
+    training_type: str | None = Field(None, description="훈련 유형")
+    delivery: str = Field(description="수업 방식: 대면 / 혼합 / 원격 / 확인 불가")
+    training_method_code: str | None = Field(None, description="훈련방법코드 원본")
+    self_pay: int | None = Field(None, description="본인부담액(원)")
+    total_hours: int | None = Field(None, description="총 훈련시간")
+    total_days: int | None = Field(None, description="총 훈련일수")
+    homepage: str | None = Field(None, description="기관 홈페이지 (원본 값 그대로)")
+    contact_email: str | None = Field(None, description="담당자 이메일")
+    contact_tel: str | None = Field(None, description="담당자 전화")
+    detail_url: str | None = Field(None, description="고용24 과정 상세페이지 링크")
+    course_id: str | None = Field(None, description="훈련과정 ID")
+    course_round: str | None = Field(None, description="훈련과정 회차")
+    institution_id: str | None = Field(None, description="훈련기관 ID")
+    note: str | None = Field(None, description="주의사항")
+
+
+class TrainingResponse(BaseModel):
+    status: str = Field(description="ok | no_result | api_error | invalid_input")
+    reason: str = Field(description="무엇을 어떤 조건으로 찾았는지, 실패했다면 왜인지 (한국어)")
+    query: dict[str, Any] = Field(description="실제 적용된 조건")
+    source: str | None = None
+    data_as_of: str | None = Field(None, description="데이터 기준일 (실시간 조회일)")
+    official_url: str | None = None
+    fetched_at: str
+    truncated: bool = Field(False, description="true면 검색 범위가 넓어 개강일이 이른 일부만 확인한 결과. 사용자에게 키워드 등으로 범위를 좁힐지 되물을 것")
+    items: list[TrainingItem] = []
+
+
+def _tresp(status, reason, query, items=(), ok_source=True, truncated=False):
+    now = datetime.now(src.KST)
+    return TrainingResponse(status=status, reason=reason, query=query, truncated=truncated,
+                            source=TRAINING_SOURCE[0] if ok_source else None,
+                            data_as_of=now.date().isoformat() if ok_source else None,
+                            official_url=TRAINING_SOURCE[1], fetched_at=now.isoformat(timespec="seconds"),
+                            items=list(items))
+
+
+def _valid_date(s):
+    try:
+        return date.fromisoformat(s).isoformat() if s else None
+    except ValueError:
+        raise ValueError(f"날짜 형식이 올바르지 않습니다: {s} (YYYY-MM-DD)")
+
+
+@app.get(
+    "/training/search",
+    response_model=TrainingResponse,
+    operation_id="searchTrainingCourses",
+    summary="국민내일배움카드 훈련과정 검색 (지역·개강일·잔여석·수업 방식)",
+    description=(
+        "국비지원(국민내일배움카드) 직업훈련 과정을 찾을 때 사용한다. 지역(시·도), 과정명 키워드, 개강일 범위, 최대 훈련기간으로 "
+        "거르고, 남은 자리(정원-수강신청 인원)와 훈련기간, 수업 방식(대면/혼합/원격)을 서버가 계산해 준다. "
+        "결과는 대면 → 혼합 → 확인 불가 → 원격 순, 같은 방식 안에서는 개강일 순이다. "
+        "'모집 중'은 모집기간 정보가 없어 개강일이 내일 이후인지로 판단하므로, 신청 가능 여부는 detail_url에서 확인하라고 안내할 것."
+    ),
+    dependencies=[Depends(require_key)],
+)
+def training_search(
+    region: str | None = Query(None, description="시·도 이름. 예: 서울, 경기, 부산, 강원, 광주(전남과 함께 조회됨). 시·군·구는 지원하지 않음."),
+    keyword: str | None = Query(None, description="과정명 키워드. 예: 파이썬, 회계, 바리스타"),
+    start_from: str | None = Query(None, description="개강일 범위 시작 YYYY-MM-DD (기본: 오늘)"),
+    start_to: str | None = Query(None, description="개강일 범위 끝 YYYY-MM-DD (기본: start_from부터 약 3개월)"),
+    max_months: float | None = Query(None, description="최대 훈련기간(개월, 30일=1개월). 예: 3"),
+    offline_only: bool = Query(False, description="true면 대면 과정만 (원격·혼합 제외, 수업 방식 확인 불가 과정은 표시와 함께 남김)"),
+    only_open: bool = Query(True, description="true면 모집 중인 과정만 (개강일이 내일 이후인 과정)"),
+    only_seats_left: bool = Query(True, description="true면 남은 자리가 있을 것으로 추정되는 과정만 (수강확정 인원 < 정원)"),
+    limit: int = Query(10, description="최대 결과 수 (1~30)"),
+    training_types: str | None = Query(None, description="훈련유형 코드를 쉼표로 (예: C0061,C0104). 비우면 기본값 C0061,C0054. "
+                                       "허용: C0031, C0054, C0055, C0061, C0102, C0104, C0105"),
+):
+    today = datetime.now(src.KST).date()
+    query = {k: v for k, v in dict(region=region, keyword=keyword, start_from=start_from, start_to=start_to,
+                                   max_months=max_months, offline_only=offline_only, only_open=only_open,
+                                   only_seats_left=only_seats_left, limit=limit, training_types=training_types).items()}
+    try:
+        sf, st = _valid_date(start_from), _valid_date(start_to)
+    except ValueError as e:
+        return _tresp("invalid_input", str(e), query, ok_source=False)
+    if not 1 <= limit <= 30:
+        return _tresp("invalid_input", "limit은 1~30 사이여야 합니다.", query, ok_source=False)
+    if max_months is not None and max_months <= 0:
+        return _tresp("invalid_input", "max_months는 0보다 커야 합니다.", query, ok_source=False)
+    reg = None
+    if region:
+        reg = T.region_code(region, REGIONS)
+        if not reg:
+            return _tresp("invalid_input", f"지역 '{region}'을 알 수 없습니다. 시·도 이름으로 입력하세요: "
+                          + ", ".join(r["name"] for r in REGIONS), query, ok_source=False)
+    # 확인된 코드만 허용: 모르는 코드는 API가 무시하고 전체 결과를 돌려준다
+    types = [c.strip() for c in training_types.split(",") if c.strip()] if training_types else TRAINING_TYPES["default"]
+    bad = [c for c in types if c not in TRAINING_TYPES["types"]]
+    if bad or not types:
+        where = "요청" if training_types else "config/training_types.json default"
+        return _tresp("invalid_input", f"{where}의 훈련유형 코드 {', '.join(bad) or '(비어 있음)'}는 허용되지 않습니다. "
+                      f"허용: {', '.join(sorted(TRAINING_TYPES['types']))}", query, ok_source=False)
+    sf = sf or today.isoformat()
+    st = st or (date.fromisoformat(sf) + timedelta(days=int(RULES["training_default_days"]))).isoformat()
+    if sf > st:
+        return _tresp("invalid_input", "start_from이 start_to보다 늦습니다.", query, ok_source=False)
+
+    api_params = {"crseTracseSe": ",".join(types), "srchTraStDt": sf.replace("-", ""),
+                  "srchTraEndDt": st.replace("-", "")}
+    if reg:
+        api_params["srchTraArea1"] = reg["code"]
+    if keyword and keyword.strip():
+        api_params["srchTraProcessNm"] = keyword.strip()
+    query.update(start_from=sf, start_to=st, region_code=reg["code"] if reg else None,
+                 region_name=reg["name"] if reg else None,
+                 training_types=[f"{c} {TRAINING_TYPES['types'].get(c, '')}".strip() for c in types])
+
+    # 1) 목록: 개강일 순으로 페이지를 넘기며 필터 통과 건이 상세 최대치에 닿으면 멈춘다
+    rows, total, scanned_all = [], 0, True
+    try:
+        # 안전장치: 날짜만 같게 두고 유형 필터 유무로 건수를 비교. 같으면 API가 필터를 무시한 것.
+        # (지역·키워드까지 넣으면 결과가 전부 해당 유형인 좁은 검색에서 정상인데도 같아질 수 있어 날짜만 비교)
+        dates = {k: api_params[k] for k in ("srchTraStDt", "srchTraEndDt")}
+        typed_total = src.training_list_page({**dates, "crseTracseSe": api_params["crseTracseSe"]}, 1)[0]
+        all_total = src.training_list_page(dates, 1)[0]
+        if all_total and typed_total == all_total:
+            log.error("training type filter ignored: crseTracseSe=%s total=%s", api_params["crseTracseSe"], all_total)
+            return _tresp("api_error", f"고용24가 훈련유형 필터({api_params['crseTracseSe']})를 무시하고 전체 {all_total}건을 "
+                          "돌려줬습니다. 유형 코드가 바뀌었을 수 있어 결과를 내지 않습니다.", query, ok_source=False)
+        for page in range(1, int(RULES["training_list_max_pages"]) + 1):
+            total, page_rows = src.training_list_page(api_params, page)
+            seen = {(x.get("trprId"), x.get("trprDegr")) for x in rows}  # 여러 유형을 묶어 조회하므로 중복 방지
+            rows += [r for r in page_rows if (r.get("trprId"), r.get("trprDegr")) not in seen]
+            cands, stages = T.apply_filters([T.from_list_row(r) for r in rows], today=today, start_from=sf,
+                                            start_to=st, max_months=max_months, only_open=only_open,
+                                            only_seats_left=only_seats_left)
+            if len(rows) >= total or len(page_rows) < 100:
+                break
+            if len(cands) >= int(RULES["training_detail_max"]):
+                scanned_all = False
+                break
+        else:
+            scanned_all = len(rows) >= total
+    except src.ApiError as e:
+        return _tresp("api_error", f"고용24 훈련과정 목록 조회 실패 — {e.korean()}", query, ok_source=False)
+
+    cond = ", ".join(x for x in (reg and reg["name"], keyword and f"'{keyword}'", f"개강 {sf}~{st}",
+                                 max_months and f"{max_months}개월 이하", only_open and "모집 중",
+                                 only_seats_left and "잔여석 있음", offline_only and "대면만") if x)
+    region_note = f" {reg['note']}." if reg and reg.get("note") else ""
+    scan_note = "" if scanned_all else (f" (전체 {total}건 중 {len(rows)}건 확인) 검색 범위가 넓어 개강일이 이른 {len(rows)}건만 확인함. "
+                                        "관심 분야 키워드나 개강일 범위로 좁히면 더 정확함")
+    stage_txt = " → ".join(f"{label} {n}건" for label, n in stages)
+    open_rule = " '모집 중'은 모집기간 정보가 없어 개강일이 내일 이후인 과정으로 판단." if only_open else ""
+    if not cands:
+        dropped_at = next((label for (label, n), (_, prev) in zip(stages[1:], stages) if n == 0 and prev > 0), None)
+        hint = f" '{dropped_at}' 조건에서 모두 제외됐습니다. 이 조건을 완화해 보세요." if dropped_at else \
+            " 고용24 목록 자체가 0건입니다. 지역·키워드·개강일 범위를 넓혀 보세요."
+        return _tresp("no_result", f"{cond} 조건으로 0건.{region_note} {stage_txt}{scan_note}.{hint}{open_rule}", query,
+                      truncated=not scanned_all)
+
+    # 2) 상세: 상위 N개씩 동시 최대 K개. offline_only면 대면이 limit개 찰 때까지 다음 묶음 (최대 training_detail_max)
+    top_n, workers, max_detail = (int(RULES[k]) for k in ("training_detail_top_n", "training_detail_concurrency", "training_detail_max"))
+    results, detailed, failed = [], 0, 0
+
+    def one(item):
+        try:
+            return T.merge_detail(item, src.training_detail(item["course_id"], item["course_round"], item["institution_id"]), METHODS)
+        except src.ApiError as e:
+            return T.merge_detail(item, None, METHODS, e.korean())
+
+    removed = {"원격": 0, "혼합": 0}
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        while detailed < min(len(cands), max_detail):
+            batch = cands[detailed: min(detailed + top_n, max_detail)]
+            detailed += len(batch)
+            for it in pool.map(one, batch):
+                failed += it["delivery"] == T.UNKNOWN and "상세 조회 실패" in (it["note"] or "")
+                if offline_only and it["delivery"] in removed:
+                    removed[it["delivery"]] += 1
+                    continue
+                results.append(it)
+            if not offline_only or len(results) >= limit:
+                break
+
+    results = T.sort_items(results, DELIVERY_ORDER)[:limit]
+    dist = ", ".join(f"{d} {sum(1 for i in results if i['delivery'] == d)}" for d in DELIVERY_ORDER
+                     if any(i["delivery"] == d for i in results))
+    reason = (f"{cond} 조건으로 {len(results)}건.{region_note} {stage_txt}{scan_note}. "
+              f"필터를 통과한 {len(cands)}건 중 개강일이 이른 {detailed}건의 상세를 조회해 수업 방식을 확인함 ({dist}).")
+    if offline_only and any(removed.values()):
+        reason += f" 대면만 조건으로 원격 {removed['원격']}건, 혼합 {removed['혼합']}건 제외."
+    if failed:
+        reason += f" 상세 조회 실패 {failed}건은 수업 방식 '확인 불가'로 표시."
+    reason += (" 잔여석은 정원-수강확정 인원이라 확정 전 신청자가 있으면 실제 남은 자리는 더 적을 수 있음."
+               " 훈련기간은 30일=1개월로 계산." + open_rule)
+    if not results:
+        return _tresp("no_result", reason + " 대면 과정이 없습니다. offline_only를 끄거나 지역을 넓혀 보세요.", query,
+                      truncated=not scanned_all)
+    return _tresp("ok", reason, query, results, truncated=not scanned_all)
+
+
+# ======================= OpenAPI: Dify 가져오기 호환 =======================
+def _dify_openapi():
+    """선택 파라미터의 anyOf [X, null]을 type: X 하나로 펴서 Dify가 파라미터 타입을 읽을 수 있게 한다."""
+    if app.openapi_schema:
+        return app.openapi_schema
+    from fastapi.openapi.utils import get_openapi
+    schema = get_openapi(title=app.title, version=app.version, description=app.description,
+                         routes=app.routes, servers=app.servers)
+    for path in schema["paths"].values():
+        for op in path.values():
+            for p in op.get("parameters", []):
+                s = p.get("schema", {})
+                types = [a for a in s.get("anyOf", []) if a.get("type") != "null"]
+                if len(types) == 1:
+                    s.pop("anyOf")
+                    s.update(types[0])
+    app.openapi_schema = schema
+    return schema
+
+
+app.openapi = _dify_openapi
