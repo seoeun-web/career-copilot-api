@@ -1,0 +1,8 @@
+# 함수 번들에서 제외 (서버 실행에 필요 없음). config/ data/ app/ 은 실행 중 읽으므로 포함
+.env
+.venv
+tests
+docs
+scripts
+.github
+CLAUDE.md

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -13,7 +14,8 @@ import xmltodict
 
 KST = ZoneInfo("Asia/Seoul")
 ROOT = Path(__file__).resolve().parent.parent
-QUAL_FILE = ROOT / "config" / "qualifications.json"
+QUAL_DEFAULT = ROOT / "config" / "qualifications.json"  # 저장소에 커밋된 기본값 (읽기 전용으로만 사용)
+QUAL_CACHE = Path(tempfile.gettempdir()) / "career_api_qualifications.json"  # 갱신본 (Vercel은 /tmp만 쓰기 가능)
 
 TECH_URL = "http://apis.data.go.kr/B490007/qualExamSchd/getQualExamSchdList"
 PRO_URL = "http://openapi.q-net.or.kr/api/service/rest/InquiryTestDatesNationalProfessionalQualificationSVC/getList"
@@ -155,7 +157,8 @@ def kuksiwon_rows() -> list[dict]:
 
 
 def qualifications() -> list[dict]:
-    """종목 목록(613개). 하루 한 번 API로 갱신하고, 실패하면 config/qualifications.json 캐시를 쓴다."""
+    """종목 목록(613개). 하루 한 번 API로 갱신해 /tmp에 저장. 실패하면 /tmp 갱신본 → 저장소 기본값 순으로 쓴다.
+    /tmp와 메모리 캐시는 재시작·인스턴스 교체로 사라질 수 있고, 그래도 기본값으로 동작한다."""
     def fetch():
         try:
             items = _parse_xml(_get(JMLIST_URL, {}))["items"]
@@ -163,13 +166,18 @@ def qualifications() -> list[dict]:
                      for i in items]
             if quals:
                 try:  # 디스크가 읽기 전용이거나 재시작으로 사라져도 API 결과는 그대로 쓴다
-                    QUAL_FILE.write_text(json.dumps(quals, ensure_ascii=False, indent=1), encoding="utf-8")
+                    QUAL_CACHE.write_text(json.dumps(quals, ensure_ascii=False), encoding="utf-8")
                 except OSError:
                     pass
                 return quals
         except ApiError:
             pass
-        return json.loads(QUAL_FILE.read_text(encoding="utf-8"))
+        for f in (QUAL_CACHE, QUAL_DEFAULT):
+            try:
+                return json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+        raise ApiError("server", "종목 목록 API 실패, 기본값 파일도 읽을 수 없음")
     return cached(("quals",), _end_of_day, fetch)
 
 

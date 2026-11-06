@@ -25,3 +25,6 @@ docs/*.pdf
 # 공고문 원본 PDF (사람이 넣는 원본, 정리본 JSON만 올림)
 data/announcements/raw/**
 !data/announcements/raw/.keep
+
+# Vercel CLI 로컬 연결 정보
+.vercel/

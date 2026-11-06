@@ -1,13 +1,3 @@
----
-title: Career Copilot API
-emoji: 📅
-colorFrom: blue
-colorTo: green
-sdk: docker
-app_port: 7860
-pinned: false
----
-
 # 커리어 코칭 공공 API 중계 서버
 
 Dify 에이전트가 커스텀 도구(OpenAPI)로 호출하는 FastAPI 서버입니다. 공공 API를 호출하고, 필터링·날짜 계산·접수 상태 판단까지 서버에서 끝낸 JSON을 돌려줍니다.
@@ -21,12 +11,10 @@ Dify 에이전트가 커스텀 도구(OpenAPI)로 호출하는 FastAPI 서버입
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -r requirements-dev.txt   # 서버 패키지 + pytest
 cp .env.example .env        # 키 입력
 .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
-
-(맨 위 `---` 블록은 Hugging Face Spaces 설정입니다. 지우지 마세요.)
 
 호출 예시:
 
@@ -39,16 +27,16 @@ curl -H "X-API-Key: <SERVER_API_KEY 값>" "http://localhost:8000/training/search
 
 ## 환경변수
 
-키는 코드·이미지·저장소에 넣지 않고 환경변수에서만 읽습니다. 로컬은 `.env`, 배포는 Space Secrets, 일일 점검은 GitHub Secrets.
+키는 코드·이미지·저장소에 넣지 않고 환경변수에서만 읽습니다. 로컬은 `.env`, 배포는 Vercel 환경변수, 일일 점검은 GitHub Secrets.
 
-| 이름 | 로컬 `.env` | HF Space Secrets | GitHub Secrets | 설명 |
+| 이름 | 로컬 `.env` | Vercel 환경변수 | GitHub Secrets | 설명 |
 |---|---|---|---|---|
 | `DATA_GO_KR_SERVICE_KEY` | ✅ | ✅ | ✅ | 공공데이터포털 인증키 (16진수 64자리). 시험일정·종목 목록·국시원 공통 |
 | `WORK24_TRAINING_AUTH_KEY` | ✅ | ✅ | ✅ | 고용24 훈련과정 목록·상세 API 키 |
 | `SERVER_API_KEY` | ✅ | ✅ | — | 이 서버 접근 키. 요청 헤더 `X-API-Key`. 없으면 모든 요청이 503 |
-| `PUBLIC_BASE_URL` | 터널 쓸 때 | ✅ (Variables) | — | `/openapi.json`의 `servers` 주소. 예: `https://<아이디>-<스페이스>.hf.space` |
+| `PUBLIC_BASE_URL` | 터널 쓸 때 | ✅ | — | `/openapi.json`의 `servers` 주소. 예: `https://<프로젝트>.vercel.app` |
 
-`.env`는 `.gitignore`·`.dockerignore`에 포함되어 있습니다.
+`.env`는 `.gitignore`·`.vercelignore`에 포함되어 있습니다.
 
 ## 데이터 출처
 
@@ -89,40 +77,50 @@ fixture 갱신: `.venv/bin/python scripts/fetch_fixtures.py` (키는 마스킹�
 
 헬스체크: `GET /health` (키 없음, 외부 호출 없음), `GET /health/upstream` (키 필요, 공공 API 실제 호출). 둘 다 Dify 스키마에는 나오지 않습니다.
 
-## 배포 (Hugging Face Spaces, 무료)
+## 배포 (Vercel 무료 플랜, GitHub 저장소 연결)
 
-Docker 기반 공개 Space에 올립니다. 공개 Space는 **올린 파일이 모두 공개**되지만 Secrets 값은 공개되지 않고, API는 `X-API-Key` 없이는 401입니다.
-(비공개 Space는 호출에 HF 토큰 헤더가 필요한데, Dify 커스텀 도구는 인증 헤더를 하나만 보낼 수 있어 `X-API-Key`와 함께 쓸 수 없습니다.)
+FastAPI를 Vercel Python 런타임으로 실행합니다. 별도 진입 파일 없이 `app/main.py`의 `app`을 Vercel이 자동으로 찾습니다.
+
+관련 파일:
+- `vercel.json`: 함수 리전을 서울(`icn1`)로 지정 (무료 플랜은 리전 1개 선택 가능, 기본은 미국 `iad1`)
+- `.python-version`: Python 3.14 (Vercel 지원 3.12~3.14)
+- `requirements.txt`: 서버 패키지만 (Vercel이 설치). 테스트용 pytest는 `requirements-dev.txt`
+- `.vercelignore`: tests·docs·scripts 등은 함수 번들에서 제외
+
+Vercel에서 달라지는 점:
+- **파일 쓰기는 `/tmp`만 가능.** 종목 목록 갱신본은 `/tmp`에 쓰고, 저장소의 `config/qualifications.json`은 읽기 전용 기본값으로만 씁니다.
+- **메모리 캐시와 `/tmp`는 요청 사이에 남아 있지 않을 수 있습니다** (인스턴스 교체·재시작). 그래도 매번 공공 API를 다시 부르거나 기본값을 써서 같은 결과를 냅니다. 대신 캐시가 없으면 조금 느려집니다.
+- **실행 시간 제한:** 무료 플랜은 함수당 최대 300초입니다. 캐시 없는 상태로 잰 `/training/search`(상세 15건 포함)는 1~3초였고, 모든 외부 호출이 타임아웃(10초 × 재시도)으로 끝나는 최악의 경우도 300초 안에 끝납니다. 더 줄이려면 `config/rules.json`의 `training_detail_top_n`(기본 15)·`training_detail_max`(기본 45)를 낮추세요.
+
+### 단계별 배포
 
 1. 올리기 전 확인 (로컬)
    ```bash
    .venv/bin/python -m pytest -q tests          # test_no_secrets 포함, 전부 통과해야 함
-   docker build -t career-api . && docker run --rm -p 7860:7860 -e SERVER_API_KEY=test career-api
-   curl http://localhost:7860/health            # {"status":"ok"}
+   git status                                   # .env 가 목록에 없는지 확인
+   git push                                     # GitHub 저장소에 최신 코드 반영
    ```
-2. https://huggingface.co/new-space 에서 Space 만들기
-   - SDK: **Docker** → Blank, Hardware: CPU basic (무료), Visibility: **Public**
-3. Space → Settings → **Variables and secrets**
-   - New secret: `DATA_GO_KR_SERVICE_KEY`, `WORK24_TRAINING_AUTH_KEY`, `SERVER_API_KEY` (임의의 긴 문자열. 예: `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`)
-   - New variable: `PUBLIC_BASE_URL` = `https://<아이디>-<스페이스>.hf.space` (Space 화면 ⋮ → Embed this Space에서 주소 확인)
-4. 코드 올리기 — 서버에 필요한 파일만 Space 저장소로 복사합니다 (docs·tests·scripts는 올리지 않음)
+2. https://vercel.com 에 GitHub 계정으로 로그인 (Hobby 플랜)
+3. **Add New… → Project** → GitHub 저장소 목록에서 이 저장소 **Import**
+   - 비공개 저장소가 안 보이면 "Adjust GitHub App Permissions"에서 이 저장소 접근 허용
+   - Framework Preset: **FastAPI** (자동 인식. 안 되면 Other), Root Directory: `./`, Build/Output 설정은 비워 둠
+4. 같은 화면의 **Environment Variables**에 4개 입력 (Production 체크)
+   - `DATA_GO_KR_SERVICE_KEY`, `WORK24_TRAINING_AUTH_KEY`
+   - `SERVER_API_KEY`: 임의의 긴 문자열 (예: `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`)
+   - `PUBLIC_BASE_URL`: 아직 주소를 모르면 비워 두고 6번에서 입력
+5. **Deploy** → 완료되면 `https://<프로젝트>.vercel.app` 주소가 나옵니다
+6. Project → Settings → Environment Variables에서 `PUBLIC_BASE_URL` = `https://<프로젝트>.vercel.app` 입력 → Deployments → 최신 배포 ⋯ → **Redeploy** (환경변수는 다시 배포해야 반영)
+7. 리전 확인: Project → Settings → Functions → Function Region이 **Seoul (icn1)** 인지 확인
+8. 동작 확인
    ```bash
-   git clone https://huggingface.co/spaces/<아이디>/<스페이스> ../hf-space   # 비밀번호 대신 HF 토큰(write) 입력
-   cp -r Dockerfile .dockerignore requirements.txt README.md app config data ../hf-space/
-   cd ../hf-space && git add . && git status    # .env가 목록에 없는지 확인
-   git commit -m "deploy" && git push
+   curl https://<프로젝트>.vercel.app/health                 # {"status":"ok"}
+   curl -s https://<프로젝트>.vercel.app/openapi.json | python3 -c "import json,sys; print(json.load(sys.stdin)['servers'])"
+   BASE_URL=https://<프로젝트>.vercel.app SERVER_API_KEY=<값> .venv/bin/python scripts/check_deployed.py
    ```
-   push하면 Space가 자동으로 빌드합니다 (Logs 탭에서 진행 확인, 몇 분 소요).
-5. 동작 확인
-   ```bash
-   curl https://<아이디>-<스페이스>.hf.space/health
-   SPACE_URL=https://<아이디>-<스페이스>.hf.space SERVER_API_KEY=<값> .venv/bin/python scripts/check_deployed.py
-   ```
-   `check_deployed.py`는 Space(해외 리전) 안에서 6개 공공 API를 실제로 호출한 결과를 보여줍니다. ❌가 있으면 그 API가 해외 접속을 막는 것일 수 있습니다.
-6. 아래 "Dify 등록"에서 스키마 URL을 `https://<아이디>-<스페이스>.hf.space/openapi.json`으로 바꿔 등록
-7. 코드를 고친 뒤에는 4번의 `cp`부터 다시 하면 됩니다. Secrets를 바꾸면 Space가 재시작됩니다.
+   `check_deployed.py`는 배포된 서버(서울 리전) 안에서 6개 공공 API를 실제로 호출한 결과를 보여줍니다. ❌가 있으면 그 API를 배포 환경에서 부를 수 없는 것입니다.
+9. 아래 "Dify 등록"에서 스키마 URL을 `https://<프로젝트>.vercel.app/openapi.json`으로 바꿔 등록
 
-참고: 무료 Space는 48시간 동안 요청이 없으면 잠듭니다. 잠든 뒤 첫 호출은 깨어나는 데 시간이 걸려 Dify에서 타임아웃이 날 수 있으니, 그때는 다시 호출하세요.
+이후에는 GitHub `main`에 push할 때마다 자동으로 다시 배포됩니다. 다른 브랜치에 push하면 미리보기 주소로 배포됩니다.
 
 ## 공공 API 일일 점검 (GitHub Actions)
 
@@ -168,7 +166,7 @@ Docker 기반 공개 Space에 올립니다. 공개 Space는 **올린 파일이 �
 ## Dify 등록
 
 1. Dify → 도구 → 커스텀 도구 만들기
-2. 스키마: `https://<아이디>-<스페이스>.hf.space/openapi.json` URL로 가져오기 (또는 JSON 붙여넣기)
+2. 스키마: `https://<프로젝트>.vercel.app/openapi.json` URL로 가져오기 (또는 JSON 붙여넣기)
 3. 인증 방법: API Key → 헤더 / 키 이름 `X-API-Key` / 값은 `SERVER_API_KEY`
 4. 도구 테스트에서 `name=정보처리기사`로 호출해 `status: ok` 확인
 5. 에이전트 프롬프트에 "시험 날짜와 접수 상태는 도구 결과를 그대로 쓰고, `reason`과 `data_as_of`를 함께 안내"를 넣는 것을 권장

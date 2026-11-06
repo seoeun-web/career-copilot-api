@@ -19,27 +19,51 @@ def test_health_needs_no_key_and_calls_nothing(monkeypatch):
     assert "/health" not in TestClient(app).get("/openapi.json").text  # Dify 도구 목록에는 안 나옴
 
 
-def test_qualifications_survive_read_only_disk(monkeypatch, tmp_path):
-    """재시작 직후(메모리 캐시 비어 있음) + 디스크 쓰기 불가여도 API 결과로 동작."""
+def _jm_api(monkeypatch, name="정보처리기사"):
     xml = ("<response><header><resultCode>00</resultCode></header><body><items><item><jmcd>1320</jmcd>"
-           "<jmfldnm>정보처리기사</jmfldnm></item></items></body></response>")
+           f"<jmfldnm>{name}</jmfldnm></item></items></body></response>")
     monkeypatch.setattr(src, "_get", lambda url, p: type("R", (), {"text": xml})())
-    ro = tmp_path / "ro" / "qualifications.json"  # 상위 폴더가 없어 쓰기 실패(OSError)
-    monkeypatch.setattr(src, "QUAL_FILE", ro)
+
+
+def _api_down(monkeypatch):
+    def down(url, p):
+        raise src.ApiError("timeout", "x")
+    monkeypatch.setattr(src, "_get", down)
+
+
+def test_qualifications_update_goes_to_tmp_not_repo(monkeypatch, tmp_path):
+    default_before = src.QUAL_DEFAULT.read_bytes()
+    monkeypatch.setattr(src, "QUAL_CACHE", tmp_path / "q.json")
+    _jm_api(monkeypatch, "갱신된종목")
     src._cache.clear()
     try:
-        assert src.qualifications()[0]["jmfldnm"] == "정보처리기사"
+        assert src.qualifications()[0]["jmfldnm"] == "갱신된종목"
+        assert json.loads((tmp_path / "q.json").read_text(encoding="utf-8"))[0]["jmfldnm"] == "갱신된종목"
+        assert src.QUAL_DEFAULT.read_bytes() == default_before  # 저장소 파일은 건드리지 않음
+        # 새 인스턴스(메모리 캐시 없음) + API 실패 → /tmp 갱신본 사용
+        src._cache.clear(); _api_down(monkeypatch)
+        assert src.qualifications()[0]["jmfldnm"] == "갱신된종목"
     finally:
         src._cache.clear()
 
 
-def test_qualifications_fallback_to_bundled_file_when_api_down(monkeypatch):
-    def down(url, p):
-        raise src.ApiError("timeout", "x")
-    monkeypatch.setattr(src, "_get", down)
+def test_qualifications_cold_start_without_tmp_and_api(monkeypatch, tmp_path):
+    """재시작으로 /tmp가 비고 API도 실패 → 저장소 기본값으로 동작."""
+    monkeypatch.setattr(src, "QUAL_CACHE", tmp_path / "없음.json")
+    _api_down(monkeypatch)
     src._cache.clear()
     try:
-        assert len(src.qualifications()) == len(json.loads(src.QUAL_FILE.read_text(encoding="utf-8"))) > 500
+        assert len(src.qualifications()) == len(json.loads(src.QUAL_DEFAULT.read_text(encoding="utf-8"))) > 500
+    finally:
+        src._cache.clear()
+
+
+def test_qualifications_tmp_not_writable_still_uses_api(monkeypatch, tmp_path):
+    monkeypatch.setattr(src, "QUAL_CACHE", tmp_path / "없는폴더" / "q.json")
+    _jm_api(monkeypatch)
+    src._cache.clear()
+    try:
+        assert src.qualifications()[0]["jmfldnm"] == "정보처리기사"
     finally:
         src._cache.clear()
 
