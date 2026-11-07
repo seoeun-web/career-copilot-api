@@ -56,10 +56,16 @@ def run_checks(today: date):
         rows = src.kuksiwon_rows()
         need(rows, "0건")
         age = (today - date.fromisoformat(src.KUKSIWON_AS_OF)).days
+        msg = f"{len(rows)}건, 기준일 {src.KUKSIWON_AS_OF} ({age}일 전)"
+        # 공고문(3등급)이 있으면 둘 중 최신 기준일로 판단: 공공데이터가 오래돼도 공고문이 최신이면 경고하지 않는다
+        ann = max((a["data_as_of"] for a in src.announcements() if a["institution"] == "kuksiwon"), default=None)
+        if ann and ann > src.KUKSIWON_AS_OF:
+            age = (today - date.fromisoformat(ann)).days
+            msg += f" / 공고문 기준일 {ann} ({age}일 전)"
         if age > STALE_DAYS:
-            warnings.append(f"국시원 데이터 기준일 {src.KUKSIWON_AS_OF}가 {age}일 지남 (6개월 초과). "
-                            "공공데이터포털에 새 데이터셋이 있는지 확인하고 app/sources.py의 KUKSIWON_URL·KUKSIWON_AS_OF를 갱신할 것")
-        return f"{len(rows)}건, 기준일 {src.KUKSIWON_AS_OF} ({age}일 전)"
+            warnings.append(f"국시원 최신 기준일이 {age}일 지남 (6개월 초과). 공공데이터포털에 새 데이터셋이 있으면 "
+                            "app/sources.py의 KUKSIWON_URL·KUKSIWON_AS_OF를, 새 공고문이 있으면 data/announcements/를 갱신할 것")
+        return msg
 
     dates = {"srchTraStDt": today.strftime("%Y%m%d"), "srchTraEndDt": (today + timedelta(days=30)).strftime("%Y%m%d")}
     first = {}

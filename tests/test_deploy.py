@@ -86,6 +86,19 @@ def test_healthcheck_warns_when_kuksiwon_older_than_6_months(monkeypatch):
     assert hc.run_checks(date.fromisoformat(src.KUKSIWON_AS_OF))[1] == []
 
 
+def test_healthcheck_uses_newer_announcement_date(monkeypatch):
+    _all_ok(monkeypatch)
+    later = date.fromisoformat(src.KUKSIWON_AS_OF).replace(year=2027)
+    fresh = [{"institution": "kuksiwon", "data_as_of": (later - __import__("datetime").timedelta(days=30)).isoformat()}]
+    monkeypatch.setattr(src, "announcements", lambda: fresh)
+    res, warn = hc.run_checks(later)
+    assert warn == [] and "공고문 기준일" in dict((n, m) for n, _, m in res)["국시원 시험일정 (odcloud)"]
+    # 다른 기관 공고문이나 더 오래된 공고문은 판단에 쓰지 않는다
+    monkeypatch.setattr(src, "announcements", lambda: [{"institution": "other", "data_as_of": later.isoformat()},
+                                                       {"institution": "kuksiwon", "data_as_of": "2020-01-01"}])
+    assert "6개월 초과" in hc.run_checks(later)[1][0]
+
+
 def test_healthcheck_flags_ignored_filter_and_scrubs_keys(monkeypatch):
     _all_ok(monkeypatch)
     monkeypatch.setattr(src, "training_list_page", lambda p, n: (100, [{"trprId": "T", "trprDegr": "1", "trainstCstId": "1"}]))

@@ -127,7 +127,7 @@ Vercel에서 달라지는 점:
 `.github/workflows/healthcheck.yml`이 매일 09:00(KST)에 6개 API를 실제로 호출합니다 (GitHub 러너도 해외라 해외 접속 여부도 함께 확인됩니다).
 
 - 점검: 국가기술자격 시험일정, 종목 목록, 국가전문자격 시행일정, 국시원, 고용24 목록(유형 필터 무시 여부 포함)·상세
-- 국시원 데이터 기준일(`app/sources.py`의 `KUKSIWON_AS_OF`)이 6개월을 넘으면 경고
+- 국시원 데이터 기준일(`app/sources.py`의 `KUKSIWON_AS_OF`)이 6개월을 넘으면 경고. 단 `data/announcements/`에 더 최신 국시원 공고문 JSON이 있으면 공고문 기준일로 판단
 - 실패하면 `[헬스체크 실패] 공공 API 응답 이상`, 경고만 있으면 `[헬스체크 경고] 국시원 데이터 기준일 오래됨` 이슈를 만듭니다. 같은 제목의 열린 이슈가 있으면 댓글을 답니다.
 - 설정: GitHub 저장소 → Settings → Secrets and variables → Actions → `DATA_GO_KR_SERVICE_KEY`, `WORK24_TRAINING_AUTH_KEY` 등록. 키는 출력하지 않고, 오류 메시지에 섞여도 `***`로 가립니다.
 - 수동 실행: Actions 탭 → 공공 API 헬스체크 → Run workflow. 로컬: `.venv/bin/python -m app.healthcheck` (환경변수에 키 필요)
