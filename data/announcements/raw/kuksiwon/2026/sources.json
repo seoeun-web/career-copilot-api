@@ -1,0 +1,107 @@
+{
+  "institution": "kuksiwon",
+  "collected_at": "2026-11-07",
+  "rule": "같은 문서에 PDF가 있으면 PDF만 받고, PDF가 없는 첨부는 원래 형식(HWP/JPG)으로 받음",
+  "notices": [
+    {
+      "notice_seq": "3977",
+      "title": "2026년도 하반기 및 2027년도 상반기 보건의료인국가시험 시행계획(필기시험 지필시험(PBT) 시행 직종) 공고",
+      "posted": "2026-07-21",
+      "announced": "2026-07-21",
+      "notice_url": "https://www.kuksiwon.or.kr/notice/brd/m_51/view.do?seq=3977",
+      "files": [
+        {
+          "name": "[별첨1] 보건의료인국가시험 필기시험 시험장 선택제 운영 방안 안내.hwp",
+          "downloaded": true,
+          "format": "HWP",
+          "bytes": 261120,
+          "sha256": "347635d949ac4cb3c862dbe40b07eca62231efb39edbe78027cdf3e5da4abc68",
+          "url": "https://www.kuksiwon.or.kr/notice/brd/m_51/down.do?brd_id=NOTICE&seq=3977&data_tp=A&file_seq=2"
+        },
+        {
+          "name": "[별첨2] 2급 응급구조사, 치과위생사, 의지보조기기사 국가시험 실기시험 응시자 유의사항.hwp",
+          "downloaded": true,
+          "format": "HWP",
+          "bytes": 279552,
+          "sha256": "b53394e168950386dc39473464136f3c96ed7ff6dcd3a0dcb41a44ed7e9d4903",
+          "url": "https://www.kuksiwon.or.kr/notice/brd/m_51/down.do?brd_id=NOTICE&seq=3977&data_tp=A&file_seq=3"
+        },
+        {
+          "name": "[별첨3] 보건의료인국가시험 장애인 응시자 등 편의제공 지침.hwp",
+          "downloaded": true,
+          "format": "HWP",
+          "bytes": 253440,
+          "sha256": "d78d50d12976b9db3914c54e7eb3a2ab7e7010f2c911afb1fa6d4cebaa6b928f",
+          "url": "https://www.kuksiwon.or.kr/notice/brd/m_51/down.do?brd_id=NOTICE&seq=3977&data_tp=A&file_seq=4"
+        },
+        {
+          "name": "[별첨4] 답안카드 견본.jpg",
+          "downloaded": true,
+          "format": "JPG",
+          "bytes": 197823,
+          "sha256": "ff98bd9f0f12ae5bf46a93dfc93c4c38d1c97a5987275bcc16f88cfadccf6f40",
+          "url": "https://www.kuksiwon.or.kr/notice/brd/m_51/down.do?brd_id=NOTICE&seq=3977&data_tp=A&file_seq=5"
+        },
+        {
+          "name": "붙임 2026년도 하반기 및 2027년도 상반기 보건의료인국가시험 시행계획 공고문(필기시험 지필시험(PBT) 시행 직종).hwp",
+          "downloaded": true,
+          "format": "HWP",
+          "bytes": 301056,
+          "sha256": "718f1d087972f682d74e830e052b2b6684099421b953728d78c15b86c685b19e",
+          "url": "https://www.kuksiwon.or.kr/notice/brd/m_51/down.do?brd_id=NOTICE&seq=3977&data_tp=A&file_seq=6"
+        }
+      ],
+      "announcement_no": "제2026-85호",
+      "note": "announced는 공고문 본문의 공고일 (게시일 posted와 같음)"
+    },
+    {
+      "notice_seq": "3974",
+      "title": "2026년도 하반기 및 2027년도 상반기 보건의료인국가시험(필기시험 컴퓨터시험(CBT) 시행 직종) 시행계획 공고",
+      "posted": "2026-07-13",
+      "announced": "2026-07-13",
+      "notice_url": "https://www.kuksiwon.or.kr/notice/brd/m_51/view.do?seq=3974",
+      "files": [
+        {
+          "name": "별첨 1. 보건의료인국가시험 필기시험 컴퓨터시험(CBT) 시험장 선택제 운영방안 안내.hwp",
+          "downloaded": true,
+          "format": "HWP",
+          "bytes": 97280,
+          "sha256": "22944da7380b24503f74cc63fe51d33f509df7deee1c701de2d44b0291fc964e",
+          "url": "https://www.kuksiwon.or.kr/notice/brd/m_51/down.do?brd_id=NOTICE&seq=3974&data_tp=A&file_seq=3"
+        },
+        {
+          "name": "별첨 2. 1급 응급구조사 국가시험 실기시험 응시자 유의사항.hwp",
+          "downloaded": true,
+          "format": "HWP",
+          "bytes": 93184,
+          "sha256": "796b34dcd9e1a340d6f2b8c2bc8cb076eaeecdba9dfda2ff4af4bc91aa857a67",
+          "url": "https://www.kuksiwon.or.kr/notice/brd/m_51/down.do?brd_id=NOTICE&seq=3974&data_tp=A&file_seq=4"
+        },
+        {
+          "name": "별첨 3. 보건의료인국가시험 장애인 응시자 등 편의제공 지침.hwp",
+          "downloaded": true,
+          "format": "HWP",
+          "bytes": 254464,
+          "sha256": "0d56096bc313cdbb0e3d74a479786ddff4be28c1664dd64b491a1446a025360d",
+          "url": "https://www.kuksiwon.or.kr/notice/brd/m_51/down.do?brd_id=NOTICE&seq=3974&data_tp=A&file_seq=5"
+        },
+        {
+          "name": "붙임 2026년도 하반기 및 2027년도 상반기 보건의료인국가시험(필기시험 컴퓨터시험(CBT) 시행 직종) 시행계획 공고문.hwp",
+          "downloaded": false,
+          "reason": "같은 문서의 PDF를 받음",
+          "url": "https://www.kuksiwon.or.kr/notice/brd/m_51/down.do?brd_id=NOTICE&seq=3974&data_tp=A&file_seq=6"
+        },
+        {
+          "name": "붙임 2026년도 하반기 및 2027년도 상반기 보건의료인국가시험(필기시험 컴퓨터시험(CBT) 시행 직종) 시행계획 공고문.pdf",
+          "downloaded": true,
+          "format": "PDF",
+          "bytes": 526719,
+          "sha256": "624da66932a1292e64de68f6a078184a524f240a2f0f5bf50a87a642d3290d6d",
+          "url": "https://www.kuksiwon.or.kr/notice/brd/m_51/down.do?brd_id=NOTICE&seq=3974&data_tp=A&file_seq=7"
+        }
+      ],
+      "announcement_no": "제2026-81호",
+      "note": "announced는 공고문 본문의 공고일 (게시일 posted와 같음)"
+    }
+  ]
+}
