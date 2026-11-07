@@ -259,12 +259,14 @@ def _applies(entry: dict, item: dict) -> bool:
 
 
 def _notices_for(notices: dict | None, item: dict) -> dict | None:
-    """공고 단위로 저장한 주의사항·별첨 중 이 항목(직종·단계)에 해당하는 것만."""
+    """공고 단위로 저장한 주의사항·별첨·문의처 중 이 항목(직종·단계)에 해당하는 것만."""
     if not notices:
         return None
     return {"key_points": [{"text": k["text"], "source": k["source"]} for k in notices.get("key_points") or [] if _applies(k, item)],
             "attachments": [{"title": a["title"], "file_name": a["file_name"], "url": a["url"]}
-                            for a in notices.get("attachments") or [] if _applies(a, item)]}
+                            for a in notices.get("attachments") or [] if _applies(a, item)],
+            "contacts": [{k: c[k] for k in ("name", "purpose", "phone", "source")}
+                         for c in notices.get("contacts") or [] if _applies(c, item)]}
 
 
 def choose_sources(items: list[dict], today: date) -> tuple[list[dict], list[str]]:

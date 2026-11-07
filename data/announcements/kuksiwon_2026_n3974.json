@@ -273,6 +273,15 @@
         "applies_to": null,
         "phase": null
       }
+    ],
+    "contacts": [
+      {
+        "name": "고객상담센터",
+        "purpose": "기타 자세한 사항",
+        "phone": "1544-4244",
+        "source": "공고 제2026-81호 p.16 8. 갸.",
+        "applies_to": null
+      }
     ]
   },
   "items": [

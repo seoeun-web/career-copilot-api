@@ -103,9 +103,17 @@ class Attachment(BaseModel):
     url: str = Field(description="원본 다운로드 주소")
 
 
+class Contact(BaseModel):
+    name: str = Field(description="기관·협회 이름")
+    purpose: str = Field(description="무엇에 대한 문의처인지 (원문 표현 그대로)")
+    phone: str = Field(description="공개 대표 전화번호")
+    source: str = Field(description="출처: 공고 번호와 원문 위치")
+
+
 class Notices(BaseModel):
     key_points: list[KeyPoint] = Field([], description="시험 당일 핵심 주의사항 (입실 시간, 신분증, 준비물 등). 비어 있으면 아직 정리 안 됨")
     attachments: list[Attachment] = Field([], description="관련 별첨 (실기 유의사항, 편의제공 지침 등)")
+    contacts: list[Contact] = Field([], description="공고문에 실린 기관·협회의 공개 문의처")
 
 
 class ExamItem(BaseModel):
@@ -128,7 +136,7 @@ class ExamItem(BaseModel):
     source_page: int | None = Field(None, description="공고문 원본 페이지 (공고문 출처일 때)")
     fee: int | None = Field(None, description="응시수수료 (원). 공고문 출처에만 있고 없으면 null. include_details=true일 때만 포함")
     fee_raw: str | None = Field(None, description="응시수수료 원문 표기. include_details=true일 때만 포함")
-    notices: Notices | None = Field(None, description="시험 주의사항과 별첨. 공고문 출처에만 있음. include_details=true일 때만 포함")
+    notices: Notices | None = Field(None, description="시험 주의사항·별첨·문의처. 공고문 출처에만 있음. include_details=true일 때만 포함")
 
 
 class ExamResponse(BaseModel):
@@ -255,8 +263,8 @@ def exam_schedule(
     year: int | None = Query(None, description=(
         f"시행 연도 (YYYY). 연도를 모르면 비워 두면 다가오는 일정이 나옴 (오늘부터 {UPCOMING_MONTHS}개월 안의 접수 예정·접수 중·"
         "시험 예정 회차를 연도와 상관없이, 없으면 가장 최근 지난 회차). 넣으면 그 연도 일정만.")),
-    include_details: bool = Query(False, description="응시료나 시험 당일 주의사항을 물을 때 true. "
-                                  "true면 각 항목에 fee(응시수수료)·fee_raw·notices(주의사항·별첨)를 넣는다. 일정만 물을 때는 생략(false)."),
+    include_details: bool = Query(False, description="응시료, 시험 당일 주의사항, 문의처를 물을 때 true. "
+                                  "true면 각 항목에 fee(응시수수료)·fee_raw·notices(주의사항·별첨·문의처)를 넣는다. 일정만 물을 때는 생략(false)."),
 ):
     resp = _exam_schedule(name, year)
     if include_details:

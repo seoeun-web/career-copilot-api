@@ -341,12 +341,15 @@ def pr_body(notice: dict, main: dict, items: list[dict], originals: list[list[st
     lines += ["", "별첨 (notices.attachments에 자동 저장, 적용 직종은 비어 있음 = 공고 전체)"]
     lines += [f"- {a['title']}: [{a['file_name']}]({a['url']})" for a in attachments] or ["- 없음"]
     lines += ["", "**핵심 주의사항(notices.key_points)은 사람이 확인 후 채움.** 자동 추출하지 않고 빈 목록으로 저장했습니다. "
-              "입실 시간·신분증·준비물·시험장 선택제 등을 공고문에서 옮기고, 항목마다 source(공고 번호, 원문 위치)를 남기세요."]
+              "입실 시간·신분증·준비물·시험장 선택제 등을 공고문에서 옮기고, 항목마다 source(공고 번호, 원문 위치)를 남기세요.",
+              "", "**문의처(notices.contacts)도 사람이 확인 후 채움.** 공고문에 실린 기관·협회의 공개 대표 연락처만 "
+              "(name, purpose는 원문 표현 그대로, phone, source). 개인 휴대폰·개인 이메일은 넣지 않습니다."]
     lines += ["", "확인할 것", "- [ ] 항목 수가 원문 표 행 수(필기/실기 분리 포함)와 같다",
               "- [ ] 날짜·회차가 원문과 같다 (연도가 바뀌는 구간 특히)",
               "- [ ] 원문에 '(안)', '예정' 표기가 있으면 note에 남아 있다",
               "- [ ] 응시수수료가 원문과 같다 (실기·필기 공통 한 칸이면 note에 표시됨)",
-              "- [ ] notices.key_points를 채웠다 (또는 비워 두기로 했다)"]
+              "- [ ] notices.key_points를 채웠다 (또는 비워 두기로 했다)",
+              "- [ ] notices.contacts를 채웠다 (공개 대표 연락처만)"]
     return "\n".join(lines)
 
 
@@ -406,7 +409,7 @@ def process(notice: dict, out: Path) -> bool:
     doc = {"institution": "kuksiwon", "institution_name": "한국보건의료인국가시험원", "year": year,
            "title": notice["title"], "notice_seq": seq, "data_as_of": notice["posted"],
            "official_url": f"{BOARD}view.do?seq={seq}", "extracted_by": "app.announce_watch (자동, 사람 확인 전)",
-           "notices": {"key_points": [], "attachments": attachments}, "items": items}
+           "notices": {"key_points": [], "attachments": attachments, "contacts": []}, "items": items}
     (ANNOUNCE_DIR / f"kuksiwon_{year}_n{seq}.json").write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     done = load_processed()
     done[seq] = f"{notice['posted']} {notice['title']}"

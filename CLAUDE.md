@@ -25,13 +25,15 @@ source와 data_as_of로 어디서 언제 기준인지 반드시 표시한다.
   필드는 /exam/schedule 응답 items와 같은 구조를 쓰고, 각 항목에 source_file(원본 파일명)과
   source_page(페이지, HWP처럼 쪽이 없으면 null)를 남긴다. 응시수수료는 fee(원, 정수)·fee_raw(원문 표기).
 - 시험 주의사항은 공고 단위 notices 에 둔다: key_points(원문 표현 그대로, 해석·추측 없이, source에 공고 번호·원문 위치)와
-  attachments(별첨 제목·파일명·다운로드 주소). 직종·단계별이면 applies_to(직종 목록)·phase로 범위를 표시한다.
+  attachments(별첨 제목·파일명·다운로드 주소), contacts(공고문에 실린 기관·협회의 공개 대표 연락처:
+  name, purpose는 원문 표현 그대로, phone, source). 개인 휴대폰·개인 이메일로 보이는 것은 넣지 않고 사람에게 알린다.
+  직종·단계별이면 applies_to(직종 목록)·phase로 범위를 표시한다.
 - 실기·필기가 원문 한 칸(접수기간·수수료)을 함께 쓰면 두 단계에 같은 값을 넣고 note에 "공통 한 칸으로 표기됨(원문)"을 남긴다.
 - 저장 전에 추출 결과를 원문 표와 나란히 보여주고 확인받는다. 확인 전에는 저장하지 않는다.
 - 공고문의 "예정", "(안)" 표기는 note에 그대로 남긴다.
 - data_as_of는 공고일로 한다.
 - 국시원 시행계획 공고는 주간 워크플로(app/announce_watch.py)가 자동 추출해 PR로 올린다. 일정·fee·attachments만 자동이고
-  key_points는 비워 두고 사람이 채운다. 처리한 글번호는 data/announcements/processed.json 에 기록한다.
+  key_points·contacts는 비워 두고 사람이 채운다. 처리한 글번호는 data/announcements/processed.json 에 기록한다.
 
 ## 접수기간 규칙 (실제 데이터로 확인된 것)
 - 정기 접수와 추가(빈자리) 접수를 합치지 않는다. reg_regular / reg_additional로 나눈다.
