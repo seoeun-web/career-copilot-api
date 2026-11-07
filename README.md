@@ -132,6 +132,30 @@ Vercel에서 달라지는 점:
 - 설정: GitHub 저장소 → Settings → Secrets and variables → Actions → `DATA_GO_KR_SERVICE_KEY`, `WORK24_TRAINING_AUTH_KEY` 등록. 키는 출력하지 않고, 오류 메시지에 섞여도 `***`로 가립니다.
 - 수동 실행: Actions 탭 → 공공 API 헬스체크 → Run workflow. 로컬: `.venv/bin/python -m app.healthcheck` (환경변수에 키 필요)
 
+## 국시원 시행계획 공고 주간 감시 (GitHub Actions)
+
+`.github/workflows/kuksiwon-announce.yml`이 매주 월요일 10:00(KST)에 국시원 공지사항을 '시행계획'으로 검색합니다. AI API는 쓰지 않습니다 (pyhwp·pdfplumber).
+
+- 새 공고(`data/announcements/processed.json`에 없는 글)마다 본 공고문 첨부를 받습니다. HWP가 표 구조를 더 정확히 줘서 HWP를 먼저 쓰고, 없으면 PDF를 씁니다.
+- **추출 성공** → 브랜치 `announce/kuksiwon-<글번호>`에 `data/announcements/kuksiwon_<연도>_n<글번호>.json`과 `processed.json`을 커밋하고 PR을 엽니다. 일정과 응시수수료(`fee`·`fee_raw`), 별첨 목록(`notices.attachments`)까지 자동으로 채우고, 핵심 주의사항(`notices.key_points`)은 빈 목록으로 둡니다. PR 본문에는 원문 셀과 추출 값을 나란히 놓은 표, 원본 첨부 링크, "핵심 주의사항은 사람이 확인 후 채움" 안내가 들어갑니다. **병합해야 서버에 반영됩니다.**
+- **형식이 다르거나 날짜가 이상함** → `[국시원 공고] <글번호> 자동 추출 실패` 이슈. 사람이 CLAUDE.md 3등급 절차로 정리한 뒤 `processed.json`에 글번호를 추가하세요 (정리하지 않을 공고도 추가하면 다시 알리지 않습니다).
+- 이미 PR이나 이슈가 있는 공고는 다시 만들지 않습니다. PR을 닫으면(병합 안 함) 그 공고는 자동으로 다시 시도하지 않습니다.
+- 게시판 접속 실패·구조 변경 → `[국시원 공고 감시 실패]` 이슈. 다음 주에 다시 시도합니다.
+- 자동 추출되는 형식: 헤더에 `시험직종`과 `시험일`이 있는 보건의료인국가시험 일정 표 (2026년 PBT·CBT 공고로 확인). 요양보호사·간호조무사·치과의사 실기 공고는 표 형식이 달라 이슈로 옵니다.
+- 설정: 저장소 Settings → Actions → General → Workflow permissions에서 **"Allow GitHub Actions to create and approve pull requests"** 체크. 키는 필요 없습니다.
+- 수동 실행: Actions 탭 → 국시원 시행계획 공고 감시 → Run workflow. 로컬: `pip install -r requirements-watch.txt` 후 `python -m app.announce_watch scan`
+
+## 1년 운영 체크리스트
+
+| 시기 | 할 일 | 어디서 |
+|---|---|---|
+| 매주 | 국시원 공고 PR이 오면 원문 표와 대조하고, `key_points`를 공고문에서 옮겨 채운 뒤(출처 포함) 병합. 별첨의 적용 직종(`applies_to`)도 필요하면 지정. 실패 이슈가 오면 수동 정리 후 `processed.json`에 추가 | GitHub Pull requests / Issues |
+| 매주 | 헬스체크 이슈 확인. 실패면 키 만료·API 변경, 경고면 국시원 기준일 확인 | GitHub Issues (`[헬스체크 …]`) |
+| 매년 5~6월 | 공공데이터포털 국시원 시험일정(15061941)에 새 데이터셋이 올라왔는지 확인 → `app/sources.py`의 `KUKSIWON_URL`·`KUKSIWON_AS_OF` 갱신 (2023-05-26, 2024-05-21, 2025-05-09, 2026-06-02에 올라옴) | [Swagger](https://infuser.odcloud.kr/oas/docs?namespace=15061941/v1) |
+| 매년 7월 | 국시원 하반기·다음 해 상반기 시행계획(PBT·CBT) 공고 PR이 왔는지 확인. 없으면 감시 워크플로 로그 확인 | Actions 탭 |
+| 매년 11~12월 | 큐넷 다음 해 국가기술·국가전문자격 시행일정이 API에 올라왔는지 확인 (`/exam/schedule`을 year 없이 조회해 다음 해 1회차가 나오는지) | 배포 서버 또는 [큐넷](https://www.q-net.or.kr) |
+| 매년 | 공공데이터포털 API 키 활용기간 만료일 확인 후 연장 신청 (만료되면 헬스체크가 인증 오류로 실패) | 공공데이터포털 마이페이지 |
+
 ## 로컬 서버를 임시 터널로 공개해 Dify에서 테스트하기 (cloudflared)
 
 배포 전에 로컬 서버를 Dify(클라우드)에 연결해 보는 방법입니다. 임시 터널 주소는 실행할 때마다 바뀌고, 계정 없이 쓸 수 있습니다.

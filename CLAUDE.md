@@ -30,6 +30,8 @@ source와 data_as_of로 어디서 언제 기준인지 반드시 표시한다.
 - 저장 전에 추출 결과를 원문 표와 나란히 보여주고 확인받는다. 확인 전에는 저장하지 않는다.
 - 공고문의 "예정", "(안)" 표기는 note에 그대로 남긴다.
 - data_as_of는 공고일로 한다.
+- 국시원 시행계획 공고는 주간 워크플로(app/announce_watch.py)가 자동 추출해 PR로 올린다. 일정·fee·attachments만 자동이고
+  key_points는 비워 두고 사람이 채운다. 처리한 글번호는 data/announcements/processed.json 에 기록한다.
 
 ## 접수기간 규칙 (실제 데이터로 확인된 것)
 - 정기 접수와 추가(빈자리) 접수를 합치지 않는다. reg_regular / reg_additional로 나눈다.
