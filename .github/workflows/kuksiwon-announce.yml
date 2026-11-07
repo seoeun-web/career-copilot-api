@@ -19,6 +19,8 @@ jobs:
         with:
           python-version: "3.14.8"
       - run: pip install -r requirements-watch.txt
+      - name: 추출 도구 점검 (의존성 누락 시 여기서 실패 → '감시 실패' 이슈)
+        run: python -c "import hwp5.dataio, hwp5.hwp5html, pdfplumber"
       - name: 새 공고 찾기 → 공고마다 PR 또는 이슈
         env:
           GH_TOKEN: ${{ github.token }}
