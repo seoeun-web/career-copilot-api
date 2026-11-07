@@ -1,0 +1,22 @@
+{
+ "_설명": "관심 키워드 뉴스 분류. 분류를 추가하려면 categories에 항목을 더한다 (key는 영문, label은 화면 표시). query_terms마다 '키워드 + 단어'로 네이버 뉴스를 한 번씩 검색해 합친다. gov_sources는 정부 출처를 붙일 자리 (2026-11 현재 쓸 수 있는 무료 정부 출처 없음: 정책브리핑 RSS 중단, 공공데이터포털 정책뉴스 API 폐기)",
+ "categories": {
+  "tech": {"label": "기술", "query_terms": ["기술", "개발"]},
+  "policy": {"label": "정책", "query_terms": ["정책", "정부 지원"], "gov_sources": []},
+  "trend": {"label": "최근 트렌드", "query_terms": ["트렌드", "동향"]}
+ },
+ "default_days": 30,
+ "max_days": 90,
+ "default_limit": 10,
+ "max_limit": 30,
+ "cache_seconds": 3600,
+ "press_names": {
+  "yna.co.kr": "연합뉴스", "yonhapnewstv.co.kr": "연합뉴스TV", "chosun.com": "조선일보", "joongang.co.kr": "중앙일보",
+  "donga.com": "동아일보", "hani.co.kr": "한겨레", "khan.co.kr": "경향신문", "hankookilbo.com": "한국일보",
+  "mk.co.kr": "매일경제", "hankyung.com": "한국경제", "sedaily.com": "서울경제", "edaily.co.kr": "이데일리",
+  "mt.co.kr": "머니투데이", "etnews.com": "전자신문", "zdnet.co.kr": "지디넷코리아", "ddaily.co.kr": "디지털데일리",
+  "kbs.co.kr": "KBS", "imbc.com": "MBC", "sbs.co.kr": "SBS", "ytn.co.kr": "YTN", "newsis.com": "뉴시스",
+  "news1.kr": "뉴스1", "asiae.co.kr": "아시아경제", "fnnews.com": "파이낸셜뉴스", "heraldcorp.com": "헤럴드경제",
+  "inews24.com": "아이뉴스24", "bloter.net": "블로터", "korea.kr": "정책브리핑"
+ }
+}

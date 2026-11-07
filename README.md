@@ -35,6 +35,7 @@ curl -H "X-API-Key: <SERVER_API_KEY 값>" "http://localhost:8000/training/search
 | `WORK24_TRAINING_AUTH_KEY` | ✅ | ✅ | ✅ | 고용24 훈련과정 목록·상세 API 키 |
 | `SERVER_API_KEY` | ✅ | ✅ | — | 이 서버 접근 키. 요청 헤더 `X-API-Key`. 없으면 모든 요청이 503 |
 | `PUBLIC_BASE_URL` | 터널 쓸 때 | ✅ | — | `/openapi.json`의 `servers` 주소. 예: `https://<프로젝트>.vercel.app` |
+| `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` | ✅ | ✅ | — | 네이버 **NCP API HUB** 검색 Application 키 (developers.naver.com 키 아님). `/news/search`용 |
 
 `.env`는 `.gitignore`·`.vercelignore`에 포함되어 있습니다.
 
@@ -76,6 +77,15 @@ curl -H "X-API-Key: <SERVER_API_KEY 값>" "http://localhost:8000/training/search
 fixture 갱신: `.venv/bin/python scripts/fetch_fixtures.py` (키는 마스킹되어 저장)
 
 헬스체크: `GET /health` (키 없음, 외부 호출 없음), `GET /health/upstream` (키 필요, 공공 API 실제 호출). 둘 다 Dify 스키마에는 나오지 않습니다.
+
+## 관심 키워드 뉴스 `GET /news/search`
+
+- 네이버 뉴스 검색(NCP API HUB `search/v1/news`)을 분류별 검색어(`키워드 + 분류 단어`)로 관련도순 50건씩 받아 서버에서 거른다:
+  최근 `days`일, 네이버 연예·스포츠 모음 제외, **제목**에 키워드(띄어쓰기 무시), 제목·요약에 분류 단어 중 하나, 같은 원문 링크·비슷한 제목(≥0.85) 제거, 최신순.
+- 응답 항목은 제목·원문 링크·언론사(도메인 기준, `config/news_categories.json`의 `press_names`)·발행 시각·짧은 요약(120자)만. 본문은 받지도 저장하지도 않음.
+- 분류는 `config/news_categories.json`의 `categories` (기술·정책·최근 트렌드). 항목을 더하면 분류가 늘어난다.
+- 키워드·분류·기간별 1시간 메모리 캐시 (Vercel은 인스턴스마다 따로라 캐시가 안 맞을 수 있음).
+- 정책 분류용 무료 정부 출처는 2026-11 현재 없음 (정책브리핑 RSS 중단, 공공데이터포털 정책뉴스 API 폐기) → `gov_sources` 자리만 둠.
 
 ## 배포 (Vercel 무료 플랜, GitHub 저장소 연결)
 

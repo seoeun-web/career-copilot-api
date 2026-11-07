@@ -16,6 +16,7 @@ from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
 from app import schedule as S
+from app import news as NEWS
 from app import sources as src
 
 log = logging.getLogger("training")
@@ -409,6 +410,78 @@ _methods_cfg = json.loads((ROOT / "config" / "training_methods.json").read_text(
 METHODS, DELIVERY_ORDER = _methods_cfg["methods"], _methods_cfg["delivery_order"]
 TRAINING_SOURCE = ("고용24 국민내일배움카드 훈련과정 목록·상세 API", "https://www.work24.go.kr")
 TRAINING_TYPES = json.loads((ROOT / "config" / "training_types.json").read_text(encoding="utf-8"))
+
+
+class NewsItem(BaseModel):
+    title: str = Field(description="기사 제목")
+    url: str = Field(description="기사 원문 링크 (언론사)")
+    naver_url: str | None = Field(None, description="네이버 뉴스 링크 (원문과 다를 때)")
+    press: str = Field(description="언론사 (원문 도메인 기준. 이름을 모르면 도메인)")
+    published_at: str = Field(description="발행 시각 (Asia/Seoul, ISO 8601)")
+    summary: str = Field(description="짧은 요약 (네이버 검색 결과 발췌, 120자 이내). 본문 아님")
+    category: str = Field(description="분류 key (config/news_categories.json)")
+
+
+class NewsResponse(BaseModel):
+    status: str = Field(description="ok | no_result | api_error | invalid_input")
+    reason: str = Field(description="무엇을 어떤 조건으로 찾았는지, 실패했다면 왜인지 (한국어)")
+    query: dict[str, Any] = Field(description="실제 적용된 조건")
+    source: str | None = None
+    data_as_of: str | None = Field(None, description="데이터 기준 시각 (조회 시각. 캐시면 캐시를 만든 시각)")
+    official_url: str | None = None
+    fetched_at: str
+    cached: bool = Field(False, description="true면 1시간 캐시에서 나온 결과")
+    items: list[NewsItem] = []
+
+
+NEWS_SOURCE = ("네이버 뉴스 검색", "https://news.naver.com")
+
+
+def _nresp(status, reason, query, items=(), as_of=None, cached=False):
+    return NewsResponse(status=status, reason=reason, query=query, source=NEWS_SOURCE[0], data_as_of=as_of,
+                        official_url=NEWS_SOURCE[1], fetched_at=datetime.now(src.KST).isoformat(timespec="seconds"),
+                        cached=cached, items=list(items))
+
+
+@app.get(
+    "/news/search",
+    response_model=NewsResponse,
+    operation_id="searchNews",
+    summary="관심 키워드 뉴스 검색 (분류별: 기술·정책·최근 트렌드)",
+    description=(
+        "관심 분야의 최근 뉴스를 물을 때 사용한다. keyword와 분류(category)로 네이버 뉴스를 찾아 제목·링크·언론사·발행 시각·짧은 요약만 "
+        "최신순으로 준다(본문 없음). 같은 기사와 거의 같은 제목은 하나만 남기고, 연예·스포츠 모음과 키워드가 없는 기사는 뺀다. "
+        "키워드·분류·기간별로 1시간 캐시한다. 기사 내용을 평가하거나 예측하지 말고 제목·언론사·링크를 그대로 전달할 것."
+    ),
+    dependencies=[Depends(require_key)],
+)
+def news_search(
+    keyword: str = Query(..., description="관심 키워드. 예: 인공지능, 데이터 분석, 청년 일자리"),
+    category: str = Query("tech", description="분류 key: " + ", ".join(f"{k}={v['label']}" for k, v in NEWS.CATEGORIES.items())),
+    days: int = Query(NEWS.CONFIG["default_days"], description=f"최근 며칠 기사 (1~{NEWS.CONFIG['max_days']})"),
+    limit: int = Query(NEWS.CONFIG["default_limit"], description=f"최대 기사 수 (1~{NEWS.CONFIG['max_limit']})"),
+):
+    kw = " ".join((keyword or "").split())
+    query = {"keyword": kw, "category": category, "days": days, "limit": limit}
+    if not kw or len(kw) > 30:
+        return _nresp("invalid_input", "keyword는 1~30자여야 합니다.", query)
+    if category not in NEWS.CATEGORIES:
+        return _nresp("invalid_input", f"category는 {', '.join(NEWS.CATEGORIES)} 중 하나여야 합니다.", query)
+    if not 1 <= days <= NEWS.CONFIG["max_days"] or not 1 <= limit <= NEWS.CONFIG["max_limit"]:
+        return _nresp("invalid_input", f"days는 1~{NEWS.CONFIG['max_days']}, limit은 1~{NEWS.CONFIG['max_limit']}이어야 합니다.", query)
+    cat = NEWS.CATEGORIES[category]
+    query["search_terms"] = [f"{kw} {t}" for t in cat["query_terms"]]
+    try:
+        items, fetched_at, hit = NEWS.search(kw, category, days)
+    except src.ApiError as e:
+        return _nresp("api_error", f"네이버 뉴스 검색 {e.korean()}", query)
+    label = f"'{kw}' {cat['label']} 뉴스 (최근 {days}일)"
+    if not items:
+        return _nresp("no_result", f"{label}에서 키워드가 들어간 기사를 찾지 못했습니다. 기간(days)을 늘리거나 더 일반적인 키워드로 찾아 보세요.",
+                      query, as_of=fetched_at, cached=hit)
+    shown = items[:limit]
+    return _nresp("ok", f"{label} {len(items)}건 중 최신 {len(shown)}건. 검색어: {', '.join(query['search_terms'])}. "
+                  f"{'1시간 캐시 결과' if hit else '방금 조회'} ({fetched_at} 기준).", query, shown, fetched_at, hit)
 
 
 class TrainingItem(BaseModel):
