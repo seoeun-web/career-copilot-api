@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Security
+from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
@@ -89,6 +90,22 @@ class Period(BaseModel):
     end: str | None = Field(None, description="종료일 YYYY-MM-DD")
 
 
+class KeyPoint(BaseModel):
+    text: str = Field(description="공고문에 적힌 주의사항 (원문 표현 그대로)")
+    source: str = Field(description="출처: 공고 번호와 원문 위치")
+
+
+class Attachment(BaseModel):
+    title: str = Field(description="별첨 제목")
+    file_name: str = Field(description="원본 파일명")
+    url: str = Field(description="원본 다운로드 주소")
+
+
+class Notices(BaseModel):
+    key_points: list[KeyPoint] = Field([], description="시험 당일 핵심 주의사항 (입실 시간, 신분증, 준비물 등). 비어 있으면 아직 정리 안 됨")
+    attachments: list[Attachment] = Field([], description="관련 별첨 (실기 유의사항, 편의제공 지침 등)")
+
+
 class ExamItem(BaseModel):
     qualification: str | None = Field(None, description="자격명")
     source_type: str | None = Field(None, description="tech=국가기술자격, pro=국가전문자격, kuksiwon=국시원, announcement=연간 공고문")
@@ -107,6 +124,9 @@ class ExamItem(BaseModel):
     data_as_of: str | None = Field(None, description="데이터 기준일 (실시간 API는 조회일, 공고문은 공고일)")
     source_file: str | None = Field(None, description="공고문 원본 파일명 (공고문 출처일 때)")
     source_page: int | None = Field(None, description="공고문 원본 페이지 (공고문 출처일 때)")
+    fee: int | None = Field(None, description="응시수수료 (원). 공고문 출처에만 있고 없으면 null. include_details=true일 때만 포함")
+    fee_raw: str | None = Field(None, description="응시수수료 원문 표기. include_details=true일 때만 포함")
+    notices: Notices | None = Field(None, description="시험 주의사항과 별첨. 공고문 출처에만 있음. include_details=true일 때만 포함")
 
 
 class ExamResponse(BaseModel):
@@ -199,7 +219,19 @@ def _pro_items(cands: list[dict], year: int) -> list[dict]:
 def exam_schedule(
     name: str = Query(..., description="자격명. 예: 정보처리기사, 청소년상담사 2급, 간호사. 띄어쓰기·급수 표기(2급/Ⅱ급)는 자동 정규화되고 부분 일치도 찾는다."),
     year: int | None = Query(None, description="시행 연도 (YYYY). 생략하면 올해 (Asia/Seoul 기준)."),
+    include_details: bool = Query(False, description="응시료나 시험 당일 주의사항을 물을 때 true. "
+                                  "true면 각 항목에 fee(응시수수료)·fee_raw·notices(주의사항·별첨)를 넣는다. 일정만 물을 때는 생략(false)."),
 ):
+    resp = _exam_schedule(name, year)
+    if include_details:
+        return resp
+    return JSONResponse(resp.model_dump(exclude={"items": {"__all__": DETAIL_FIELDS}}))
+
+
+DETAIL_FIELDS = {"fee", "fee_raw", "notices"}
+
+
+def _exam_schedule(name: str, year: int | None) -> ExamResponse:
     today = datetime.now(src.KST).date()
     year = year or today.year
     query = {"name": name, "year": year, "today": today.isoformat()}

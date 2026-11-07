@@ -1,0 +1,65 @@
+"""3등급 공고문 정리본: 저장된 JSON(data/announcements/)이 서버에서 어떻게 나오는지. 외부 호출 없음."""
+import pytest
+from fastapi.testclient import TestClient
+
+from app import schedule as S
+from app import sources as src
+from app.main import app
+
+H = {"X-API-Key": "k"}
+
+
+@pytest.fixture
+def client(monkeypatch):
+    monkeypatch.setenv("SERVER_API_KEY", "k")
+    monkeypatch.setattr(src, "kuksiwon_rows", lambda: [])  # 공고문만 보도록 odcloud는 비움
+    return TestClient(app)
+
+
+def test_saved_announcements_load():
+    docs = {d["file"]: d for d in src.announcements()}
+    assert set(docs) == {"kuksiwon_2026_n3977.json", "kuksiwon_2026_n3974.json"}  # processed.json은 정리본이 아니라 무시
+    items = [i for d in docs.values() for i in S.from_announcement(d)]
+    assert len(items) == 32 and all(i["source_page"] in (None, 4) for i in items)
+    assert all(isinstance(i["fee"], int) and i["fee_raw"].endswith("원") for i in items)
+    for d in docs.values():  # key_point마다 출처(공고 번호)가 있다
+        assert all(k["source"].startswith("공고 제2026-") for k in d["notices"]["key_points"])
+
+
+def test_notices_scoped_by_qualification_and_phase():
+    doc = {"data_as_of": "2026-07-21", "notices": {
+        "key_points": [{"text": "공통", "source": "s1", "applies_to": None, "phase": None},
+                       {"text": "선택제", "source": "s2", "applies_to": ["간호사", "치과위생사"], "phase": "필기"},
+                       {"text": "실기 준비물", "source": "s3", "applies_to": ["치과위생사"], "phase": "실기"}],
+        "attachments": [{"title": "실기 유의사항", "file_name": "a.hwp", "url": "u", "applies_to": ["치과위생사"], "phase": "실기"}]},
+        "items": [{"qualification": "간호사", "phase": None, "fee": 90000, "fee_raw": "90,000원"},
+                  {"qualification": "치과위생사", "phase": "필기"}, {"qualification": "치과위생사", "phase": "실기"}]}
+    nurse, dh_written, dh_prac = S.from_announcement(doc)
+    texts = lambda i: [k["text"] for k in i["notices"]["key_points"]]
+    assert texts(nurse) == ["공통", "선택제"] and nurse["fee"] == 90000  # 단계가 하나뿐인 직종은 필기 항목에도 해당
+    assert texts(dh_written) == ["공통", "선택제"] and dh_written["notices"]["attachments"] == []
+    assert texts(dh_prac) == ["공통", "실기 준비물"] and dh_prac["notices"]["attachments"][0] == {"title": "실기 유의사항", "file_name": "a.hwp", "url": "u"}
+    assert S.from_announcement({"data_as_of": "x", "items": [{"qualification": "a"}]})[0]["notices"] is None
+
+
+def test_include_details_controls_fee_and_notices(client):
+    q = {"name": "간호사", "year": 2027}
+    plain = client.get("/exam/schedule", params=q, headers=H).json()["items"][0]
+    assert not {"fee", "fee_raw", "notices"} & set(plain) and plain["exam"]["start"] == "2027-01-22" and plain["round"] == 67
+    full = client.get("/exam/schedule", params={**q, "include_details": "true"}, headers=H).json()["items"][0]
+    assert (full["fee"], full["fee_raw"]) == (90000, "90,000원")
+    texts = [k["text"] for k in full["notices"]["key_points"]]
+    assert "신분증을 지참하지 않은 자는 시험에 응시할 수 없습니다." in texts
+    assert any(t.startswith("1교시 응시자 입장 완료시간 08:30") for t in texts) and any("도시락" in t for t in texts)
+    assert [a["title"][:3] for a in full["notices"]["attachments"]] == ["별첨1", "별첨3", "별첨4"]  # 실기 유의사항(별첨2)은 간호사 아님
+    p = client.get("/openapi.json").json()["paths"]["/exam/schedule"]["get"]["parameters"]
+    assert "응시료나 시험 당일 주의사항을 물을 때 true" in next(x for x in p if x["name"] == "include_details")["description"]
+
+
+def test_phase_scoped_details_for_dental_hygienist(client):
+    items = client.get("/exam/schedule", params={"name": "치과위생사", "year": 2026, "include_details": "true"}, headers=H).json()["items"]
+    prac = next(i for i in items if i["phase"] == "실기")
+    writ = next(i for i in items if i["phase"] == "필기")
+    assert any("라텍스장갑" in k["text"] for k in prac["notices"]["key_points"])
+    assert not any("시험장 선택제" in k["text"] for k in writ["notices"]["key_points"])  # 원문: 치과위생사 제외
+    assert "응시수수료는 실기·필기 공통" in prac["note"] and prac["fee"] == writ["fee"] == 140000

@@ -93,7 +93,7 @@ def _item(**kw) -> dict:
     base = dict(qualification=None, source_type=None, year=None, round=None, phase=None,
                 phase_raw=None, reg_regular=None, reg_additional=None, exam=None,
                 pass_announce=None, status=None, note=None, reg_period_unsplit=None,
-                data_as_of=None, source_file=None, source_page=None)
+                data_as_of=None, source_file=None, source_page=None, fee=None, fee_raw=None, notices=None)
     base.update(kw)
     if base["reg_additional"]:
         base["note"] = "; ".join(x for x in (base["note"], ADDITIONAL_NOTE) if x)
@@ -246,9 +246,25 @@ def from_announcement(doc: dict) -> list[dict]:
         i = _item(**{k: r.get(k) for k in ("qualification", "year", "round", "phase", "phase_raw",
                                              "reg_regular", "reg_additional", "reg_period_unsplit", "exam", "pass_announce", "note")})
         i.update(source_type="announcement", data_as_of=doc["data_as_of"],
-                 source_file=r.get("source_file"), source_page=r.get("source_page"))
+                 source_file=r.get("source_file"), source_page=r.get("source_page"),
+                 fee=r.get("fee"), fee_raw=r.get("fee_raw"), notices=_notices_for(doc.get("notices"), i))
         out.append(i)
     return out
+
+
+def _applies(entry: dict, item: dict) -> bool:
+    """applies_to(직종 목록)·phase가 비어 있으면 공고 전체에 적용. 단계가 하나뿐인 직종(phase null)은 어느 phase 항목에도 해당."""
+    return ((not entry.get("applies_to") or item["qualification"] in entry["applies_to"])
+            and (not entry.get("phase") or item["phase"] in (None, entry["phase"])))
+
+
+def _notices_for(notices: dict | None, item: dict) -> dict | None:
+    """공고 단위로 저장한 주의사항·별첨 중 이 항목(직종·단계)에 해당하는 것만."""
+    if not notices:
+        return None
+    return {"key_points": [{"text": k["text"], "source": k["source"]} for k in notices.get("key_points") or [] if _applies(k, item)],
+            "attachments": [{"title": a["title"], "file_name": a["file_name"], "url": a["url"]}
+                            for a in notices.get("attachments") or [] if _applies(a, item)]}
 
 
 def choose_sources(items: list[dict], today: date) -> tuple[list[dict], list[str]]:
