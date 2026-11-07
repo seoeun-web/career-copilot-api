@@ -25,8 +25,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BASE: ${{ github.event.repository.default_branch }}
         run: |
           set -u
+          # checkout은 실행한 브랜치만 가져오므로, PR 기준 브랜치를 따로 받아 둔다 (다른 브랜치에서 수동 실행해도 동작)
+          git fetch -q --no-tags --depth=1 origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           python -m app.announce_watch scan > new.jsonl
@@ -40,7 +43,7 @@ jobs:
                || [ -n "$(gh issue list --state all --search "$seq in:title" --json title --jq ".[] | select(.title | startswith(\"[국시원 공고] $seq \")) | .title")" ]; then
               echo "건너뜀: $seq (이미 PR/이슈 있음)"; continue
             fi
-            git switch -q -c "$branch" origin/${{ github.event.repository.default_branch }}
+            git switch -q -c "$branch" "origin/$BASE"
             rm -rf out && mkdir out
             rc=0; python -m app.announce_watch process "$notice" out || rc=$?
             if [ $rc -ne 0 ] && [ $rc -ne 2 ]; then exit $rc; fi   # 네트워크 등 일시 오류 → 아래 '감시 실패' 이슈, 다음 주 재시도
@@ -49,19 +52,19 @@ jobs:
               git commit -q -m "국시원 공고 자동 추출: $title (seq $seq)"
               git push -q origin "$branch"
               printf '%s\n\n실행 로그: %s\n' "$(cat out/pr.md)" "$RUN_URL" > out/body.md
-              gh pr create --head "$branch" --title "[국시원 공고] $seq $title" --body-file out/body.md
+              gh pr create --base "$BASE" --head "$branch" --title "[국시원 공고] $seq $title" --body-file out/body.md
             else  # 종료 코드 2: 형식이 달라 자동 추출 불가
               printf '%s\n\n실행 로그: %s\n' "$(cat out/issue.md)" "$RUN_URL" > out/body.md
               gh issue create --title "[국시원 공고] $seq 자동 추출 실패: $title" --body-file out/body.md
             fi
-            git switch -q --detach origin/${{ github.event.repository.default_branch }}
+            git switch -q --detach "origin/$BASE"
           done < new.jsonl
-      - name: 감시 자체가 실패하면 이슈 (게시판 접속 불가·구조 변경 등)
+      - name: 감시 자체가 실패하면 이슈 (게시판 접속 불가·구조 변경·워크플로 오류 등)
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
-          TITLE: "[국시원 공고 감시 실패] 게시판을 읽지 못함"
+          TITLE: "[국시원 공고 감시 실패] 워크플로 오류"
         run: |
-          body="실행 로그: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          body="게시판 접속 실패·구조 변경·의존성 누락·git/gh 오류 등. 원인은 실행 로그 확인: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           num=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)
           if [ -n "$num" ]; then gh issue comment "$num" --body "$body"; else gh issue create --title "$TITLE" --body "$body"; fi

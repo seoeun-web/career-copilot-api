@@ -140,7 +140,7 @@ Vercel에서 달라지는 점:
 - **추출 성공** → 브랜치 `announce/kuksiwon-<글번호>`에 `data/announcements/kuksiwon_<연도>_n<글번호>.json`과 `processed.json`을 커밋하고 PR을 엽니다. 일정과 응시수수료(`fee`·`fee_raw`), 별첨 목록(`notices.attachments`)까지 자동으로 채우고, 핵심 주의사항(`notices.key_points`)은 빈 목록으로 둡니다. PR 본문에는 원문 셀과 추출 값을 나란히 놓은 표, 원본 첨부 링크, "핵심 주의사항은 사람이 확인 후 채움" 안내가 들어갑니다. **병합해야 서버에 반영됩니다.**
 - **형식이 다르거나 날짜가 이상함** → `[국시원 공고] <글번호> 자동 추출 실패` 이슈. 사람이 CLAUDE.md 3등급 절차로 정리한 뒤 `processed.json`에 글번호를 추가하세요 (정리하지 않을 공고도 추가하면 다시 알리지 않습니다).
 - 이미 PR이나 이슈가 있는 공고는 다시 만들지 않습니다. PR을 닫으면(병합 안 함) 그 공고는 자동으로 다시 시도하지 않습니다.
-- 게시판 접속 실패·구조 변경 → `[국시원 공고 감시 실패]` 이슈. 다음 주에 다시 시도합니다.
+- 게시판 접속 실패·구조 변경·워크플로 오류 → `[국시원 공고 감시 실패] 워크플로 오류` 이슈 (원인은 링크된 실행 로그). 다음 주에 다시 시도합니다.
 - 자동 추출되는 형식: 헤더에 `시험직종`과 `시험일`이 있는 보건의료인국가시험 일정 표 (2026년 PBT·CBT 공고로 확인). 요양보호사·간호조무사·치과의사 실기 공고는 표 형식이 달라 이슈로 옵니다.
 - 설정: 저장소 Settings → Actions → General → Workflow permissions에서 **"Allow GitHub Actions to create and approve pull requests"** 체크. 키는 필요 없습니다.
 - 수동 실행: Actions 탭 → 국시원 시행계획 공고 감시 → Run workflow. 로컬: `pip install -r requirements-watch.txt` 후 `python -m app.announce_watch scan`
