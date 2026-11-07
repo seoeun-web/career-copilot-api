@@ -1,5 +1,5 @@
 {
- "_설명": "판단 기준값. CLAUDE.md '구분 불가 기간'과 급수별 일정 처리 참고",
+ "_설명": "판단 기준값. CLAUDE.md '구분 불가 기간'과 급수별 일정 처리 참고. upcoming_months: /exam/schedule에서 year를 비웠을 때 '다가오는 일정'으로 볼 범위(오늘부터 개월 수)",
  "unsplit_max_days": 7,
  "pro_grade_specific_series": [
   "66",
@@ -11,5 +11,6 @@
  "training_detail_concurrency": 5,
  "training_detail_max": 45,
  "training_list_max_pages": 5,
- "training_default_days": 92
+ "training_default_days": 92,
+ "upcoming_months": 15
 }

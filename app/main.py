@@ -1,11 +1,12 @@
 """공공 API 중계 서버 (Dify 커스텀 도구용)."""
 from __future__ import annotations
 
+import calendar
 import json
 import os
 import logging
 import secrets
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +42,7 @@ CATEGORIES = _json("exam_categories.json")
 RULES = _json("rules.json")
 S.UNSPLIT_MAX_DAYS = int(RULES["unsplit_max_days"])
 GRADE_SPECIFIC_SERIES = set(RULES["pro_grade_specific_series"])
+UPCOMING_MONTHS = int(RULES["upcoming_months"])  # year 생략 시 '다가오는 일정' 범위
 SERIES_NOTE = "계열(seriesCd) 단위 일정이라 급수·분야별 차이는 반영되지 않음"
 MAX_QUALS = 5
 SOURCES = {  # source_type → (출처 이름, 공식 사이트, 등급)
@@ -176,15 +178,24 @@ def find_candidates(name: str, kuksiwon_names: set[str], announce_names: set[str
     return exact or found
 
 
-def _pro_items(cands: list[dict], year: int) -> list[dict]:
+def _pro_items(cands: list[dict], years: list[int]) -> list[dict]:
     """같은 계열 후보들을 묶어 API 3을 한 번 호출. 급수별 일정이 다른 계열에서 종목이 하나로 특정되면
-    qualExamSchd(jmCd)로 그 종목에 있는 (회차, 단계)만 남기고, 애매하면 계열 전체 + 안내."""
+    qualExamSchd(jmCd)로 그 종목에 있는 (회차, 단계)만 남기고, 애매하면 계열 전체 + 안내. 연도별로 따로 판단한다."""
     out = []
     by_series: dict[str, list[dict]] = {}
     for c in cands:
         by_series.setdefault(c["qual"]["seriescd"], []).append(c["qual"])
     for series_cd, quals in by_series.items():
-        base = [i for i in S.from_pro(src.pro_rows(series_cd), quals[0]["seriesnm"]) if i["year"] in (year, None)]
+        rows = S.from_pro(src.pro_rows(series_cd), quals[0]["seriesnm"])
+        for year in years:
+            out += _pro_year([i for i in rows if i["year"] == year or (i["year"] is None and year == years[0])],
+                             series_cd, quals, year)
+    return out
+
+
+def _pro_year(base: list[dict], series_cd: str, quals: list[dict], year: int) -> list[dict]:
+    out = []
+    if base:
         kept = None
         if series_cd in GRADE_SPECIFIC_SERIES and len(quals) == 1:
             try:
@@ -200,6 +211,29 @@ def _pro_items(cands: list[dict], year: int) -> list[dict]:
                 i["note"] = "; ".join(x for x in (i["note"], SERIES_NOTE) if x)
             out += base
     return out
+
+
+def _horizon(today: date) -> date:
+    """오늘부터 UPCOMING_MONTHS개월 뒤 (월말 보정)."""
+    m = today.month - 1 + UPCOMING_MONTHS
+    y, mo = today.year + m // 12, m % 12 + 1
+    return date(y, mo, min(today.day, calendar.monthrange(y, mo)[1]))
+
+
+def _is_upcoming(i: dict, today: str, horizon: str) -> bool:
+    """접수 예정·접수 중·시험 예정: 시험(없으면 접수) 끝이 오늘 이후이고, 시작이 범위 안."""
+    exam, reg = i["exam"] or {}, i["reg_regular"] or i["reg_period_unsplit"] or {}
+    end = exam.get("end") or exam.get("start") or reg.get("end")
+    start = reg.get("start") or exam.get("start")
+    return bool(end and end >= today and (not start or start <= horizon))
+
+
+def _latest_past(items: list[dict]) -> list[dict]:
+    """자격별로 가장 최근에 지난 회차(같은 연도·회차의 단계 전부). finalize 뒤라 지난 일정은 최근 순."""
+    latest = {}
+    for i in items:
+        latest.setdefault(i["qualification"], (i["year"], i["round"]))
+    return [i for i in items if latest[i["qualification"]] == (i["year"], i["round"])]
 
 
 @app.get(
@@ -218,7 +252,9 @@ def _pro_items(cands: list[dict], year: int) -> list[dict]:
 )
 def exam_schedule(
     name: str = Query(..., description="자격명. 예: 정보처리기사, 청소년상담사 2급, 간호사. 띄어쓰기·급수 표기(2급/Ⅱ급)는 자동 정규화되고 부분 일치도 찾는다."),
-    year: int | None = Query(None, description="시행 연도 (YYYY). 생략하면 올해 (Asia/Seoul 기준)."),
+    year: int | None = Query(None, description=(
+        f"시행 연도 (YYYY). 연도를 모르면 비워 두면 다가오는 일정이 나옴 (오늘부터 {UPCOMING_MONTHS}개월 안의 접수 예정·접수 중·"
+        "시험 예정 회차를 연도와 상관없이, 없으면 가장 최근 지난 회차). 넣으면 그 연도 일정만.")),
     include_details: bool = Query(False, description="응시료나 시험 당일 주의사항을 물을 때 true. "
                                   "true면 각 항목에 fee(응시수수료)·fee_raw·notices(주의사항·별첨)를 넣는다. 일정만 물을 때는 생략(false)."),
 ):
@@ -233,12 +269,16 @@ DETAIL_FIELDS = {"fee", "fee_raw", "notices"}
 
 def _exam_schedule(name: str, year: int | None) -> ExamResponse:
     today = datetime.now(src.KST).date()
-    year = year or today.year
+    horizon = _horizon(today)
     query = {"name": name, "year": year, "today": today.isoformat()}
+    if year is None:
+        query["range"] = {"start": today.isoformat(), "end": horizon.isoformat()}
     if not S.normalize(name)[0]:
         return _resp("invalid_input", "자격명(name)이 비어 있습니다.", query)
-    if not 2000 <= year <= today.year + 2:
+    if year is not None and not 2000 <= year <= today.year + 2:
         return _resp("invalid_input", f"year는 2000~{today.year + 2} 사이여야 합니다.", query)
+    years = [year] if year is not None else list(range(today.year, horizon.year + 1))
+    scope = f"{year}년" if year is not None else f"다가오는({today.isoformat()}~{horizon.isoformat()})"
 
     docs = {d["file"]: d for d in src.announcements()}
     announce_items = {f: S.from_announcement(d) for f, d in docs.items()}
@@ -264,33 +304,42 @@ def _exam_schedule(name: str, year: int | None) -> ExamResponse:
         return _resp("no_result", f"'{name}'과 일치하는 자격을 국가기술자격·국가전문자격 종목 목록과 국시원 직종에서 찾지 못했습니다. "
                      "공식 자격명(예: '정보처리기사', '청소년상담사 2급')으로 다시 검색해 보세요.", query)
 
-    for kind in ("tech", "pro", "kuksiwon", "announcement"):
-        group = [c for c in cands if c["source"] == kind]
-        if not group:
-            continue
-        try:
-            if kind == "tech":
-                for c in group:
-                    q = c["qual"]
-                    items += S.from_tech(src.tech_rows(year, q["jmcd"]), q["jmfldnm"], q["seriesnm"])
-            elif kind == "pro":
-                items += _pro_items(group, year)
-            elif kind == "kuksiwon":
-                kuksiwon_data = kuksiwon_data or src.kuksiwon_rows()
-                wanted = {c["name"] for c in group}
-                rows = [r for r in kuksiwon_data if S.kuksiwon_name(r.get("직종"))[0] in wanted and r.get("연도") == year]
-                for i in S.from_kuksiwon(rows):
-                    i["data_as_of"] = src.KUKSIWON_AS_OF
-                    items.append(i)
-            else:
-                wanted = {c["name"] for c in group}
-                for f, its in announce_items.items():
-                    got = [i for i in its if i["qualification"] in wanted and i["year"] in (year, None)]
-                    for i in got:
-                        i["source_type"] = f"announcement:{f}"
-                    items += got
-        except src.ApiError as e:
-            errors.append((kind, e))
+    def collect(years: list[int]) -> list[dict]:
+        nonlocal kuksiwon_data
+        out = []
+        for kind in ("tech", "pro", "kuksiwon", "announcement"):
+            group = [c for c in cands if c["source"] == kind]
+            if not group:
+                continue
+            try:
+                if kind == "tech":
+                    for c in group:
+                        q = c["qual"]
+                        for y in years:
+                            out += S.from_tech(src.tech_rows(y, q["jmcd"]), q["jmfldnm"], q["seriesnm"])
+                elif kind == "pro":
+                    out += _pro_items(group, years)
+                elif kind == "kuksiwon":
+                    kuksiwon_data = kuksiwon_data or src.kuksiwon_rows()
+                    wanted = {c["name"] for c in group}
+                    rows = [r for r in kuksiwon_data if S.kuksiwon_name(r.get("직종"))[0] in wanted and S._int(r.get("연도")) in years]
+                    for i in S.from_kuksiwon(rows):
+                        i["data_as_of"] = src.KUKSIWON_AS_OF
+                        out.append(i)
+                else:
+                    wanted = {c["name"] for c in group}
+                    for f, its in announce_items.items():
+                        got = [dict(i) for i in its if i["qualification"] in wanted and i["year"] in (*years, None)]
+                        for i in got:
+                            i["source_type"] = f"announcement:{f}"
+                        out += got
+            except src.ApiError as e:
+                errors.append((kind, e))
+        return out
+
+    items = collect(years)
+    if year is None and not items:  # 연초처럼 올해 지난 회차도 아직 없으면 작년까지 봐서 '가장 최근 지난 회차'를 찾는다
+        items = collect([today.year - 1])
     for i in items:
         if i["source_type"] in ("tech", "pro") and not i["data_as_of"]:
             i["data_as_of"] = today.isoformat()
@@ -302,22 +351,32 @@ def _exam_schedule(name: str, year: int | None) -> ExamResponse:
             i["source_type"] = "announcement"
     used_keys = used
     items = S.finalize(items, today)
+    past_only = False
+    if year is None and items:
+        up = [i for i in items if _is_upcoming(i, today.isoformat(), horizon.isoformat())]
+        past_only = not up
+        items = up or _latest_past(items)
     names = ", ".join(query["matched"])
     err_txt = "; ".join(f"{SOURCES[s][0] if s in SOURCES else '공고문'} {e.korean()}" for s, e in errors)
     if not items and errors and len(errors) >= len({c["source"] for c in cands}):
-        return _resp("api_error", f"{names} {year}년 일정 조회 실패 — {err_txt}", query, [s for s, _ in errors], docs=docs)
+        return _resp("api_error", f"{names} {scope} 일정 조회 실패 — {err_txt}", query, [s for s, _ in errors], docs=docs)
     if not items:
-        reason = f"{names}의 {year}년 일정이 데이터에 없습니다."
+        reason = f"{names}의 {scope} 일정이 데이터에 없습니다."
         if "kuksiwon" in used_keys:
             reason += f" 국시원 공공데이터는 {src.KUKSIWON_AS_OF} 기준이라 그 이후 공고된 회차는 없을 수 있습니다. 국시원 누리집에서 시행계획 공고를 확인하세요."
-        else:
-            reason += " 다른 연도(year)로 조회해 보세요."
+        elif year is not None:
+            reason += " 다른 연도(year)로 조회하거나 year를 비워 다가오는 일정을 조회해 보세요."
         if errors:
             reason += f" (일부 조회 실패: {err_txt})"
         return _resp("no_result", reason, query, used_keys, docs=docs)
 
     upcoming = sum(1 for i in items if i["status"] not in ("시험 종료", None))
-    reason = f"{names}의 {year}년 일정 {len(items)}건 (진행 중·예정 {upcoming}건). 상태는 {today.isoformat()} 기준 정기 접수기간으로 계산."
+    if past_only:
+        reason = (f"{names}의 다가오는 일정({today.isoformat()}~{horizon.isoformat()})이 데이터에 없어 가장 최근 지난 회차 "
+                  f"{len(items)}건을 표시합니다. 다음 회차 일정은 아직 공고·등록되지 않았을 수 있습니다.")
+    else:
+        reason = f"{names}의 {scope} 일정 {len(items)}건 (진행 중·예정 {upcoming}건)."
+    reason += f" 상태는 {today.isoformat()} 기준 정기 접수기간으로 계산."
     if "kuksiwon" in used_keys:
         reason += f" 국시원 데이터는 {src.KUKSIWON_AS_OF} 기준입니다."
         if not upcoming:
