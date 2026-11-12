@@ -1,0 +1,153 @@
+"""텔레그램 알림: 연결 코드, 웹훅, 예약 알림, 1분 tick, 아침 리포트 (네트워크·DB 없음: 메모리 가짜)."""
+from datetime import datetime, timedelta
+from urllib.parse import unquote
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import notify, users
+from app import notion_connect as nc
+from app.main import app
+from app.sources import KST
+
+UID = "15b25ed1-8291-4963-8cbb-2da3e83c4e03"
+A = users.User(UID, "a@example.invalid", "tok-a")
+H = {"Authorization": "Bearer tok-a"}
+c = TestClient(app)
+
+
+class FakeDB:
+    """PostgREST 흉내: table?col=eq.x&col=is.null&col=lte.t&col=lt.t, POST(on_conflict 병합), PATCH, DELETE."""
+    def __init__(self):
+        self.t = {"telegram_links": [], "reminders": [], "user_keywords": []}
+        self.next_id = 1
+
+    def _match(self, row, filters):
+        for k, op, v in filters:
+            cur = row.get(k)
+            if op == "eq" and str(cur) != v: return False
+            if op == "is" and cur is not None: return False
+            if op in ("lte", "lt"):
+                a, b = datetime.fromisoformat(str(cur)), datetime.fromisoformat(v)
+                if not (a <= b if op == "lte" else a < b): return False
+        return True
+
+    def __call__(self, method, path, json=None, **kw):
+        table, _, q = path.partition("?")
+        filters = []
+        for part in q.split("&") if q else []:
+            k, _, rest = part.partition("=")
+            if k in ("select", "order", "on_conflict", "limit"):
+                continue
+            op, _, v = rest.partition(".")
+            filters.append((k, op, unquote(v)))
+        rows = self.t[table]
+        if method == "GET":
+            return [dict(r) for r in rows if self._match(r, filters)]
+        if method == "DELETE":
+            self.t[table] = [r for r in rows if not self._match(r, filters)]
+            return []
+        if method == "PATCH":
+            hit = [r for r in rows if self._match(r, filters)]
+            for r in hit:
+                r.update(json)
+            return [dict(r) for r in hit]
+        if method == "POST":
+            row = dict(json)
+            if table == "telegram_links":
+                row = {"morning_on": True, "morning_time": "08:00:00", "last_morning_date": None, "linked_at": "2026-11-13T00:00:00+09:00", **row}
+                self.t[table] = [r for r in rows if r["user_id"] != row["user_id"]]
+            if table == "reminders":
+                row.update(id=self.next_id, sent_at=None); self.next_id += 1
+            self.t[table].append(row)
+            return [dict(row)]
+
+
+@pytest.fixture
+def env(monkeypatch):
+    monkeypatch.setenv("AGENT_TOKEN_SECRET", "s" * 32)
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:abc")
+    monkeypatch.setenv("TELEGRAM_BOT_USERNAME", "cc_test_bot")
+    monkeypatch.setenv("CRON_SECRET", "cron-secret")
+    monkeypatch.setattr(users, "verify_token", lambda t: A if t == "tok-a" else (_ for _ in ()).throw(users.UserError(401, "x")))
+    db = FakeDB()
+    monkeypatch.setattr(nc, "_db", db)
+    sent = []
+    monkeypatch.setattr(notify, "send", lambda chat, text: sent.append((chat, text)) or True)
+    return db, sent
+
+
+def hook(text, chat=777, kind="private", secret=None):
+    return c.post("/telegram/webhook", headers={"X-Telegram-Bot-Api-Secret-Token": secret or notify.webhook_secret()},
+                  json={"message": {"chat": {"id": chat, "type": kind}, "text": text}})
+
+
+def test_link_code_roundtrip_expiry_and_tamper(env):
+    code = notify.link_code(UID, now=1000)
+    assert len(code) <= 64 and all(ch.isalnum() or ch in "-_" for ch in code)  # 텔레그램 start 파라미터 규칙
+    assert notify.verify_code(code, now=1001) == UID
+    assert notify.verify_code(code, now=1000 + notify.CODE_TTL + 1) is None
+    assert notify.verify_code(code[:-2] + ("AA" if code[-2:] != "AA" else "BB"), now=1001) is None
+    assert notify.verify_code("garbage", now=1001) is None
+
+
+def test_connect_via_bot_and_stop(env):
+    db, sent = env
+    st = c.get("/notify/telegram", headers=H).json()
+    assert st["linked"] is False and st["link_url"].startswith("https://t.me/cc_test_bot?start=")
+    code = st["link_url"].split("start=")[1]
+    assert hook(f"/start {code}", secret="wrong").status_code == 401 and not db.t["telegram_links"]
+    hook(f"/start {code}", kind="group")  # 그룹 대화는 무시
+    assert not db.t["telegram_links"]
+    hook("/start not-a-code")
+    assert not db.t["telegram_links"] and "다시 열어" in sent[-1][1]
+    hook(f"/start {code}")
+    assert db.t["telegram_links"][0]["chat_id"] == 777 and "연결됐어요" in sent[-1][1]
+    st = c.get("/notify/telegram", headers=H).json()
+    assert st["linked"] and st["morning_on"] and st["morning_time"] == "08:00" and "link_url" not in st
+    assert c.patch("/notify/settings", headers=H, json={"morning_on": False, "morning_time": "25:00"}).status_code == 422
+    assert c.patch("/notify/settings", headers=H, json={"morning_on": True, "morning_time": "07:30"}).json()["morning_time"] == "07:30"
+    hook("/stop")
+    assert not db.t["telegram_links"]
+
+
+def test_reminder_validation_and_tick_sends_once(env):
+    db, sent = env
+    later = (datetime.now(KST) + timedelta(hours=1)).replace(microsecond=0)
+    r = c.post("/home/reminders", headers=H, json={"title": "정처기 접수", "remind_at": later.isoformat()})
+    assert r.status_code == 409  # 텔레그램 연결 전
+    db.t["telegram_links"].append({"user_id": UID, "chat_id": 777, "morning_on": False, "morning_time": "08:00:00", "last_morning_date": None, "linked_at": "x"})
+    assert c.post("/home/reminders", headers=H, json={"title": "과거", "remind_at": "2020-01-01T09:00:00+09:00"}).status_code == 400
+    r = c.post("/home/reminders", headers=H, json={"title": "정처기 접수", "remind_at": later.isoformat()}).json()
+    assert r["title"] == "정처기 접수" and len(c.get("/home/reminders", headers=H).json()["items"]) == 1
+    assert c.post("/cron/tick").status_code == 401
+    assert c.post("/cron/tick", headers={"Authorization": "Bearer cron-secret"}).json()["reminders"] == 0  # 아직 시각 전
+    assert notify.tick(later + timedelta(seconds=30))["reminders"] == 1 and sent[-1] == (777, "⏰ 알림: 정처기 접수")
+    assert notify.tick(later + timedelta(minutes=1))["reminders"] == 0  # 한 번만
+    assert c.get("/home/reminders", headers=H).json()["items"] == []
+
+
+def test_morning_report_once_per_day_after_time(env, monkeypatch):
+    db, sent = env
+    db.t["telegram_links"].append({"user_id": UID, "chat_id": 777, "morning_on": True, "morning_time": "08:00:00", "last_morning_date": None, "linked_at": "x"})
+    monkeypatch.setattr(notify, "morning_report", lambda uid, today: f"리포트 {today}")
+    day = datetime(2026, 11, 13, 7, 59, tzinfo=KST)
+    assert notify.tick(day)["morning"] == 0
+    assert notify.tick(day + timedelta(minutes=1))["morning"] == 1 and sent[-1] == (777, "리포트 2026-11-13")
+    assert notify.tick(day + timedelta(minutes=2))["morning"] == 0  # 하루 한 번
+    assert notify.tick(day + timedelta(days=1, minutes=1))["morning"] == 1
+
+
+def test_morning_report_text(env, monkeypatch):
+    from app import news as NEWS
+    from app import notion_todos as todo
+    db, _ = env
+    db.t["user_keywords"].append({"user_id": UID, "keyword": "데이터 분석"})
+    monkeypatch.setattr(nc, "token_for", lambda u: "ntn")
+    monkeypatch.setattr(todo, "list_todos", lambda u, t: {"items": [
+        {"title": "자소서", "date": "2026-11-14", "done": False}, {"title": "끝난 일", "date": "2026-11-13", "done": True},
+        {"title": "먼 일", "date": "2026-12-30", "done": False}]})
+    monkeypatch.setattr(NEWS, "search_all", lambda kw, days: ([{"title": "새 기사", "url": "https://n/1"}], "now"))
+    text = notify.morning_report(UID, datetime(2026, 11, 13).date())
+    assert "11월 13일" in text and "11/14 자소서" in text and "끝난 일" not in text and "먼 일" not in text
+    assert "'데이터 분석' 새 뉴스" in text and "https://n/1" in text

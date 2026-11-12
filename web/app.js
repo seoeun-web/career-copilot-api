@@ -244,9 +244,20 @@
       todos.push(r.item);
       todos.sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
       setDbLink(r.database);
+      const title = $("todoText").value, at = $("todoRemind").value;
       $("todoText").value = "";
       msg.className = "form-msg ok";
       msg.textContent = r.created_in ? `노션 '${r.created_in}' 페이지에 할 일 데이터베이스를 만들고 저장했어요.` : "노션에 저장했어요.";
+      if (at) { // 알림 시각을 넣었으면 그 날짜(없으면 오늘) 그 시각에 텔레그램으로
+        const day = $("todoDate").value || iso(new Date());
+        try {
+          await api("/home/reminders", { method: "POST", body: JSON.stringify({ title, remind_at: `${day}T${at}:00+09:00` }) });
+          msg.textContent += ` ${day.slice(5).replace("-", "/")} ${at}에 텔레그램으로 알려 드릴게요.`;
+          $("todoRemind").value = "";
+        } catch (err) {
+          msg.textContent += " 알림은 예약하지 못했어요: " + err.message;
+        }
+      }
       drawTodos();
     } catch (err) {
       msg.className = "form-msg err"; msg.textContent = "저장하지 못했어요: " + err.message;
@@ -427,6 +438,36 @@
     loadNotion();
   };
 
+  // ---------- 설정: 텔레그램 알림 ----------
+  async function loadTelegram() {
+    try {
+      const s = await api("/notify/telegram");
+      $("tgDot").className = "dot" + (s.linked ? " ok" : "");
+      $("tgText").textContent = !s.configured && !s.linked ? "아직 준비 중이에요 (서버에 봇이 설정되지 않음)" : s.linked ? "텔레그램 연결됨" : "연결 안 됨";
+      $("tgConnect").hidden = s.linked || !s.link_url;
+      if (s.link_url) $("tgConnect").href = s.link_url;
+      $("tgRefresh").hidden = s.linked || !s.link_url;
+      $("tgUnlink").hidden = !s.linked;
+      $("tgMorningRow").hidden = !s.linked;
+      if (s.linked) { $("tgMorningOn").checked = s.morning_on; $("tgMorningTime").value = s.morning_time; }
+    } catch (err) {
+      $("tgText").textContent = "알림 연결 상태를 확인하지 못했어요: " + err.message;
+    }
+  }
+  $("tgConnect").onclick = () => toast("텔레그램에서 '시작'을 누른 뒤, 여기서 '연결 확인'을 눌러 주세요");
+  $("tgRefresh").onclick = loadTelegram;
+  $("tgUnlink").onclick = async () => {
+    if (!confirm("텔레그램 알림 연결을 해제할까요?")) return;
+    try { await api("/notify/telegram", { method: "DELETE" }); toast("텔레그램 연결을 해제했어요"); } catch (err) { toast(err.message); }
+    loadTelegram();
+  };
+  $("tgMorningSave").onclick = async () => {
+    try {
+      await api("/notify/settings", { method: "PATCH", body: JSON.stringify({ morning_on: $("tgMorningOn").checked, morning_time: $("tgMorningTime").value || "08:00" }) });
+      toast($("tgMorningOn").checked ? `매일 ${$("tgMorningTime").value}에 아침 리포트를 보내 드릴게요` : "아침 리포트를 껐어요");
+    } catch (err) { toast("저장하지 못했어요: " + err.message); }
+  };
+
   // 처음 로그인했을 때 한 번만 안내한다 (이후엔 설정에서). 이 브라우저에 사용자별로 기억.
   const seenKey = () => "onboard-seen:" + session.user.id;
   function onboardSeen() { try { return localStorage.getItem(seenKey()) === "1"; } catch (e) { return true; } }
@@ -531,6 +572,7 @@
     loadMe();
     drawCalendar();
     loadInterests().then(() => loadNews());
+    loadTelegram();
     const connected = await loadNotion();
     if (connected === false && !onboardSeen() && firstLoginNow) {
       $("onboard").hidden = false;

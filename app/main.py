@@ -987,6 +987,91 @@ def home_news_google(user=Depends(_login_user), keyword: str = Query("", max_len
             "reason": "" if items else "구글에서 찾은 뉴스가 없어요"}
 
 
+# ======================= 텔레그램 알림 (app/notify.py) =======================
+class MorningIn(BaseModel):
+    morning_on: bool
+    morning_time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="HH:MM (한국 시간)")
+
+
+class ReminderIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    remind_at: datetime = Field(description="알림 시각 (ISO 8601, 시간대가 없으면 한국 시간)")
+
+
+@app.post("/telegram/webhook", include_in_schema=False)
+def telegram_webhook(update: dict, secret: str | None = Header(None, alias="X-Telegram-Bot-Api-Secret-Token")):
+    """텔레그램이 봇 메시지를 보내는 곳. setWebhook 때 정한 secret_token이 맞아야 처리한다."""
+    from app import notify
+    try:
+        expected = notify.webhook_secret()
+    except Exception:
+        raise HTTPException(503, "server not configured")
+    if not secret or not secrets.compare_digest(secret, expected):
+        raise HTTPException(401, "bad secret")
+    try:
+        notify.handle_update(update)
+    except Exception as e:  # 텔레그램이 같은 메시지를 계속 다시 보내지 않게 200으로 답한다
+        log.warning("telegram update failed: %s", type(e).__name__)
+    return {"ok": True}
+
+
+@app.post("/telegram/setup", include_in_schema=False, dependencies=[Depends(require_key)])
+def telegram_setup():
+    """관리용: 서버가 자기 봇 토큰으로 웹훅을 등록한다 (봇 토큰을 바꾼 뒤 한 번 호출)."""
+    from app import notify
+    home = os.environ.get("HOME_URL", "")
+    base = home.rstrip("/") if home.startswith("https://") else "https://career-copilot-api.vercel.app"
+    return _notion(notify.setup_webhook, base)
+
+
+@app.get("/notify/telegram", include_in_schema=False)
+def notify_status(user=Depends(_login_user)):
+    from app import notify
+    return _notion(notify.status, user)
+
+
+@app.delete("/notify/telegram", include_in_schema=False)
+def notify_unlink(user=Depends(_login_user)):
+    from app import notify
+    _notion(notify.unlink, user)
+    return {"linked": False}
+
+
+@app.patch("/notify/settings", include_in_schema=False)
+def notify_settings(body: MorningIn, user=Depends(_login_user)):
+    from app import notify
+    return _notion(notify.set_morning, user, body.morning_on, body.morning_time)
+
+
+@app.get("/home/reminders", include_in_schema=False)
+def reminders_list(user=Depends(_login_user)):
+    from app import notify
+    return {"items": _notion(notify.list_reminders, user)}
+
+
+@app.post("/home/reminders", include_in_schema=False)
+def reminders_add(body: ReminderIn, user=Depends(_login_user)):
+    from app import notify
+    return _notion(notify.add_reminder, user, body.title, body.remind_at)
+
+
+@app.delete("/home/reminders/{rid}", include_in_schema=False)
+def reminders_delete(rid: int, user=Depends(_login_user)):
+    from app import notify
+    _notion(notify.delete_reminder, user, rid)
+    return {"deleted": True}
+
+
+@app.post("/cron/tick", include_in_schema=False)
+def cron_tick(authorization: str | None = Header(None)):
+    """Supabase pg_cron이 1분마다 부른다 (Authorization: Bearer CRON_SECRET)."""
+    from app import notify
+    expected = os.environ.get("CRON_SECRET", "")
+    if not expected or not secrets.compare_digest(authorization or "", f"Bearer {expected}"):
+        raise HTTPException(401, "bad cron secret")
+    return _notion(notify.tick)
+
+
 class InterestIn(BaseModel):
     keyword: str = Field(min_length=1, max_length=30)
     category: str = Field("tech", pattern=r"^[a-z_]{1,20}$")
