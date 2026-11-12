@@ -957,7 +957,7 @@ class MorningIn(BaseModel):
 
 
 class ReminderIn(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=2, max_length=200)
     remind_at: datetime = Field(description="알림 시각 (ISO 8601, 시간대가 없으면 한국 시간)")
 
 

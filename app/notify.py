@@ -102,7 +102,7 @@ def handle_update(update: dict) -> None:
             return
         nc._db("DELETE", f"{LINKS}?chat_id=eq.{int(chat_id)}")  # 이 텔레그램 계정은 한 사용자에게만
         nc._db("POST", f"{LINKS}?on_conflict=user_id", json={"user_id": uid, "chat_id": int(chat_id)})
-        send(chat_id, "연결됐어요. 할 일 알림과 매일 아침 리포트(기본 08:00)를 여기로 보내 드릴게요. 끊으려면 /stop")
+        send(chat_id, "연결됐어요. 할 일 알림과 매일 아침 리포트(기본 09:00)를 여기로 보내 드릴게요. 끊으려면 /stop")
     elif text.startswith("/stop"):
         nc._db("DELETE", f"{LINKS}?chat_id=eq.{int(chat_id)}")
         send(chat_id, "알림 연결을 끊었어요. 다시 받으려면 설정 화면에서 연결해 주세요.")
@@ -137,8 +137,8 @@ def set_morning(user: User, on: bool, at: str) -> dict:
 # ---------- 예약 알림 ----------
 def add_reminder(user: User, title: str, remind_at: datetime, now: datetime | None = None) -> dict:
     title = " ".join((title or "").split())
-    if not 1 <= len(title) <= 200:
-        raise UserError(400, "알림 내용은 1~200자로 적어 주세요")
+    if not 2 <= len(title) <= 200:  # DB 제약과 같게 (reminders.title 2~200자)
+        raise UserError(400, "알림 내용은 2~200자로 적어 주세요")
     if remind_at.tzinfo is None:
         remind_at = remind_at.replace(tzinfo=KST)
     if remind_at <= (now or datetime.now(KST)):

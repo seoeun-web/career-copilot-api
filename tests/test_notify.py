@@ -55,7 +55,7 @@ class FakeDB:
         if method == "POST":
             row = dict(json)
             if table == "telegram_links":
-                row = {"morning_on": True, "morning_time": "08:00:00", "last_morning_date": None, "linked_at": "2026-11-13T00:00:00+09:00", **row}
+                row = {"morning_on": True, "morning_time": "09:00:00", "last_morning_date": None, "linked_at": "2026-11-13T00:00:00+09:00", **row}
                 self.t[table] = [r for r in rows if r["user_id"] != row["user_id"]]
             if table == "reminders":
                 row.update(id=self.next_id, sent_at=None); self.next_id += 1
@@ -104,7 +104,7 @@ def test_connect_via_bot_and_stop(env):
     hook(f"/start {code}")
     assert db.t["telegram_links"][0]["chat_id"] == 777 and "연결됐어요" in sent[-1][1]
     st = c.get("/notify/telegram", headers=H).json()
-    assert st["linked"] and st["morning_on"] and st["morning_time"] == "08:00" and "link_url" not in st
+    assert st["linked"] and st["morning_on"] and st["morning_time"] == "09:00" and "link_url" not in st
     assert c.patch("/notify/settings", headers=H, json={"morning_on": False, "morning_time": "25:00"}).status_code == 422
     assert c.patch("/notify/settings", headers=H, json={"morning_on": True, "morning_time": "07:30"}).json()["morning_time"] == "07:30"
     hook("/stop")

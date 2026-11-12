@@ -460,7 +460,7 @@
   };
   $("tgMorningSave").onclick = async () => {
     try {
-      await api("/notify/settings", { method: "PATCH", body: JSON.stringify({ morning_on: $("tgMorningOn").checked, morning_time: $("tgMorningTime").value || "08:00" }) });
+      await api("/notify/settings", { method: "PATCH", body: JSON.stringify({ morning_on: $("tgMorningOn").checked, morning_time: $("tgMorningTime").value || "09:00" }) });
       toast($("tgMorningOn").checked ? `매일 ${$("tgMorningTime").value}에 아침 리포트를 보내 드릴게요` : "아침 리포트를 껐어요");
     } catch (err) { toast("저장하지 못했어요: " + err.message); }
   };
