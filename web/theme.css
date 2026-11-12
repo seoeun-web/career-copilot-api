@@ -177,3 +177,4 @@ body.home-mode #sendBtn.send { align-self: flex-end; width: 34px; height: 34px; 
 @media (max-width: 900px) { .dash-plan { grid-template-columns: minmax(0, 1fr); } }
 .main > .view { padding-top: 68px; } /* below the floating 에이전트 button */
 @media (max-width: 760px) { .main > .view { padding-top: 56px; } }
+.news-suggest { margin-top: 16px; }

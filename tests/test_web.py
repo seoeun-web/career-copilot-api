@@ -136,11 +136,11 @@ def test_health_keys_needs_key_and_hides_values(monkeypatch):
     from app import news as NEWS
     assert c.get("/health/keys").status_code in (401, 503)
     monkeypatch.setenv("SERVER_API_KEY", "k")
-    monkeypatch.setenv("APIFY_TOKEN", "apify_api_secret")
+    monkeypatch.setenv("GEMINI_API_KEY", "gem-secret")
 
     class R:
         status_code = 401
     monkeypatch.setattr(httpx, "get", lambda url, headers=None, timeout=None: R())
     monkeypatch.setattr(NEWS, "_fetch", lambda q: [])
     r = c.get("/health/keys", headers={"X-API-Key": "k"})
-    assert r.json() == {"apify": "HTTP 401", "naver": "ok"} and "apify_api_secret" not in r.text
+    assert r.json() == {"gemini": "HTTP 401", "naver": "ok"} and "gem-secret" not in r.text

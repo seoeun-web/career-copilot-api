@@ -89,20 +89,20 @@ def health_upstream():
 
 
 @app.get("/health/keys", include_in_schema=False, dependencies=[Depends(require_key)])
-def health_keys(search: bool = Query(False, description="true면 구글 검색을 실제로 1회 해서 결과를 읽는지 확인 (무료 한도 1회 사용)")):
-    """배포 서버의 외부 키가 실제로 통하는지 (값은 돌려주지 않음). Apify는 계정 조회라 검색 횟수를 쓰지 않는다.
+def health_keys(search: bool = Query(False, description="true면 구글 검색(Gemini)을 실제로 1회 해서 결과를 읽는지 확인")):
+    """배포 서버의 외부 키가 실제로 통하는지 (값은 돌려주지 않음). Gemini는 모델 목록 조회라 검색 횟수를 쓰지 않는다.
     Vercel의 민감 변수는 env pull로 실제 값을 볼 수 없어서, 확인은 서버 안에서만 할 수 있다."""
     import httpx
     out = {}
-    tok = os.environ.get("APIFY_TOKEN", "")
+    tok = os.environ.get("GEMINI_API_KEY", "")
     if not tok:
-        out["apify"] = "missing"
+        out["gemini"] = "missing"
     else:
         try:
-            r = httpx.get("https://api.apify.com/v2/users/me", headers={"Authorization": f"Bearer {tok}"}, timeout=10)
-            out["apify"] = "ok" if r.status_code == 200 else f"HTTP {r.status_code}"
+            r = httpx.get("https://generativelanguage.googleapis.com/v1beta/models", headers={"x-goog-api-key": tok}, timeout=10)
+            out["gemini"] = "ok" if r.status_code == 200 else f"HTTP {r.status_code}"
         except httpx.HTTPError as e:
-            out["apify"] = type(e).__name__
+            out["gemini"] = type(e).__name__
     try:
         NEWS._fetch("취업")
         out["naver"] = "ok"
@@ -111,9 +111,10 @@ def health_keys(search: bool = Query(False, description="true면 구글 검색�
     if search:
         from app import google_search
         try:
-            found = google_search.search("취업")
+            found, suggestions = google_search.search("취업")
             out["google_results"] = len(found)
-            out["google_first"] = found[0]["title"][:60] if found else None
+            out["google_first"] = {k: found[0][k] for k in ("title", "press", "published_at", "url")} if found else None
+            out["google_suggestions"] = bool(suggestions)
         except src.ApiError as e:
             out["google_results"] = e.korean()
     return out
@@ -940,21 +941,20 @@ def agent_chat(body: ChatIn, user=Depends(_login_user)):
 PAGE = 12
 
 
-def _google_page(kw: str, naver: list[dict]) -> list[dict]:
-    """네이버에 없는 구글 결과 (같은 링크·비슷한 제목 제외). 키워드별 하루 캐시. 실패·미설정이면 []."""
+def _google_page(kw: str) -> tuple[list[dict], str]:
+    """구글 검색 뉴스(Gemini 그라운딩)와 검색 추천 HTML. 약관상 고치거나 섞지 않고 그대로 따로 보여 준다. 실패·미설정이면 ([], "")."""
     from app import google_search
     try:
-        found = google_search.search(kw)
+        return google_search.search(kw)
     except src.ApiError as e:
-        log.warning("google search skipped: %s", e.kind)
-        return []
-    return [g for g in found if not any(g["url"] == n["url"] or NEWS._similar(g["title"], n["title"]) for n in naver)]
+        log.warning("google search skipped: %s %s", e.kind, e.detail[:120])
+        return [], ""
 
 
 @app.get("/home/news", include_in_schema=False)
 def home_news(user=Depends(_login_user), keyword: str = Query("", max_length=30), page: int = Query(0, ge=0, le=1000)):
     """키워드를 안 주면 사용자의 첫 관심 분야, 그것도 없으면 '취업'. 최근 7일, 분류 구분 없이 한 목록, 중복 제외.
-    page마다 다음 12건. 네이버 묶음을 다 보면 다음 차례에 구글 결과(네이버에 없는 것만), 그다음은 다시 네이버 처음부터."""
+    page마다 다음 12건. 네이버 묶음을 다 보면 다음 차례에 구글 검색 뉴스(Gemini, 따로 한 페이지), 그다음은 다시 네이버 처음부터."""
     from app import users
     kw = " ".join(keyword.split())
     if not kw:
@@ -971,10 +971,10 @@ def home_news(user=Depends(_login_user), keyword: str = Query("", max_length=30)
     pages = max(1, -(-len(items) // PAGE))
     slot = page % (pages + 1)  # 0..pages-1: 네이버, pages: 구글 차례
     if slot == pages:
-        g = _google_page(kw, items)
+        g, suggestions = _google_page(kw)
         if g:
-            return {"keyword": kw, "source": "google", "total": len(items), "page": page, "items": g[:PAGE],
-                    "notice": "네이버에 새 기사가 없어 구글에서 찾았어요"}
+            return {"keyword": kw, "source": "google", "total": len(items), "page": page, "items": g,
+                    "suggestions_html": suggestions, "notice": "네이버에 새 기사가 없어 구글에서 찾았어요"}
         slot = 0  # 구글도 없으면 네이버 처음으로
     if not items:
         return {"keyword": kw, "items": [], "reason": "뉴스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요"}

@@ -177,46 +177,61 @@ def test_news_pages_then_google_when_naver_runs_out(monkeypatch):
     monkeypatch.setattr(users, "list_rows", lambda u, kind: [])
     monkeypatch.setattr(NEWS, "search_all", lambda kw, days: ([{"title": f"t{i}", "url": f"u{i}"} for i in range(30)], "now"))
     gcalls = []
-    monkeypatch.setattr(G, "search", lambda kw: gcalls.append(kw) or [{"title": "t0", "url": "u0"}, {"title": "구글 기사", "url": "g1"}])
+    monkeypatch.setattr(G, "search", lambda kw: gcalls.append(kw) or ([{"title": "구글 기사", "url": "g1"}], "<div>추천</div>"))
     get = lambda p: c.get("/home/news", headers=H, params={"page": p}).json()
     assert [get(p)["items"][0]["url"] for p in (0, 1, 2)] == ["u0", "u12", "u24"] and not gcalls  # 네이버 3묶음 동안 구글 안 부름
     r = get(3)
     assert r["source"] == "google" and [i["url"] for i in r["items"]] == ["g1"] and "구글" in r["notice"]
+    assert r["suggestions_html"] == "<div>추천</div>"  # 약관: 검색 추천을 함께 보여 준다
     r = get(4)
     assert r["source"] == "naver" and r["items"][0]["url"] == "u0" and "처음" in r["notice"]
-    monkeypatch.setattr(G, "search", lambda kw: (_ for _ in ()).throw(sources.ApiError("auth", "APIFY_TOKEN 없음")))
+    monkeypatch.setattr(G, "search", lambda kw: (_ for _ in ()).throw(sources.ApiError("auth", "GEMINI_API_KEY 없음")))
     r = get(3)
     assert r["source"] == "naver" and r["items"][0]["url"] == "u0"  # 구글이 안 되면 네이버 처음으로
 
 
 
-def test_google_search_call_and_cache(monkeypatch):
+def test_gemini_grounded_news_parsing(monkeypatch):
     import httpx
     from app import google_search as G
-    sources._cache.clear()
     with pytest.raises(sources.ApiError):
-        G.search("AI")  # 토큰 없음
-    monkeypatch.setenv("APIFY_TOKEN", "apify_api_secret")
-    calls = []
+        G.search("AI")  # 키 없음
+    monkeypatch.setenv("GEMINI_API_KEY", "gem-secret")
+    line1 = "청년 AI 교육 확대 | 연합뉴스 | 2026-11-11 | 정부가 청년 대상 AI 교육을 늘린다."
+    line2 = "출처 없는 기사 | 어딘가 | 2026-11-10 | 인용이 없어 지어냈을 수 있음"
+    line3 = "3. 해외 AI 채용 동향 | 전자신문 | 지난주 | 채용이 늘었다"
+    text = "\n".join([line1, line2, line3])
+    s3 = text.index("해외")
+    resp = {"steps": [
+        {"type": "google_search_call", "arguments": {"queries": ["AI 뉴스"]}},
+        {"type": "google_search_result", "call_id": "c1", "result": [{"search_suggestions": "<div class=sugg>AI 뉴스</div>"}]},
+        {"type": "model_output", "content": [{"type": "text", "text": text, "annotations": [
+            {"type": "url_citation", "url": "https://www.yna.co.kr/1", "title": "yna.co.kr", "start_index": 0, "end_index": 10},
+            {"type": "url_citation", "url": "https://www.etnews.com/2", "title": "etnews.com", "startIndex": s3, "endIndex": s3 + 5}]}]}]}
+    sent = []
 
     class R:
-        status_code = 201
+        status_code = 200
         def json(self):
-            return [{"query": "AI 뉴스", "results": [
-                {"position": 1, "title": "해외 AI 채용 동향", "url": "https://www.etnews.com/2", "description": "  구글에만   있는 기사 "},
-                {"position": 2, "title": "링크 없음", "url": ""}]}]
+            return resp
+    monkeypatch.setattr(httpx, "post", lambda url, timeout=None, headers=None, json=None: sent.append((url, headers, json)) or R())
+    items, sugg = G.search("AI")
+    assert [i["url"] for i in items] == ["https://www.yna.co.kr/1", "https://www.etnews.com/2"]  # 인용 없는 줄은 뺀다
+    assert items[0] == {"title": "청년 AI 교육 확대", "url": "https://www.yna.co.kr/1", "press": "연합뉴스", "published_at": "2026-11-11",
+                        "summary": "정부가 청년 대상 AI 교육을 늘린다.", "source": "google"}
+    assert items[1]["title"] == "해외 AI 채용 동향" and items[1]["published_at"] is None  # 번호·형식 아닌 날짜 정리
+    assert sugg == "<div class=sugg>AI 뉴스</div>"
+    url, headers, body = sent[0]
+    assert "gem-secret" not in url and headers["x-goog-api-key"] == "gem-secret"
+    assert body["tools"] == [{"type": "google_search"}] and "언론사 뉴스 기사만" in body["input"]
+    G.search("AI")
+    assert len(sent) == 2  # 약관상 캐시하지 않는다
 
-    def fake_post(url, params=None, headers=None, json=None, timeout=None):
-        calls.append((url, params, headers, json))
-        return R()
-    monkeypatch.setattr(httpx, "post", fake_post)
-    items = G.search("AI")
-    assert [i["url"] for i in items] == ["https://www.etnews.com/2"]
-    assert items[0]["summary"] == "구글에만 있는 기사" and items[0]["press"] == "전자신문" and items[0]["source"] == "google"
-    url, params, headers, body = calls[0]
-    assert "apify_api_secret" not in url and "token" not in params and headers["Authorization"] == "Bearer apify_api_secret"
-    assert body["keyword"] == "AI 뉴스" and body["tbs"] == "qdr:w"
-    G.search("ai")
-    assert len(calls) == 1  # 같은 키워드는 하루 캐시: 무료 한도를 아낀다
-    assert G._results([{"searchResults": '[{"title": "t", "url": "https://x"}]'}]) == [{"title": "t", "url": "https://x"}]
+    class Bad:
+        status_code = 404
+        def json(self):
+            return {"error": {"message": "model not found"}}
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: Bad())
+    with pytest.raises(sources.ApiError, match="model not found"):
+        G.search("AI")
 

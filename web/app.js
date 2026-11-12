@@ -280,15 +280,24 @@
       drawInterests(r.keyword);
       $("newsMeta").textContent = r.source === "google" ? `'${r.keyword}' · 구글 검색` : `'${r.keyword}' · 최근 7일 ${r.total || 0}건`;
       if (r.notice) toast(r.notice);
+      $("newsSuggest").hidden = !r.suggestions_html;
+      // 구글 그라운딩 약관: 결과는 같이 온 '구글 검색 추천'과 함께 그대로 보여 준다 (구글이 준 HTML, 정화해서 넣음)
+      $("newsSuggest").replaceChildren();
+      if (r.suggestions_html && window.DOMPurify) {
+        $("newsSuggest").innerHTML = DOMPurify.sanitize(r.suggestions_html, { ADD_TAGS: ["style"], FORCE_BODY: true, ADD_ATTR: ["target"] });
+      }
       if (!r.items.length) {
         list.replaceChildren(Object.assign(document.createElement("li"), { className: "news-empty", textContent: r.reason || "최근 7일 동안 맞는 기사가 없어요. 다른 키워드로 찾아보세요." }));
         return;
       }
       list.replaceChildren(...r.items.map((n) => {
         const li = document.createElement("li");
-        const a = document.createElement("a"); a.href = n.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = n.title;
+        const a = document.createElement("a"); a.target = "_blank"; a.rel = "noopener"; a.textContent = n.title;
+        if (/^https?:\/\//i.test(n.url || "")) a.href = n.url; // 외부(구글 인용) 주소는 http(s)만 링크로
         const meta = document.createElement("div"); meta.className = "news-m";
-        meta.textContent = [n.press, n.published_at && new Date(n.published_at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })].filter(Boolean).join(" · ");
+        const when = !n.published_at ? "" : /^\d{4}-\d{2}-\d{2}$/.test(n.published_at) ? n.published_at.slice(5).replace("-", "/") // 날짜만 있는 구글 결과
+          : new Date(n.published_at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+        meta.textContent = [n.press, when, r.source === "google" ? "Google" : ""].filter(Boolean).join(" · ");
         const s = document.createElement("div"); s.className = "news-s"; s.textContent = n.summary || "";
         li.append(a, meta, s);
         return li;
