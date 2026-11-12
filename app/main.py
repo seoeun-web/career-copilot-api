@@ -89,41 +89,14 @@ def health_upstream():
 
 
 @app.get("/health/keys", include_in_schema=False, dependencies=[Depends(require_key)])
-def health_keys(search: bool = Query(False, description="true면 구글 검색(Gemini)을 실제로 1회 해서 결과를 읽는지 확인"),
-                model: str = Query("", max_length=60, pattern=r"^[a-z0-9.\-]*$", description="시험할 Gemini 모델 (비우면 기본)")):
-    """배포 서버의 외부 키가 실제로 통하는지 (값은 돌려주지 않음). Gemini는 모델 목록 조회라 검색 횟수를 쓰지 않는다.
+def health_keys():
+    """배포 서버의 외부 키가 실제로 통하는지 (값은 돌려주지 않음).
     Vercel의 민감 변수는 env pull로 실제 값을 볼 수 없어서, 확인은 서버 안에서만 할 수 있다."""
-    import httpx
-    out = {}
-    tok = os.environ.get("GEMINI_API_KEY", "")
-    if not tok:
-        out["gemini"] = "missing"
-    else:
-        try:
-            r = httpx.get("https://generativelanguage.googleapis.com/v1beta/models", headers={"x-goog-api-key": tok}, timeout=10)
-            if r.status_code == 200:
-                out["gemini"] = "ok"
-            else:
-                from app.google_search import error_message
-                why = error_message(r)  # 키 삭제·노출 차단·지출 한도 등 이유, 비밀값 없음
-                out["gemini"] = f"HTTP {r.status_code} {why[:160]}".strip()
-        except httpx.HTTPError as e:
-            out["gemini"] = type(e).__name__
     try:
         NEWS._fetch("취업")
-        out["naver"] = "ok"
+        return {"naver": "ok"}
     except src.ApiError as e:
-        out["naver"] = e.korean()
-    if search:
-        from app import google_search
-        try:
-            found, suggestions = google_search.search("취업", model or None)
-            out["google_results"] = len(found)
-            out["google_first"] = {k: found[0][k] for k in ("title", "press", "published_at", "url")} if found else None
-            out["google_suggestions"] = bool(suggestions)
-        except src.ApiError as e:
-            out["google_results"] = e.korean()
-    return out
+        return {"naver": e.korean()}
 
 
 class Period(BaseModel):
@@ -944,7 +917,7 @@ def agent_chat(body: ChatIn, user=Depends(_login_user)):
 
 
 # ======================= 홈 화면: 최신 뉴스, 할 일(사용자 노션) =======================
-PAGE = 6  # 네이버 반, 구글 반
+PAGE = 12
 
 
 def _news_keyword(user, keyword: str) -> str:
@@ -962,8 +935,8 @@ def _news_keyword(user, keyword: str) -> str:
 
 @app.get("/home/news", include_in_schema=False)
 def home_news(user=Depends(_login_user), keyword: str = Query("", max_length=30), page: int = Query(0, ge=0, le=1000)):
-    """네이버 쪽: 최근 7일, 분류 구분 없이 한 목록, 중복 제외. page마다 다음 6건, 끝나면 처음부터.
-    (구글 쪽은 /home/news/google 로 따로: 약관상 섞지 않고, 느려도 네이버가 먼저 뜨게)"""
+    """네이버 뉴스: 최근 7일, 분류 구분 없이 한 목록, 중복 제외. page마다 다음 12건, 끝나면 처음부터.
+    (구글 Gemini 검색은 토큰 비용 때문에 2026-11-13에 껐다: docs/service-design.md)"""
     kw = _news_keyword(user, keyword)
     try:
         items, fetched_at = NEWS.search_all(kw, 7)
@@ -975,23 +948,6 @@ def home_news(user=Depends(_login_user), keyword: str = Query("", max_length=30)
     return {"keyword": kw, "source": "naver", "fetched_at": fetched_at, "total": len(items), "page": page,
             "items": items[slot * PAGE:(slot + 1) * PAGE],
             "notice": "네이버는 처음 기사부터 다시 보여 드려요" if page and slot == 0 and pages > 1 else ""}
-
-
-@app.get("/home/news/google", include_in_schema=False)
-def home_news_google(user=Depends(_login_user), keyword: str = Query("", max_length=30)):
-    """구글 쪽: Gemini 구글 검색 뉴스 최대 6건 + 검색 추천 HTML. 약관상 캐시하지 않아 부를 때마다 검색 1회."""
-    from app import google_search
-    kw = _news_keyword(user, keyword)
-    try:
-        items, suggestions = google_search.search(kw)
-    except src.ApiError as e:
-        log.warning("google search failed: %s %s", e.kind, e.detail[:120])
-        why = ("구글 검색이 아직 설정되지 않았어요" if "GEMINI_API_KEY" in e.detail
-               else "이번 달 구글 검색 사용 한도를 다 썼어요. 네이버 뉴스는 계속 볼 수 있어요" if "Spend cap" in e.detail or "quota" in e.detail
-               else "구글 검색을 하지 못했어요. 잠시 후 다시 시도해 주세요")
-        return {"keyword": kw, "items": [], "suggestions_html": "", "reason": why}
-    return {"keyword": kw, "items": items, "suggestions_html": suggestions,
-            "reason": "" if items else "구글에서 찾은 뉴스가 없어요"}
 
 
 # ======================= 텔레그램 알림 (app/notify.py) =======================

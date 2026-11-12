@@ -296,22 +296,6 @@
       return li;
     });
   }
-  async function loadGoogle(keyword) {
-    const list = $("newsGList"), sug = $("newsSuggest");
-    list.replaceChildren(msgLi("구글에서 찾는 중…"));
-    sug.hidden = true; sug.replaceChildren();
-    try {
-      const r = await api("/home/news/google?" + new URLSearchParams(keyword ? { keyword } : {}));
-      list.replaceChildren(...(r.items.length ? newsItems(r.items, true) : [msgLi(r.reason || "구글에서 찾은 뉴스가 없어요")]));
-      // 구글 그라운딩 약관: 결과는 같이 온 '구글 검색 추천'과 함께, 고치거나 섞지 않고 보여 준다 (구글이 준 HTML, 정화해서 넣음)
-      if (r.suggestions_html && window.DOMPurify) {
-        sug.innerHTML = DOMPurify.sanitize(r.suggestions_html, { ADD_TAGS: ["style"], FORCE_BODY: true, ADD_ATTR: ["target"] });
-        sug.hidden = false;
-      }
-    } catch (err) {
-      list.replaceChildren(msgLi("구글 검색을 하지 못했어요: " + err.message));
-    }
-  }
   let newsPage = -1; // 누를 때마다 다음 묶음 (같은 키워드면 다음 페이지, 다른 키워드면 처음부터)
   async function loadNews(keyword) {
     newsLoaded = true;
@@ -319,7 +303,6 @@
     newsKw = keyword || "";
     const list = $("newsList");
     list.replaceChildren(msgLi("불러오는 중…"));
-    loadGoogle(newsKw); // 네이버와 따로·동시에 (구글이 느려도 네이버가 먼저 뜬다)
     try {
       const r = await api("/home/news?" + new URLSearchParams({ page: newsPage, ...(keyword ? { keyword } : {}) }));
       drawInterests(r.keyword);
@@ -585,7 +568,7 @@
     go(location.hash.replace(/^#\/?/, "") || "home", false);
     loadMe();
     drawCalendar();
-    loadInterests(); // 뉴스는 뉴스 페이지를 열 때만 불러온다 (go 참고: 구글 쪽은 열 때마다 유료 Gemini 검색)
+    loadInterests(); // 뉴스는 뉴스 페이지를 열 때 불러온다 (go 참고)
     loadTelegram();
     const connected = await loadNotion();
     if (connected === false && !onboardSeen() && firstLoginNow) {

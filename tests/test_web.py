@@ -131,18 +131,9 @@ def test_new_chat_tells_agent_current_notion(monkeypatch):
     assert sent[3] == "안녕"  # 노션 확인이 실패해도 대화는 그대로
 
 
-def test_health_keys_needs_key_and_hides_values(monkeypatch):
-    import httpx
+def test_health_keys_needs_key(monkeypatch):
     from app import news as NEWS
     assert c.get("/health/keys").status_code in (401, 503)
     monkeypatch.setenv("SERVER_API_KEY", "k")
-    monkeypatch.setenv("GEMINI_API_KEY", "gem-secret")
-
-    class R:
-        status_code = 401
-        def json(self):
-            return {"error": {"message": "API key not valid"}}
-    monkeypatch.setattr(httpx, "get", lambda url, headers=None, timeout=None: R())
     monkeypatch.setattr(NEWS, "_fetch", lambda q: [])
-    r = c.get("/health/keys", headers={"X-API-Key": "k"})
-    assert r.json() == {"gemini": "HTTP 401 API key not valid", "naver": "ok"} and "gem-secret" not in r.text
+    assert c.get("/health/keys", headers={"X-API-Key": "k"}).json() == {"naver": "ok"}
