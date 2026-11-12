@@ -73,13 +73,14 @@
     <nav class="menu-list">
       <button class="nav-item" type="button" data-nav="overview">대시보드</button>
       <button class="nav-item" type="button" data-nav="news">뉴스</button>
-      <button class="nav-item" type="button" data-nav="notion">노션</button>
+      <button class="nav-item" type="button" data-nav="connect">연결</button>
       <button class="nav-item" type="button" data-nav="settings">설정</button>
     </nav>
     <div class="side-label" id="convLabel">최근 대화</div>
     <ul class="conv-list" id="convList" aria-labelledby="convLabel"></ul>
     <div class="side-foot">
-      <button class="status-line status-btn" type="button" data-nav="notion"><span class="dot" id="statusDot"></span><span id="statusText" class="status">노션 확인 중…</span></button>
+      <button class="status-line status-btn" type="button" data-nav="connect"><span class="dot" id="tgSideDot"></span><span id="tgSideText" class="status">텔레그램 확인 중…</span></button>
+      <button class="status-line status-btn" type="button" data-nav="connect"><span class="dot" id="statusDot"></span><span id="statusText" class="status">노션 확인 중…</span></button>
       <button class="account" type="button" data-nav="settings"><span class="avatar-dot" id="meInitial" aria-hidden="true"></span><span id="meSide"></span></button>
     </div>
   </aside>
@@ -111,7 +112,7 @@
           </div>
           <div id="todoNeedNotion" class="todo-empty" hidden>
             노션을 연결하면 여기 적은 할 일이 내 노션 캘린더에 저장돼요.
-            <button class="btn sm primary" type="button" data-nav="notion">노션 연결하러 가기</button>
+            <button class="btn sm primary" type="button" data-nav="connect">노션 연결하러 가기</button>
           </div>
           <form id="todoForm" class="todo-form">
             <label class="sr-only" for="todoText">할 일</label>
@@ -147,11 +148,11 @@
       </section>
     </section>
 
-    <section class="view" data-view="notion" aria-labelledby="notionTitle" hidden>
-      <div class="page-head"><div><div><h1 class="title" id="notionTitle">노션</h1>
-        <p class="lede">에이전트가 일정과 노트를 정리해 둘 내 노션을 연결해요.</p></div></div></div>
+    <section class="view" data-view="connect" aria-labelledby="connectTitle" hidden>
+      <div class="page-head"><div><div><h1 class="title" id="connectTitle">연결</h1>
+        <p class="lede">내 노션과 텔레그램이 연결됐는지 한곳에서 보고 관리해요.</p></div></div></div>
       <div class="section" id="notionSection">
-        <div class="section-head"><h2 class="section-title">연결 상태</h2></div>
+        <div class="section-head"><h2 class="section-title">노션 <span class="home-sub">일정·노트를 정리해 둘 곳</span></h2></div>
         <div class="settings-list">
           <div class="setting">
             <div>
@@ -167,23 +168,8 @@
         </div>
       </div>
 
-    </section>
-
-    <section class="view" data-view="settings" aria-labelledby="setTitle" hidden>
-      <div class="page-head"><div><div><h1 class="title" id="setTitle">설정</h1>
-        <p class="lede">계정과 대화를 관리해요.</p></div></div></div>
-
       <div class="section">
-        <div class="section-head"><h2 class="section-title">계정</h2></div>
-        <div class="settings-list">
-          <div class="setting"><div><div class="setting-t">이메일</div><div class="setting-d" id="meEmail"></div></div><button class="btn sm" type="button" id="logout">로그아웃</button></div>
-          <div class="setting"><div><div class="setting-t">가입일</div><div class="setting-d" id="meCreated"></div></div></div>
-          <div class="setting"><div><div class="setting-t">개인정보처리방침 동의</div><div class="setting-d" id="meAgreed"></div></div><a class="btn sm" href="/privacy" target="_blank">보기</a></div>
-        </div>
-      </div>
-
-      <div class="section">
-        <div class="section-head"><h2 class="section-title">텔레그램 알림</h2></div>
+        <div class="section-head"><h2 class="section-title">텔레그램 <span class="home-sub">알림·아침 리포트를 받을 곳</span></h2></div>
         <div class="settings-list">
           <div class="setting">
             <div><div class="setting-t"><span class="dot" id="tgDot"></span> <span id="tgText">확인 중…</span></div>
@@ -203,6 +189,21 @@
               <button class="btn sm" type="button" id="tgMorningSave">저장</button>
             </div>
           </div>
+        </div>
+      </div>
+
+    </section>
+
+    <section class="view" data-view="settings" aria-labelledby="setTitle" hidden>
+      <div class="page-head"><div><div><h1 class="title" id="setTitle">설정</h1>
+        <p class="lede">계정과 대화를 관리해요.</p></div></div></div>
+
+      <div class="section">
+        <div class="section-head"><h2 class="section-title">계정</h2></div>
+        <div class="settings-list">
+          <div class="setting"><div><div class="setting-t">이메일</div><div class="setting-d" id="meEmail"></div></div><button class="btn sm" type="button" id="logout">로그아웃</button></div>
+          <div class="setting"><div><div class="setting-t">가입일</div><div class="setting-d" id="meCreated"></div></div></div>
+          <div class="setting"><div><div class="setting-t">개인정보처리방침 동의</div><div class="setting-d" id="meAgreed"></div></div><a class="btn sm" href="/privacy" target="_blank">보기</a></div>
         </div>
       </div>
 

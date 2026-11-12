@@ -72,7 +72,7 @@
 
   // ---------- 화면 이동 (8080과 같은 #/이름) ----------
   // 홈 = 에이전트 패널이 화면 전체 (자기 section 없음). 달력은 대시보드 하위 탭.
-  const TITLES = { home: "홈", overview: "대시보드", news: "뉴스", notion: "노션", settings: "설정" };
+  const TITLES = { home: "홈", overview: "대시보드", news: "뉴스", connect: "연결", settings: "설정" };
   const isHome = () => document.body.classList.contains("home-mode");
   function setChatOpen(open) {
     $("chatPanel").hidden = !open;
@@ -98,6 +98,8 @@
   function go(name, push) {
     if (name === "assistant") { setChatOpen($("chatPanel").hidden); return; }
     if (name === "schedule") name = "overview"; // 예전 주소: 달력은 대시보드에
+    if (name === "notion") name = "connect"; // 예전 주소: 노션은 연결 페이지에
+    if (name === "connect" && push !== false && !$("app").hidden) { loadNotion(); loadTelegram(); } // 들어올 때마다 최신 상태
     if (name === "news" && push !== false && $("newsList").children.length) loadNews(newsKw); // 뉴스 메뉴를 누를 때마다 다른 묶음
     if (!TITLES[name]) name = "home";
     document.querySelectorAll("[data-view]").forEach((v) => { v.hidden = v.dataset.view !== name; });
@@ -449,6 +451,8 @@
       $("tgRefresh").hidden = s.linked || !s.link_url;
       $("tgUnlink").hidden = !s.linked;
       $("tgMorningRow").hidden = !s.linked;
+      $("tgSideDot").className = "dot" + (s.linked ? " ok" : "");
+      $("tgSideText").textContent = s.linked ? "텔레그램 연결됨" : "텔레그램 연결 안 됨";
       if (s.linked) { $("tgMorningOn").checked = s.morning_on; $("tgMorningTime").value = s.morning_time; }
     } catch (err) {
       $("tgText").textContent = "알림 연결 상태를 확인하지 못했어요: " + err.message;
@@ -596,7 +600,7 @@
   const WHY = { expired: "연결 시간(10분)이 지났어요", invalid: "연결 요청이 올바르지 않아요", rejected: "노션이 연결을 거절했어요", server: "서버 오류가 났어요" };
   const NOTICE = { connected: "노션이 연결됐어요", cancelled: "노션 연결을 취소했어요",
                    error: "노션 연결에 실패했어요" + (WHY[params.get("why")] ? ": " + WHY[params.get("why")] : "") + ". 설정에서 다시 시도해 주세요" };
-  if (notice) history.replaceState(null, "", location.pathname + "#/notion");
+  if (notice) history.replaceState(null, "", location.pathname + "#/connect");
 
   session = (await sb.auth.getSession()).data.session;
   if (notice && NOTICE[notice]) {

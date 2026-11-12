@@ -893,7 +893,7 @@ def _notion_context(user) -> str:
         st = nc.status(user)
         if not st["connected"]:
             return ("[시스템 참고, 사용자 요청 아님] 이 사용자는 노션을 연결하지 않았다. 노션 작업을 부탁하면 "
-                    "홈페이지 왼쪽 '노션' 메뉴에서 연결하라고 안내할 것.")
+                    "홈페이지 왼쪽 '연결' 메뉴에서 노션을 연결하라고 안내할 것.")
         found = nt.request(nc.token_for(user), "POST", "/search", {"page_size": 20, "filter": {"property": "object", "value": "page"}})
         titles = []
         for p in found.get("results", []):
