@@ -120,15 +120,16 @@
 
     <section class="view" data-view="news" aria-labelledby="newsTitle" hidden>
       <div class="page-head"><div><div><h1 class="title" id="newsTitle">뉴스</h1>
-        <p class="lede">키워드와 분야로 최근 소식을 찾아 드려요.</p></div></div></div>
+        <p class="lede">관심 분야를 적어 두면 그 분야의 최근 소식을 모아 드려요.</p></div></div></div>
       <section class="block home-news" aria-labelledby="newsHead">
         <div class="block-head"><h2 id="newsHead">관심 분야 소식</h2><span class="home-sub" id="newsMeta"></span></div>
-        <form id="newsForm" class="news-form" role="search">
-          <label class="sr-only" for="newsKw">뉴스 키워드</label>
-          <input id="newsKw" placeholder="키워드 (예: 데이터 분석)" maxlength="30" autocomplete="off">
-          <div class="tabs" role="tablist" aria-label="뉴스 분류" id="newsTabs"></div>
-          <button class="btn sm" type="submit">찾기</button>
+        <form id="newsForm" class="news-form">
+          <label class="sr-only" for="newsKw">관심 분야</label>
+          <input id="newsKw" placeholder="관심 분야를 적어 주세요 (예: 데이터 분석)" maxlength="30" autocomplete="off">
+          <button class="btn sm primary" type="submit">추가</button>
         </form>
+        <div class="ichips" id="interestChips" aria-label="내 관심 분야"></div>
+        <div class="tabs" role="tablist" aria-label="뉴스 분류" id="newsTabs"></div>
         <ul id="newsList" class="news-list" aria-live="polite"></ul>
       </section>
     </section>

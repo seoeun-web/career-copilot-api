@@ -78,7 +78,7 @@
     $("chatPanel").hidden = !open;
     document.body.classList.toggle("chat-open", open);
     $("agentToggle").setAttribute("aria-expanded", String(open));
-    setWide(open && !isHome()); // 다른 페이지에서는 처음부터 큰 화면으로 (작게 보기는 버튼으로)
+    setWide(false); // 오른쪽 패널로 연다 (큰 대화는 홈, 필요하면 [크게 보기])
     if (open) setTimeout(() => $("queryInput").focus(), 0);
   }
   function setWide(on) {
@@ -261,8 +261,9 @@
   }
 
   // ---------- 최신 뉴스 ----------
-  let newsCat = "tech";
+  let newsCat = "tech", newsKw = "", interests = [];
   async function loadNews(keyword) {
+    newsKw = keyword || "";
     const list = $("newsList");
     list.replaceChildren(Object.assign(document.createElement("li"), { className: "news-empty", textContent: "불러오는 중…" }));
     try {
@@ -272,12 +273,12 @@
         $("newsTabs").replaceChildren(...Object.entries(r.categories).map(([k, label]) => {
           const b = document.createElement("button");
           b.type = "button"; b.className = "tab"; b.setAttribute("role", "tab"); b.dataset.cat = k; b.textContent = label;
-          b.onclick = () => { newsCat = k; loadNews($("newsKw").value.trim()); };
+          b.onclick = () => { newsCat = k; loadNews(newsKw); };
           return b;
         }));
       }
       [...$("newsTabs").children].forEach((b) => b.setAttribute("aria-selected", String(b.dataset.cat === r.category)));
-      if (!$("newsKw").value) $("newsKw").placeholder = `키워드 (지금: ${r.keyword})`;
+      drawInterests(r.keyword);
       $("newsMeta").textContent = `'${r.keyword}' · 최근 7일`;
       if (!r.items.length) {
         list.replaceChildren(Object.assign(document.createElement("li"), { className: "news-empty", textContent: r.reason || "최근 7일 동안 맞는 기사가 없어요. 다른 키워드로 찾아보세요." }));
@@ -296,7 +297,44 @@
       list.replaceChildren(Object.assign(document.createElement("li"), { className: "news-empty", textContent: "뉴스를 불러오지 못했어요: " + err.message }));
     }
   }
-  $("newsForm").onsubmit = (e) => { e.preventDefault(); loadNews($("newsKw").value.trim()); };
+  // 관심 분야: 저장해 두면 다음에 들어와도 첫 번째 분야 뉴스가 기본으로 나온다 (/home/news가 저장 목록을 읽음)
+  function drawInterests(active) {
+    const box = $("interestChips");
+    if (!interests.length) { box.textContent = "관심 분야를 추가하면 그 소식을 먼저 보여 드려요."; return; }
+    box.replaceChildren(...interests.map((k) => {
+      const chip = document.createElement("span");
+      chip.className = "ichip" + (k === active ? " on" : "");
+      const name = document.createElement("button");
+      name.type = "button"; name.className = "name"; name.textContent = k;
+      name.setAttribute("aria-pressed", String(k === active));
+      name.onclick = () => loadNews(k);
+      const x = document.createElement("button");
+      x.type = "button"; x.className = "x"; x.textContent = "×"; x.setAttribute("aria-label", k + " 관심 분야 삭제");
+      x.onclick = async () => {
+        try { interests = (await api("/home/interests?" + new URLSearchParams({ keyword: k }), { method: "DELETE" })).items; }
+        catch (err) { return toast("삭제하지 못했어요: " + err.message); }
+        loadNews(newsKw === k ? "" : newsKw);
+      };
+      chip.append(name, x);
+      return chip;
+    }));
+  }
+  async function loadInterests() {
+    try { interests = (await api("/home/interests")).items; } catch (err) { interests = []; }
+    drawInterests();
+  }
+  $("newsForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const kw = $("newsKw").value.trim();
+    if (!kw) return;
+    try {
+      interests = (await api("/home/interests", { method: "POST", body: JSON.stringify({ keyword: kw, category: newsCat }) })).items;
+      $("newsKw").value = "";
+    } catch (err) {
+      toast("관심 분야를 저장하지 못했어요: " + err.message); // 저장이 안 돼도 뉴스는 보여 준다
+    }
+    loadNews(kw);
+  };
 
   // ---------- 설정: 계정 ----------
   async function loadMe() {
@@ -424,7 +462,7 @@
     go(location.hash.replace(/^#\/?/, "") || "home", false);
     loadMe();
     drawCalendar();
-    loadNews();
+    loadInterests().then(() => loadNews());
     const connected = await loadNotion();
     if (connected === false && !onboardSeen() && firstLoginNow) {
       $("onboard").hidden = false;

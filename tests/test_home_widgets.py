@@ -113,3 +113,21 @@ def test_news_default_keyword_and_failure(monkeypatch):
     r = c.get("/home/news", headers=H).json()
     assert r["items"] == [] and "불러오지 못했어요" in r["reason"]
     assert "/home/" not in c.get("/openapi.json").text
+
+
+def test_interests_add_dedupe_delete(monkeypatch):
+    monkeypatch.setattr(users, "verify_token", lambda t: A)
+    store = [{"keyword": "데이터 분석", "category": "tech"}]
+    monkeypatch.setattr(users, "list_rows", lambda u, kind: list(store))
+    def replace(u, kind, rows):
+        store[:] = rows
+        return list(store)
+    monkeypatch.setattr(users, "replace_rows", replace)
+    assert c.get("/home/interests", headers=H).json() == {"items": ["데이터 분석"]}
+    r = c.post("/home/interests", headers=H, json={"keyword": "  클라우드   보안 ", "category": "nope"}).json()
+    assert r["items"] == ["데이터 분석", "클라우드 보안"] and store[-1]["category"] == "tech"
+    assert c.post("/home/interests", headers=H, json={"keyword": "클라우드 보안"}).json()["items"] == ["데이터 분석", "클라우드 보안"]
+    assert len(store) == 2  # 같은 키워드는 다시 넣지 않는다
+    assert c.post("/home/interests", headers=H, json={"keyword": "   "}).status_code == 422
+    assert c.delete("/home/interests", headers=H, params={"keyword": "데이터 분석"}).json()["items"] == ["클라우드 보안"]
+    assert c.get("/home/interests").status_code == 401

@@ -868,6 +868,43 @@ def home_news(user=Depends(_login_user), keyword: str = Query("", max_length=30)
             "categories": {k: v["label"] for k, v in NEWS.CATEGORIES.items()}}
 
 
+class InterestIn(BaseModel):
+    keyword: str = Field(min_length=1, max_length=30)
+    category: str = Field("tech", pattern=r"^[a-z_]{1,20}$")
+
+
+def _interest_list(rows: list[dict]) -> dict:
+    return {"items": list(dict.fromkeys(r["keyword"] for r in rows))}  # 같은 키워드가 분류별로 여러 줄이어도 한 번만
+
+
+@app.get("/home/interests", include_in_schema=False)
+def home_interests(user=Depends(_login_user)):
+    """내 관심 분야(뉴스 키워드). 첫 번째가 뉴스 기본 키워드."""
+    from app import users
+    return _interest_list(_notion(users.list_rows, user, "keywords"))
+
+
+@app.post("/home/interests", include_in_schema=False)
+def add_interest(body: InterestIn, user=Depends(_login_user)):
+    """관심 분야 추가 (최대 20개는 DB 트리거가 막는다). 이미 있으면 그대로."""
+    from app import users
+    kw = " ".join(body.keyword.split())
+    if not kw:
+        raise HTTPException(422, "관심 분야를 적어 주세요")
+    category = body.category if body.category in NEWS.CATEGORIES else "tech"
+    rows = _notion(users.list_rows, user, "keywords")
+    if not any(r["keyword"] == kw for r in rows):
+        rows = _notion(users.replace_rows, user, "keywords", rows + [{"keyword": kw, "category": category}])
+    return _interest_list(rows)
+
+
+@app.delete("/home/interests", include_in_schema=False)
+def delete_interest(keyword: str = Query(..., min_length=1, max_length=30), user=Depends(_login_user)):
+    from app import users
+    rows = _notion(users.list_rows, user, "keywords")
+    return _interest_list(_notion(users.replace_rows, user, "keywords", [r for r in rows if r["keyword"] != keyword]))
+
+
 class TodoIn(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     date: str | None = Field(None, description="YYYY-MM-DD")

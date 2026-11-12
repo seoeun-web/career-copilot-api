@@ -22,7 +22,7 @@ h1.title { font-weight: 800; font-size: 24px; }
 /* top bar: logo · one-line menu · today / Notion status / agent toggle */
 .app { display: block; }
 .main { margin-left: 0; }
-.topbar { position: relative; z-index: 41; display: flex; align-items: center; gap: 20px; height: auto; padding: 22px 32px 0; background: none; border: 0; backdrop-filter: none; }
+.topbar { position: relative; display: flex; align-items: center; gap: 20px; height: auto; padding: 22px 32px 0; background: none; border: 0; backdrop-filter: none; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 17px; white-space: nowrap; }
 .logo { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 4px; background: var(--accent); color: var(--bg); font-family: var(--mono); font-size: 12px; font-weight: 700; }
 .menu-list { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
@@ -101,6 +101,7 @@ h1.title { font-weight: 800; font-size: 24px; }
 @media (min-width: 1024px) { body.chat-open:not(.home-mode) .main { margin-right: var(--agent-w); } }
 
 /* 홈 (Manus-style): the agent panel becomes the page; big centered composer + chips until the first message */
+body.home-mode .topbar { z-index: 41; } /* only on 홈 the menu sits above the full-page panel */
 body.home-mode .top-r, body.home-mode .welcome p, body.home-mode .chat-head h2, body.home-mode #closeChatBtn, body.home-mode #wideChatBtn { display: none !important; }
 body.home-mode .chat-panel { inset: 0; width: auto; padding-top: 80px; background: var(--bg); border-left: 0; align-items: center; z-index: 40; }
 body.home-mode .chat-panel > * { width: min(760px, 100% - 32px); }
@@ -135,3 +136,14 @@ body.home-mode #sendBtn.send { position: absolute; right: 12px; bottom: 12px; li
 /* the sub-tab already names the panel: keep the heading for screen readers only */
 [data-sub] > .block-head { border-bottom: 0; padding-bottom: 0; }
 [data-sub] > .block-head > h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* 뉴스: 관심 분야 입력 + 칩 */
+.news-form { display: flex; gap: 8px; margin: 12px 0 10px; }
+.news-form input { flex: 1; min-width: 0; height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); font: inherit; font-size: 14px; }
+.ichips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; color: var(--text-muted); font-size: 13px; }
+.ichip { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); }
+.ichip.on { border-color: var(--accent); background: var(--accent-14); }
+.ichip button { all: unset; cursor: pointer; font-size: 13px; color: var(--text); }
+.ichip .name { padding: 4px 4px 4px 12px; }
+.ichip .x { padding: 4px 10px 4px 6px; color: var(--text-muted); }
+.ichip .x:hover { color: var(--urgent); }
