@@ -27,6 +27,18 @@ PROMPT = ("'{kw}' 관련해 최근 7일 안에 나온 국내외 언론사 뉴스
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
+def error_message(r: httpx.Response) -> str:
+    """구글 오류 문구. 응답이 {"error": {...}} 또는 [{"error": {...}}] 둘 다 올 수 있다. 못 읽으면 ""."""
+    try:
+        d = r.json()
+    except ValueError:
+        return ""
+    if isinstance(d, list):
+        d = d[0] if d else {}
+    err = d.get("error") if isinstance(d, dict) else None
+    return str(err.get("message", "")) if isinstance(err, dict) else ""
+
+
 def _parse(data: dict) -> tuple[list[dict], str]:
     """(기사 목록, 검색 추천 HTML). 줄마다 겹치는 url_citation의 첫 링크를 쓴다. 인용 없는 줄은 뺀다."""
     text, cites, suggestions = "", [], ""
@@ -75,10 +87,7 @@ def search(keyword: str, model: str | None = None) -> tuple[list[dict], str]:
     except httpx.HTTPError as e:
         raise ApiError("server", f"연결 실패 ({type(e).__name__})")
     if r.status_code != 200:
-        try:  # 구글 오류 문구 (모델 이름·한도 등, 비밀값 없음)
-            why = ((r.json() or {}).get("error") or {}).get("message", "")
-        except ValueError:
-            why = ""
+        why = error_message(r)  # 모델 이름·한도 등, 비밀값 없음
         raise ApiError("auth" if r.status_code in (401, 403) else "server", f"HTTP {r.status_code} {why[:150]}".strip())
     try:
         return _parse(r.json())

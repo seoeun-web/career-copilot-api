@@ -238,3 +238,11 @@ def test_gemini_grounded_news_parsing(monkeypatch):
     with pytest.raises(sources.ApiError, match="model not found"):
         G.search("AI")
 
+    class Listy:  # 구글은 오류를 배열로 줄 때도 있다 → 500이 아니라 ApiError
+        status_code = 403
+        def json(self):
+            return [{"error": {"message": "Spend cap breached"}}]
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: Listy())
+    with pytest.raises(sources.ApiError, match="Spend cap"):
+        G.search("AI")
+
