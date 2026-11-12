@@ -835,6 +835,64 @@ def agent_chat(body: ChatIn, user=Depends(_login_user)):
     return {"answer": d.get("answer", ""), "conversation_id": d.get("conversation_id", "")}
 
 
+# ======================= 홈 화면: 최신 뉴스, 할 일(사용자 노션) =======================
+@app.get("/home/news", include_in_schema=False)
+def home_news(user=Depends(_login_user), keyword: str = Query("", max_length=30), category: str = Query("tech")):
+    """키워드를 안 주면 사용자의 첫 관심 키워드, 그것도 없으면 '취업'. 최근 7일, 6건."""
+    from app import users
+    kw = " ".join(keyword.split())
+    if not kw:
+        try:
+            saved = users.list_rows(user, "keywords")
+        except users.UserError:
+            saved = []
+        kw = saved[0]["keyword"] if saved else "취업"
+    if category not in NEWS.CATEGORIES:
+        category = "tech"
+    try:
+        items, fetched_at, _ = NEWS.search(kw, category, 7)
+    except Exception as e:  # 뉴스가 안 돼도 홈 화면은 떠야 한다
+        log.warning("home news failed: %s", type(e).__name__)
+        return {"keyword": kw, "category": category, "items": [], "reason": "뉴스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요",
+                "categories": {k: v["label"] for k, v in NEWS.CATEGORIES.items()}}
+    return {"keyword": kw, "category": category, "fetched_at": fetched_at, "items": items[:6],
+            "categories": {k: v["label"] for k, v in NEWS.CATEGORIES.items()}}
+
+
+class TodoIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    date: str | None = Field(None, description="YYYY-MM-DD")
+
+
+class TodoDone(BaseModel):
+    done: bool
+
+
+def _todo_call(user, fn, *args):
+    """노션 미연결이면 409 → 화면이 '설정에서 노션 연결' 안내를 띄운다."""
+    from app import notion_connect as nc
+    token = _notion(nc.token_for, user)
+    return _notion(fn, user, token, *args)
+
+
+@app.get("/home/todos", include_in_schema=False)
+def home_todos(user=Depends(_login_user)):
+    from app import notion_todos as nt_todo
+    return _todo_call(user, nt_todo.list_todos)
+
+
+@app.post("/home/todos", include_in_schema=False)
+def home_todo_add(body: TodoIn, user=Depends(_login_user)):
+    from app import notion_todos as nt_todo
+    return _todo_call(user, nt_todo.add_todo, body.title, body.date)
+
+
+@app.patch("/home/todos/{row_id}", include_in_schema=False)
+def home_todo_done(row_id: str, body: TodoDone, user=Depends(_login_user)):
+    from app import notion_todos as nt_todo
+    return _todo_call(user, nt_todo.set_done, row_id, body.done)
+
+
 # ======================= 사용자별 노션 도구 (Dify 에이전트용) =======================
 # 누구의 노션인지는 agent_token(서버가 서명한 1시간짜리 토큰)으로만 정한다. Dify에서는 이 파라미터를
 # LLM이 채우지 않도록 시작 변수 agent_token으로 고정해 둔다. 서명을 서버가 확인하므로 지어낸 값은 통과하지 못한다.

@@ -146,6 +146,155 @@
     $("todayLabel").textContent = new Date().toLocaleDateString("ko-KR", { dateStyle: "full" });
   }
 
+  // ---------- 일정 캘린더 + 할 일 (사용자 노션의 할 일 데이터베이스) ----------
+  let todos = [], calMonth = new Date(), picked = "";
+  calMonth.setDate(1);
+  const iso = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const todayIso = () => iso(new Date());
+
+  function drawCalendar() {
+    const y = calMonth.getFullYear(), m = calMonth.getMonth();
+    $("calMonth").textContent = `${y}년 ${m + 1}월`;
+    const start = new Date(y, m, 1 - new Date(y, m, 1).getDay());
+    const byDate = {};
+    todos.forEach((t) => { if (t.date) (byDate[t.date] = byDate[t.date] || []).push(t); });
+    const cells = ["일", "월", "화", "수", "목", "금", "토"].map((d) => {
+      const e = document.createElement("div"); e.className = "cal-dow"; e.textContent = d; return e;
+    });
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(start); d.setDate(start.getDate() + i);
+      const key = iso(d), items = byDate[key] || [];
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "cal-day" + (d.getMonth() !== m ? " out" : "") + (key === todayIso() ? " today" : "") + (key === picked ? " picked" : "");
+      b.setAttribute("aria-label", `${d.getMonth() + 1}월 ${d.getDate()}일, 할 일 ${items.length}개`);
+      const n = document.createElement("span"); n.className = "cal-num"; n.textContent = d.getDate(); b.appendChild(n);
+      items.slice(0, 2).forEach((t) => {
+        const ev = document.createElement("span"); ev.className = "cal-ev" + (t.done ? " done" : ""); ev.textContent = t.title; b.appendChild(ev);
+      });
+      if (items.length > 2) { const more = document.createElement("span"); more.className = "cal-ev"; more.textContent = `+${items.length - 2}`; b.appendChild(more); }
+      b.onclick = () => {
+        picked = key; $("todoDate").value = key; drawCalendar();
+        if (!$("todoForm").hidden) $("todoText").focus();
+      };
+      cells.push(b);
+    }
+    if (rowsNeeded(start, y, m) < 6) cells.splice(7 + 35); // 5주로 끝나는 달은 마지막 줄을 뺀다
+    $("cal").replaceChildren(...cells);
+  }
+  function rowsNeeded(start, y, m) {
+    const last = new Date(y, m + 1, 0);
+    return Math.ceil(((last - start) / 86400000 + 1) / 7);
+  }
+  $("calPrev").onclick = () => { calMonth.setMonth(calMonth.getMonth() - 1); drawCalendar(); };
+  $("calNext").onclick = () => { calMonth.setMonth(calMonth.getMonth() + 1); drawCalendar(); };
+
+  function drawTodos() {
+    const list = $("todoList");
+    const open = todos.filter((t) => !t.done), done = todos.filter((t) => t.done);
+    const rows = [...open, ...done].slice(0, 30).map((t) => {
+      const li = document.createElement("li");
+      if (t.done) li.className = "done";
+      const cb = document.createElement("input");
+      cb.type = "checkbox"; cb.checked = t.done; cb.setAttribute("aria-label", `${t.title} 완료`);
+      cb.onchange = () => toggleTodo(t, cb);
+      const title = document.createElement("span"); title.className = "todo-t"; title.textContent = t.title;
+      const date = document.createElement("span"); date.className = "todo-d"; date.textContent = t.date ? t.date.slice(5).replace("-", "/") : "";
+      li.append(cb, title, date);
+      return li;
+    });
+    if (!rows.length && !$("todoForm").hidden) {
+      const li = document.createElement("li"); li.className = "home-sub"; li.textContent = "아직 할 일이 없어요. 위에 적으면 노션 캘린더에 저장돼요."; rows.push(li);
+    }
+    list.replaceChildren(...rows);
+    drawCalendar();
+  }
+  async function loadTodos() {
+    try {
+      const r = await api("/home/todos");
+      todos = r.items;
+      setDbLink(r.database);
+      if (r.reason) $("todoMsg").textContent = r.reason;
+    } catch (err) {
+      $("todoMsg").className = "form-msg err";
+      $("todoMsg").textContent = "할 일을 불러오지 못했어요: " + err.message;
+    }
+    drawTodos();
+  }
+  function setDbLink(db) {
+    $("todoDbLink").hidden = !db;
+    if (db) $("todoDbLink").href = db.url;
+  }
+  $("todoForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = $("todoMsg");
+    msg.className = "form-msg"; msg.textContent = "노션에 저장하는 중…";
+    $("todoAdd").disabled = true;
+    try {
+      const r = await api("/home/todos", { method: "POST", body: JSON.stringify({ title: $("todoText").value, date: $("todoDate").value || null }) });
+      todos.push(r.item);
+      todos.sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
+      setDbLink(r.database);
+      $("todoText").value = "";
+      msg.className = "form-msg ok";
+      msg.textContent = r.created_in ? `노션 '${r.created_in}' 페이지에 할 일 데이터베이스를 만들고 저장했어요.` : "노션에 저장했어요.";
+      drawTodos();
+    } catch (err) {
+      msg.className = "form-msg err"; msg.textContent = "저장하지 못했어요: " + err.message;
+    } finally {
+      $("todoAdd").disabled = false;
+    }
+  };
+  async function toggleTodo(t, cb) {
+    cb.disabled = true;
+    try {
+      const r = await api("/home/todos/" + encodeURIComponent(t.id), { method: "PATCH", body: JSON.stringify({ done: cb.checked }) });
+      Object.assign(t, r.item);
+    } catch (err) {
+      cb.checked = !cb.checked;
+      toast("노션에 반영하지 못했어요: " + err.message);
+    }
+    drawTodos();
+  }
+
+  // ---------- 최신 뉴스 ----------
+  let newsCat = "tech";
+  async function loadNews(keyword) {
+    const list = $("newsList");
+    list.replaceChildren(Object.assign(document.createElement("li"), { className: "news-empty", textContent: "불러오는 중…" }));
+    try {
+      const q = new URLSearchParams({ category: newsCat, ...(keyword ? { keyword } : {}) });
+      const r = await api("/home/news?" + q);
+      if (r.categories && !$("newsTabs").children.length) {
+        $("newsTabs").replaceChildren(...Object.entries(r.categories).map(([k, label]) => {
+          const b = document.createElement("button");
+          b.type = "button"; b.className = "tab"; b.setAttribute("role", "tab"); b.dataset.cat = k; b.textContent = label;
+          b.onclick = () => { newsCat = k; loadNews($("newsKw").value.trim()); };
+          return b;
+        }));
+      }
+      [...$("newsTabs").children].forEach((b) => b.setAttribute("aria-selected", String(b.dataset.cat === r.category)));
+      if (!$("newsKw").value) $("newsKw").placeholder = `키워드 (지금: ${r.keyword})`;
+      $("newsMeta").textContent = `'${r.keyword}' · 최근 7일`;
+      if (!r.items.length) {
+        list.replaceChildren(Object.assign(document.createElement("li"), { className: "news-empty", textContent: r.reason || "최근 7일 동안 맞는 기사가 없어요. 다른 키워드로 찾아보세요." }));
+        return;
+      }
+      list.replaceChildren(...r.items.map((n) => {
+        const li = document.createElement("li");
+        const a = document.createElement("a"); a.href = n.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = n.title;
+        const meta = document.createElement("div"); meta.className = "news-m";
+        meta.textContent = [n.press, n.published_at && new Date(n.published_at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })].filter(Boolean).join(" · ");
+        const s = document.createElement("div"); s.className = "news-s"; s.textContent = n.summary || "";
+        li.append(a, meta, s);
+        return li;
+      }));
+    } catch (err) {
+      list.replaceChildren(Object.assign(document.createElement("li"), { className: "news-empty", textContent: "뉴스를 불러오지 못했어요: " + err.message }));
+    }
+  }
+  $("newsForm").onsubmit = (e) => { e.preventDefault(); loadNews($("newsKw").value.trim()); };
+
   // ---------- 설정: 계정 ----------
   async function loadMe() {
     $("meEmail").textContent = session.user.email;
@@ -181,9 +330,9 @@
       $("notionDot").className = "dot" + (c.connected ? " ok" : "");
       $("statusDot").className = "dot" + (c.connected ? " ok" : "");
       $("statusText").textContent = c.connected ? "노션 연결됨" : "노션 연결 안 됨";
-      $("ovNotionT").textContent = c.connected ? label : "노션이 아직 연결되지 않았어요";
-      $("ovNotionD").textContent = c.connected ? "에이전트가 이 워크스페이스에서 허용된 페이지에 정리해요."
-        : "설정에서 노션을 연결하면 에이전트가 내 노션에 일정과 노트를 정리해요.";
+      $("todoNeedNotion").hidden = c.connected;
+      $("todoForm").hidden = !c.connected;
+      if (c.connected) loadTodos(); else { todos = []; drawTodos(); }
       $("notionConnect").hidden = c.connected;
       $("notionDisconnect").hidden = !c.connected;
     } catch (err) {
@@ -272,6 +421,8 @@
     greet();
     go(location.hash.replace(/^#\/?/, "") || "overview", false);
     loadMe();
+    drawCalendar();
+    loadNews();
     const connected = await loadNotion();
     if (connected === false && !onboardSeen() && firstLoginNow) {
       $("onboard").hidden = false;

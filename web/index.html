@@ -111,16 +111,55 @@
         </div>
       </div>
 
+      <div class="dash-cols home-top">
+        <section class="block" aria-labelledby="calTitle">
+          <div class="block-head">
+            <h2 id="calTitle">일정 캘린더</h2>
+            <div class="cal-nav">
+              <button class="btn sm ghost icon" type="button" id="calPrev" aria-label="이전 달">‹</button>
+              <strong id="calMonth" aria-live="polite"></strong>
+              <button class="btn sm ghost icon" type="button" id="calNext" aria-label="다음 달">›</button>
+            </div>
+          </div>
+          <div class="cal" id="cal"></div>
+          <p class="home-sub cal-hint">날짜를 누르면 그 날 할 일을 바로 적을 수 있어요.</p>
+        </section>
+
+        <section class="block" aria-labelledby="todoHead">
+          <div class="block-head">
+            <h2 id="todoHead">할 일</h2>
+            <a class="link-btn" id="todoDbLink" target="_blank" rel="noopener" hidden>노션에서 보기 ↗</a>
+          </div>
+          <div id="todoNeedNotion" class="todo-empty" hidden>
+            노션을 연결하면 여기 적은 할 일이 내 노션 캘린더에 저장돼요.
+            <button class="btn sm primary" type="button" data-nav="settings">설정에서 노션 연결</button>
+          </div>
+          <form id="todoForm" class="todo-form">
+            <label class="sr-only" for="todoText">할 일</label>
+            <input id="todoText" placeholder="할 일을 적어 주세요" maxlength="200" autocomplete="off" required>
+            <label class="sr-only" for="todoDate">날짜</label>
+            <input id="todoDate" type="date">
+            <button class="btn sm primary" type="submit" id="todoAdd">추가</button>
+          </form>
+          <p id="todoMsg" class="form-msg" role="status"></p>
+          <ul id="todoList" class="todo-list"></ul>
+        </section>
+      </div>
+
+      <section class="block home-news" aria-labelledby="newsHead">
+        <div class="block-head"><h2 id="newsHead">최신 뉴스</h2><span class="home-sub" id="newsMeta"></span></div>
+        <form id="newsForm" class="news-form" role="search">
+          <label class="sr-only" for="newsKw">뉴스 키워드</label>
+          <input id="newsKw" placeholder="키워드 (예: 데이터 분석)" maxlength="30" autocomplete="off">
+          <div class="tabs" role="tablist" aria-label="뉴스 분류" id="newsTabs"></div>
+          <button class="btn sm" type="submit">찾기</button>
+        </form>
+        <ul id="newsList" class="news-list" aria-live="polite"></ul>
+      </section>
+
       <div class="section">
         <div class="section-head"><h2 class="section-title">이렇게 물어보세요</h2></div>
         <div class="prompt-grid" id="ovPrompts"></div>
-      </div>
-
-      <div class="section">
-        <div class="section-head"><h2 class="section-title">노션</h2><button class="link-btn" type="button" data-nav="settings">설정에서 관리</button></div>
-        <div class="settings-list">
-          <div class="setting"><div><div class="setting-t" id="ovNotionT">확인 중…</div><div class="setting-d" id="ovNotionD"></div></div></div>
-        </div>
       </div>
     </section>
 

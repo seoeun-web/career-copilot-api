@@ -1,0 +1,115 @@
+"""홈 화면 할 일(사용자 노션 DB)·최신 뉴스 (네트워크 없음)."""
+import pytest
+from fastapi.testclient import TestClient
+
+from app import news as NEWS
+from app import notion_connect as nc
+from app import notion_templates as nt
+from app import notion_todos as todo
+from app import users
+from app.main import app
+
+A = users.User("uid-a", "a@example.invalid", "tok-a")
+H = {"Authorization": "Bearer tok-a"}
+c = TestClient(app)
+DB, DS = "db-1", "ds-1"
+
+
+class FakeNotion:
+    def __init__(self):
+        self.calls, self.rows = [], {}
+
+    def __call__(self, token, method, path, body=None):
+        assert token == "ntn_A"
+        self.calls.append((method, path))
+        if path == "/search":
+            return {"results": [{"id": "row-x", "parent": {"type": "data_source_id"}, "properties": {}},
+                                {"id": "page-1", "parent": {"type": "workspace"},
+                                 "properties": {"title": {"type": "title", "title": [{"plain_text": "내 공부"}]}}}]}
+        if path == "/databases":
+            assert body["parent"]["page_id"] == "page-1"
+            return {"id": DB, "data_sources": [{"id": DS}]}
+        if path == f"/data_sources/{DS}":
+            return {"properties": {"날짜": {"id": "d"}}}
+        if path == "/views":
+            return {"id": "v"}
+        if path == "/pages" and method == "POST":
+            rid = f"{len(self.rows) + 1:032x}"
+            page = {"id": rid, "url": "u", "parent": {"type": "data_source_id", "data_source_id": DS},
+                    "properties": {"할 일": {"title": [{"plain_text": body["properties"]["할 일"]["title"][0]["text"]["content"]}]},
+                                   "날짜": {"date": body["properties"].get("날짜", {}).get("date")}, "완료": {"checkbox": False}}}
+            self.rows[rid] = page
+            return page
+        if path == f"/data_sources/{DS}/query":
+            return {"results": list(self.rows.values())}
+        if path.startswith("/pages/") and method == "GET":
+            rid = path.split("/")[2]
+            if rid == "f" * 32:
+                return {"id": rid, "parent": {"type": "data_source_id", "data_source_id": "someone-else"}}
+            return self.rows[rid]
+        if path.startswith("/pages/") and method == "PATCH":
+            p = self.rows[path.split("/")[2]]
+            p["properties"]["완료"]["checkbox"] = body["properties"]["완료"]["checkbox"]
+            return p
+        raise AssertionError((method, path))
+
+
+@pytest.fixture
+def notion(monkeypatch):
+    stored = {}
+    monkeypatch.setattr(users, "verify_token", lambda t: A if t == "tok-a" else (_ for _ in ()).throw(users.UserError(401, "x")))
+    monkeypatch.setattr(nc, "token_for", lambda u: "ntn_A")
+
+    def db(method, path, json=None, **kw):
+        if method == "GET":
+            return [stored] if stored else []
+        stored.update(json)
+        return [stored]
+    monkeypatch.setattr(nc, "_db", db)
+    f = FakeNotion()
+    monkeypatch.setattr(nt, "request", f)
+    return f, stored
+
+
+def test_todo_db_created_once_then_reused(notion):
+    f, stored = notion
+    assert c.get("/home/todos", headers=H).json() == {"database": None, "items": []}
+    r = c.post("/home/todos", headers=H, json={"title": "기출 1회", "date": "2026-11-20"}).json()
+    assert r["created_in"] == "내 공부" and r["item"]["title"] == "기출 1회" and r["item"]["date"] == "2026-11-20"
+    assert stored == {"todo_database_id": DB, "todo_data_source_id": DS}
+    r = c.post("/home/todos", headers=H, json={"title": "기출 2회"}).json()
+    assert "created_in" not in r and sum(1 for m, p in f.calls if p == "/databases") == 1
+    items = c.get("/home/todos", headers=H).json()["items"]
+    assert [i["title"] for i in items] == ["기출 1회", "기출 2회"]
+    rid = items[0]["id"]
+    assert c.patch(f"/home/todos/{rid}", headers=H, json={"done": True}).json()["item"]["done"] is True
+
+
+def test_todo_rejects_other_db_and_bad_input(notion):
+    c.post("/home/todos", headers=H, json={"title": "x"})
+    assert c.patch(f"/home/todos/{'f' * 32}", headers=H, json={"done": True}).status_code == 404
+    assert c.patch("/home/todos/../../users", headers=H, json={"done": True}).status_code == 404
+    assert c.post("/home/todos", headers=H, json={"title": "x", "date": "11월 20일"}).status_code == 400
+    assert c.post("/home/todos", headers=H, json={"title": ""}).status_code == 422
+
+
+def test_todo_needs_login_and_notion(monkeypatch):
+    assert c.get("/home/todos").status_code == 401
+    monkeypatch.setattr(users, "verify_token", lambda t: A)
+    monkeypatch.setattr(nc, "token_for", lambda u: (_ for _ in ()).throw(users.UserError(409, "노션이 연결되지 않음")))
+    r = c.post("/home/todos", headers=H, json={"title": "x"})
+    assert r.status_code == 409 and "노션" in r.json()["detail"]
+
+
+def test_news_default_keyword_and_failure(monkeypatch):
+    monkeypatch.setattr(users, "verify_token", lambda t: A)
+    monkeypatch.setattr(users, "list_rows", lambda u, kind: [{"keyword": "데이터 분석", "category": "tech"}])
+    seen = []
+    monkeypatch.setattr(NEWS, "search", lambda kw, cat, days: seen.append((kw, cat, days)) or ([{"title": f"t{i}"} for i in range(9)], "now", False))
+    r = c.get("/home/news", headers=H).json()
+    assert r["keyword"] == "데이터 분석" and len(r["items"]) == 6 and seen == [("데이터 분석", "tech", 7)]
+    assert c.get("/home/news", headers=H, params={"keyword": "AI", "category": "nope"}).json()["category"] == "tech"
+    monkeypatch.setattr(NEWS, "search", lambda *a: (_ for _ in ()).throw(RuntimeError("no keys")))
+    r = c.get("/home/news", headers=H).json()
+    assert r["items"] == [] and "불러오지 못했어요" in r["reason"]
+    assert "/home/" not in c.get("/openapi.json").text
