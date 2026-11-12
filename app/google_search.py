@@ -21,8 +21,8 @@ API = "https://generativelanguage.googleapis.com/v1beta/interactions"
 API_REVISION = "2026-05-20"
 DEFAULT_MODEL = "gemini-3.8-flash"
 TIMEOUT = 60
-PROMPT = ("'{kw}' 관련해 최근 7일 안에 나온 한국 언론사 뉴스 기사를 구글 검색으로 찾아 최대 10개 알려줘. "
-          "블로그·유튜브·카페·위키·커뮤니티·기업 홍보 페이지는 빼고 언론사 뉴스 기사만. "
+PROMPT = ("'{kw}' 관련해 최근 7일 안에 나온 국내외 언론사 뉴스 기사를 구글 검색으로 찾아 최대 10개 알려줘. 외국 언론사 기사도 괜찮다. "
+          "블로그·유튜브·카페·위키·커뮤니티·기업 홍보 페이지는 빼고 언론사 뉴스 기사만. 외국 기사도 제목·요약은 한국어로. "
           "한 줄에 기사 하나씩, 다른 말 없이 이 형식으로만 써: 제목 | 언론사 | YYYY-MM-DD | 한두 문장 요약")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
