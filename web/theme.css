@@ -1,0 +1,137 @@
+/* Redesign 2026-11-12 (same look as the 8080 dashboard): one light palette, flat, top one-line menu,
+   Manus-style home where the agent panel is the page. Loaded after base.css/style.css and overrides them.
+   These eight colors are the only ones; old token names alias them. Text ≥ 4.5:1 on --bg and --panel. */
+:root {
+  --bg: #F7F6FB; --panel: #FFFFFF; --line: #E6E3F0; --text: #1D1933; --text-muted: #5F5A78;
+  --accent: #5B3FD6; --open: #13804B; --urgent: #C9264F;
+  --accent-14: color-mix(in srgb, var(--accent) 14%, transparent);
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --surface: var(--panel); --subtle: var(--bg); --hover: var(--line); --line-strong: var(--line);
+  --text-2: var(--text); --muted: var(--text-muted);
+  --accent-hover: var(--accent); --accent-ink: var(--bg); --accent-soft: var(--accent-14); --accent-line: var(--accent);
+  --ok: var(--open); --danger: var(--urgent); --danger-soft: transparent; --danger-line: var(--urgent);
+  --shadow-sm: none; --shadow: none; --shadow-lg: none; --lift: none;
+  --r: 4px; --r-lg: 6px; --r-xl: 10px; --sidebar-w: 0px; --agent-w: 420px;
+}
+body { background: var(--bg); }
+*, *::before, *::after { box-shadow: none !important; animation: none !important; transition: none !important; }
+:focus-visible { outline: 2px solid var(--accent) !important; outline-offset: 2px; }
+.mono, kbd { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+h1.title { font-weight: 800; font-size: 24px; }
+
+/* top bar: logo · one-line menu · today / Notion status / agent toggle */
+.app { display: block; }
+.main { margin-left: 0; }
+.topbar { position: relative; z-index: 41; display: flex; align-items: center; gap: 20px; height: auto; padding: 22px 32px 0; background: none; border: 0; backdrop-filter: none; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 17px; white-space: nowrap; }
+.logo { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 4px; background: var(--accent); color: var(--bg); font-family: var(--mono); font-size: 12px; font-weight: 700; }
+.menu-list { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.menu-list .nav-item { all: unset; cursor: pointer; flex: 0 0 auto; height: 32px; line-height: 32px; padding: 0 12px; border-radius: 4px; font-size: 14px; color: var(--text-muted); }
+.menu-list .nav-item:hover { color: var(--text); background: var(--line); }
+.menu-list .nav-item[aria-current="page"] { color: var(--text); font-weight: 700; }
+.top-r { margin-left: auto; display: flex; align-items: center; gap: 16px; min-width: 0; }
+.today { font-size: 13px; color: var(--text-muted); white-space: nowrap; }
+.top-r .status-line { width: auto; padding: 0; background: none; border-radius: 0; font-size: 13px; color: var(--text-muted); white-space: nowrap; }
+.agent-toggle { all: unset; cursor: pointer; display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border: 1px solid var(--accent); border-radius: 4px; font-size: 13.5px; font-weight: 700; color: var(--text); }
+.agent-toggle[aria-expanded="true"] { background: var(--accent-14); }
+
+/* pages */
+.view { padding: 28px 32px 72px; }
+.page-head { margin-bottom: 20px; }
+.page-head .lede { color: var(--text-muted); margin: 4px 0 0; }
+.block, .section { background: none; border: 0; border-radius: 0; padding: 0; }
+.block-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.block-head h2, .section-title { font-size: 16px; font-weight: 700; margin: 0; }
+.home-sub { color: var(--text-muted); font-size: 12.5px; }
+.link-btn { color: var(--accent); }
+.btn { border-radius: 4px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.btn.primary:hover { filter: none; background: var(--accent); }
+.btn.ghost { border-color: transparent; background: none; }
+
+/* tabs: violet text + 2px violet underline */
+.tabs { display: flex; gap: 0; padding: 0; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; margin-bottom: 16px; }
+.tab { padding: 8px 2px; margin-right: 18px; border-radius: 0; color: var(--text-muted); font-size: 14px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab[aria-selected="true"] { color: var(--accent); background: none; font-weight: 700; border-bottom-color: var(--accent); }
+.auth-card .tab { margin-right: 0; }
+
+/* 대시보드: 할 일 | 달력 */
+.cal-day { border-radius: 4px; background: var(--panel); }
+.cal-day.today { border-color: var(--accent); }
+.cal-day.picked { background: var(--accent-14); }
+.todo-list li { border-bottom: 1px solid var(--line); }
+
+/* settings / auth / modal: panel surfaces with a rule border, no shadow */
+.settings-list { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.auth-card, .modal { border: 1px solid var(--line); border-radius: 10px; }
+.auth-card .lede { color: var(--text-muted); }
+
+/* agent panel (right, from 1024px; a drawer below) */
+.chat-panel { width: var(--agent-w); background: var(--panel); border-left: 1px solid var(--line); }
+.chat-panel .chat-head { gap: 8px; padding: 14px 16px; }
+.chat-head h2 { font-size: 15px; font-weight: 700; margin: 0 auto 0 0; }
+.key-btn { all: unset; cursor: pointer; font-family: var(--mono); font-size: 11.5px; color: var(--text-muted); border: 1px solid var(--line); border-radius: 3px; padding: 1px 6px; }
+.turn.user .bubble { background: var(--line); border: 0; border-radius: 10px; padding: 9px 13px; }
+.turn.assistant .bubble { line-height: 1.55; }
+.bubble.error { background: none; border: 1px solid var(--urgent); color: var(--urgent); border-radius: 6px; }
+.bubble.md th { background: var(--bg); }
+.welcome { padding: 8px 0 0; }
+.welcome .avatar { width: auto; height: auto; background: none; }
+.welcome .mascot { width: 88px; height: auto; }
+.welcome h2 { font-size: 20px; font-weight: 800; margin: 10px 0 4px; }
+.welcome p { color: var(--text-muted); margin: 0; }
+#chatScroll:has(#chatLog > *) .welcome { display: none; }
+.chat-panel .chat-foot { padding: 12px 16px 14px; border-top: 1px solid var(--line); }
+.chat-prompts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.chat-prompts .prompt { all: unset; cursor: pointer; border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px; font-size: 12.5px; background: var(--panel); }
+.chat-prompts .prompt:hover { border-color: var(--accent); }
+.chat-prompts .prompt-d, .chat-prompts svg { display: none; }
+.chat-panel #composer { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); padding: 8px 8px 8px 12px; }
+#composer:focus-within { border-color: var(--accent); }
+.prompt-sym { color: var(--accent); }
+.cursor { display: none; flex: 0 0 auto; width: 8px; height: 16px; margin-right: -6px; background: var(--accent); }
+#composer:has(#queryInput:placeholder-shown) .cursor { display: block; animation: caret-blink 1.06s steps(1) infinite !important; }
+@keyframes caret-blink { 50% { opacity: 0; } }
+#queryInput:placeholder-shown { caret-color: transparent; }
+.chat-panel #queryInput { flex: 1; font-family: var(--mono); font-size: 13px; color: var(--text); background: none; border: 0; outline: 0; resize: none; }
+#sendBtn.send { all: unset; cursor: pointer; font-family: var(--mono); font-size: 13px; color: var(--text-muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 6px; line-height: 20px; }
+#sendBtn.send:hover { color: var(--text); border-color: var(--accent); }
+#sendBtn.send[disabled] { opacity: .5; cursor: not-allowed; }
+.composer-hint { display: none; }
+@media (min-width: 1024px) { body.chat-open:not(.home-mode) .main { margin-right: var(--agent-w); } }
+
+/* 홈 (Manus-style): the agent panel becomes the page; big centered composer + chips until the first message */
+body.home-mode .top-r, body.home-mode .welcome p, body.home-mode .chat-head h2, body.home-mode #closeChatBtn, body.home-mode #wideChatBtn { display: none !important; }
+body.home-mode .chat-panel { inset: 0; width: auto; padding-top: 80px; background: var(--bg); border-left: 0; align-items: center; z-index: 40; }
+body.home-mode .chat-panel > * { width: min(760px, 100% - 32px); }
+body.home-mode .chat-panel .chat-head { border: 0; padding: 0; justify-content: flex-end; }
+body.home-mode .chat-panel:not(:has(#chatLog > *)) { justify-content: center; padding-bottom: 14vh; }
+body.home-mode .chat-panel:not(:has(#chatLog > *)) .chat-head { display: none; }
+body.home-mode .chat-panel:not(:has(#chatLog > *)) #chatScroll { flex: 0 0 auto; overflow: visible; }
+body.home-mode .welcome { align-items: center; text-align: center; }
+body.home-mode .welcome h2 { font-size: 32px; margin: 12px 0 6px; }
+body.home-mode .chat-panel .chat-foot { border-top: 0; display: flex; flex-direction: column; padding: 8px 0 20px; }
+body.home-mode .chat-prompts { order: 2; justify-content: center; margin: 14px 0 0; }
+body.home-mode .chat-panel #composer { position: relative; width: 100%; align-items: flex-start; min-height: 112px; border-radius: 16px; background: var(--panel); padding: 16px 56px 16px 18px; }
+body.home-mode .chat-panel #queryInput { font-size: 15px; }
+body.home-mode #sendBtn.send { position: absolute; right: 12px; bottom: 12px; line-height: 28px; padding: 0 10px; }
+
+@media (max-width: 1023px) { .chat-panel { width: min(var(--agent-w), 100vw); } }
+@media (max-width: 760px) {
+  .topbar { flex-wrap: wrap; gap: 8px 12px; padding: 16px 16px 0; }
+  .menu-list { order: 3; width: 100%; margin: 0 -12px; }
+  .top-r { gap: 10px; }
+  .today { display: none; }
+  .view { padding: 16px 16px 40px; }
+  body.home-mode .chat-panel { padding-top: 112px; }
+  body.home-mode .welcome h2 { font-size: 24px; }
+}
+@media (prefers-reduced-motion: reduce) { #composer:has(#queryInput:placeholder-shown) .cursor { animation: none !important; } }
+
+/* fixes after the first render */
+#queryInput:focus-visible { outline: none !important; } /* the composer's violet border already shows focus */
+.topbar .brand { padding: 0; margin: 0; }
+.view { margin: 0; }
+/* the sub-tab already names the panel: keep the heading for screen readers only */
+[data-sub] > .block-head { border-bottom: 0; padding-bottom: 0; }
+[data-sub] > .block-head > h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

@@ -50,26 +50,6 @@
   --avatar-size: 32px;
   --ease-out: cubic-bezier(.16, 1, .3, 1);
 }
-/* Dark = code-editor theme. Only these eight colors; each has one meaning (like syntax colors). */
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    /* the earlier, calmer lavender-dark values (user: the editor palette was hard on the eyes) */
-    --ed-bg: #13111c; --ed-panel: #1c1929; --ed-rule: #2e2943; --ed-text: #efedf8;
-    --ed-dim: #a29cbc; --ed-violet: #a996ff; --ed-open: #5fd39a; --ed-soon: #ff9c7a;
-    --bg: var(--ed-bg); --bg-glow-1: var(--ed-bg); --bg-glow-2: var(--ed-bg);
-    --surface: var(--ed-panel); --subtle: var(--ed-panel); --hover: var(--ed-rule);
-    --line: var(--ed-rule); --line-strong: var(--ed-rule);
-    --text: var(--ed-text); --text-2: var(--ed-text); --muted: var(--ed-dim);
-    --accent: var(--ed-violet); --accent-hover: var(--ed-violet); --accent-ink: var(--ed-bg);
-    --accent-soft: var(--ed-rule); --accent-line: var(--ed-violet);
-    --ok: var(--ed-open); --open: var(--ed-open); --soon: var(--ed-soon); --soon-ink: var(--ed-soon); --bar-ink: var(--ed-bg);
-    --warn: var(--ed-soon); --warn-soft: var(--ed-panel); --warn-line: var(--ed-soon);
-    --danger: var(--ed-soon); --danger-soft: var(--ed-panel); --danger-line: var(--ed-soon);
-    --shadow-sm: none; --shadow: none; --shadow-lg: none; --lift: none; --cat-shadow: transparent;
-    --r: 0; --r-lg: 0; --r-xl: 0; --panel-r: 0;
-  }
-}
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 html { scrollbar-color: var(--line-strong) transparent; }
@@ -609,28 +589,6 @@ code.mono { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 12px;
   .tl-panel { padding: 14px 14px 10px; }
 }
 
-/* Dark editor theme: flat — no rounded cards, shadows or gradients; the only motion is the today line. */
-@media (prefers-color-scheme: dark) {
-  body { background: var(--bg); }
-  *, *::before, *::after { border-radius: 0 !important; box-shadow: none !important; animation: none !important; transition: none !important; }
-  .dot, .avatar, .report-new { border-radius: 50% !important; }
-  .avatar .mascot, .welcome .mascot, .mascot { filter: none !important; }
-  .sidebar, .topbar, body.nav-open .scrim { backdrop-filter: none; }
-  .sidebar { background: var(--bg); }
-  .topbar { background: var(--bg); border-bottom: 1px solid var(--line); }
-  .btn.primary:hover { filter: none; }
-  .tl-today { box-shadow: 0 0 10px 1px color-mix(in srgb, var(--accent) 60%, transparent) !important;
-    animation: today-draw .8s cubic-bezier(.16, 1, .3, 1) both !important; }
-  h1.title, .welcome h2 { font-weight: 800; }
-  /* violet on the rule color is 3.7:1 — selected things keep body text and show selection with a violet edge */
-  .nav-item[aria-current="page"], .ichip[data-active="true"] { color: var(--text); outline: 1px solid var(--accent); outline-offset: -1px; }
-  .ichip[data-active="true"] .name, .date-tile, .date-tile .m { color: var(--text); }
-  .tab[aria-selected="true"] { color: var(--text); background: var(--line); outline: 1px solid var(--accent); outline-offset: -1px; }
-  .link-btn:hover, .h-sugg:hover, .ichip button:hover, .tab:hover { color: var(--text); }
-  /* pink means "closes within 7 days"; an in-progress tool call is just dim */
-  .chip { background: transparent; border-color: var(--line); color: var(--muted); }
-  .chip .dot { background: var(--accent); }
-}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

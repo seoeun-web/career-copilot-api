@@ -754,7 +754,7 @@ def notion_disconnect(user=Depends(_login_user)):
 # ======================= 홈페이지 (같은 주소에서 서빙 → CORS 불필요, Dify 도구 아님) =======================
 WEB = ROOT / "web"
 _PAGES = {"/": "index.html", "/privacy": "privacy.html", "/terms": "terms.html"}
-_ASSETS = {"base.css": "text/css", "style.css": "text/css", "app.js": "text/javascript", "md.js": "text/javascript"}
+_ASSETS = {"base.css": "text/css", "style.css": "text/css", "theme.css": "text/css", "app.js": "text/javascript", "md.js": "text/javascript"}
 _VENDOR = {"marked.umd.js", "purify.min.js"}  # web/vendor/: 버전 고정 사본 (marked 18.1.2, DOMPurify 3.4.17)
 _MASCOTS = {"avatar", "greet", "thinking", "alert", "sleepy"}
 

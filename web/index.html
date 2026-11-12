@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Career Copilot</title>
+  <title>커리어 코파일럿</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css">
   <link rel="stylesheet" href="/web/base.css">
   <link rel="stylesheet" href="/web/style.css">
+  <link rel="stylesheet" href="/web/theme.css">
   <link rel="icon" href="/web/mascot/avatar.svg" type="image/svg+xml">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
 </head>
@@ -36,7 +37,7 @@
   <div class="auth-card">
     <div class="auth-brand">
       <img class="mascot" src="/web/mascot/greet.svg" alt="" width="72" height="58">
-      <div><h1>Career Copilot</h1><p class="lede">학업 · 커리어 비서 — 시험 일정과 노트를 내 노션에 정리해 줘요</p></div>
+      <div><h1>커리어 코파일럿</h1><p class="lede">학업 · 커리어 비서 — 시험 일정과 노트를 내 노션에 정리해 줘요</p></div>
     </div>
     <p id="auth-notice" class="auth-notice" role="status" hidden></p>
     <div class="tabs" role="tablist" aria-label="로그인 또는 회원가입">
@@ -59,80 +60,39 @@
   </div>
 </main>
 
-<!-- 로그인 후: 8080 대시보드와 같은 틀 -->
+<!-- 로그인 후: 위 한 줄 메뉴 + 페이지. 홈은 에이전트 패널이 화면 전체(Manus처럼) -->
 <div class="app" id="app" hidden>
-  <aside class="sidebar" id="sidebar" aria-label="주 메뉴">
-    <div class="brand">
-      <div class="brand-mark" aria-hidden="true"><img class="mascot" src="/web/mascot/avatar.svg" alt="" width="30" height="30"></div>
-      <div class="brand-name">Career Copilot<span class="brand-sub">학업 · 커리어 비서</span></div>
-    </div>
-    <nav class="nav">
-      <button class="nav-item" data-nav="overview"><svg class="i"><use href="#i-home"/></svg>Overview</button>
-      <button class="nav-item" data-nav="assistant" aria-controls="chatPanel" aria-expanded="false"><svg class="i"><use href="#i-spark"/></svg>AI Assistant</button>
-      <div class="nav-label">Workspace</div>
-      <button class="nav-item" data-nav="notion"><svg class="i"><use href="#i-book"/></svg>Notion Knowledge</button>
-      <button class="nav-item" data-nav="news"><svg class="i"><use href="#i-news"/></svg>Personalized News</button>
-      <button class="nav-item" data-nav="schedule"><svg class="i"><use href="#i-cal"/></svg>Schedule</button>
-      <div class="nav-label">System</div>
-      <button class="nav-item" data-nav="settings"><svg class="i"><use href="#i-gear"/></svg>Settings</button>
-    </nav>
-    <div class="sidebar-foot">
-      <button class="status-line status-btn" type="button" data-nav="settings">
-        <span class="dot" id="statusDot"></span><span id="statusText" class="status">노션 확인 중…</span>
-      </button>
-    </div>
-  </aside>
-  <div class="scrim" id="scrim"></div>
-
   <div class="main">
     <header class="topbar">
-      <button class="btn ghost icon menu-btn" id="menuBtn" type="button" aria-label="메뉴 열기" aria-controls="sidebar" aria-expanded="false"><svg class="i"><use href="#i-menu"/></svg></button>
-      <div class="crumb">Career Copilot / <strong id="crumbTitle">Overview</strong></div>
-      <form class="ask" id="quickAsk" role="search">
-        <svg class="i" aria-hidden="true"><use href="#i-spark"/></svg>
-        <label class="sr-only" for="quickAskInput">AI에게 질문</label>
-        <input id="quickAskInput" placeholder="AI에게 무엇이든 물어보세요" autocomplete="off">
-        <kbd>/</kbd>
-      </form>
+      <div class="brand"><span class="logo" aria-hidden="true">›_</span><span class="brand-name">커리어 코파일럿</span></div>
+      <nav class="menu-list" aria-label="주 메뉴">
+        <button class="nav-item" type="button" data-nav="home">홈</button>
+        <button class="nav-item" type="button" data-nav="overview">대시보드</button>
+        <button class="nav-item" type="button" data-nav="news">뉴스</button>
+        <button class="nav-item" type="button" data-nav="notion">노션</button>
+        <button class="nav-item" type="button" data-nav="settings">설정</button>
+      </nav>
+      <div class="top-r">
+        <span class="mono today" id="todayLabel"></span>
+        <button class="status-line status-btn" type="button" data-nav="notion"><span class="dot" id="statusDot"></span><span id="statusText" class="status">노션 확인 중…</span></button>
+        <button class="agent-toggle" id="agentToggle" type="button" data-nav="assistant" aria-controls="chatPanel" aria-expanded="false">에이전트</button>
+      </div>
     </header>
 
-    <section class="view" data-view="overview" aria-labelledby="ovTitle">
-      <div class="page-head">
-        <div>
-          <img class="mascot mascot-greet" src="/web/mascot/greet.svg" alt="" aria-hidden="true" width="72" height="58">
-          <div>
-            <h1 class="title" id="ovTitle">안녕하세요</h1>
-            <p class="lede">시험 일정, 훈련과정, 노트 정리를 에이전트에게 맡겨 보세요.</p>
-            <p class="eyebrow" id="todayLabel"></p>
-          </div>
-        </div>
-        <div class="btn-row">
-          <button class="btn primary" type="button" data-nav="assistant"><svg class="i"><use href="#i-spark"/></svg>에이전트에게 묻기</button>
-        </div>
+    <section class="view" data-view="overview" aria-labelledby="ovTitle" hidden>
+      <h1 class="sr-only" id="ovTitle">대시보드</h1>
+      <div class="tabs subtabs" role="tablist" aria-label="대시보드 하위 메뉴">
+        <button class="tab" role="tab" type="button" aria-selected="true" data-sub-tab="todo">할 일</button>
+        <button class="tab" role="tab" type="button" aria-selected="false" data-sub-tab="calendar">달력</button>
       </div>
-
-      <div class="dash-cols home-top">
-        <section class="block" aria-labelledby="calTitle">
-          <div class="block-head">
-            <h2 id="calTitle">일정 캘린더</h2>
-            <div class="cal-nav">
-              <button class="btn sm ghost icon" type="button" id="calPrev" aria-label="이전 달">‹</button>
-              <strong id="calMonth" aria-live="polite"></strong>
-              <button class="btn sm ghost icon" type="button" id="calNext" aria-label="다음 달">›</button>
-            </div>
-          </div>
-          <div class="cal" id="cal"></div>
-          <p class="home-sub cal-hint">날짜를 누르면 그 날 할 일을 바로 적을 수 있어요.</p>
-        </section>
-
-        <section class="block" aria-labelledby="todoHead">
+        <section class="block" aria-labelledby="todoHead" data-sub="todo">
           <div class="block-head">
             <h2 id="todoHead">할 일</h2>
             <a class="link-btn" id="todoDbLink" target="_blank" rel="noopener" hidden>노션에서 보기 ↗</a>
           </div>
           <div id="todoNeedNotion" class="todo-empty" hidden>
             노션을 연결하면 여기 적은 할 일이 내 노션 캘린더에 저장돼요.
-            <button class="btn sm primary" type="button" data-nav="settings">설정에서 노션 연결</button>
+            <button class="btn sm primary" type="button" data-nav="notion">노션 연결하러 가기</button>
           </div>
           <form id="todoForm" class="todo-form">
             <label class="sr-only" for="todoText">할 일</label>
@@ -144,10 +104,25 @@
           <p id="todoMsg" class="form-msg" role="status"></p>
           <ul id="todoList" class="todo-list"></ul>
         </section>
-      </div>
+        <section class="block" aria-labelledby="calTitle" data-sub="calendar" hidden>
+          <div class="block-head">
+            <h2 id="calTitle">일정 캘린더</h2>
+            <div class="cal-nav">
+              <button class="btn sm ghost icon" type="button" id="calPrev" aria-label="이전 달">‹</button>
+              <strong id="calMonth" aria-live="polite"></strong>
+              <button class="btn sm ghost icon" type="button" id="calNext" aria-label="다음 달">›</button>
+            </div>
+          </div>
+          <div class="cal" id="cal"></div>
+          <p class="home-sub cal-hint">날짜를 누르면 그 날짜로 할 일을 적을 수 있어요.</p>
+        </section>
+    </section>
 
+    <section class="view" data-view="news" aria-labelledby="newsTitle" hidden>
+      <div class="page-head"><div><div><h1 class="title" id="newsTitle">뉴스</h1>
+        <p class="lede">키워드와 분야로 최근 소식을 찾아 드려요.</p></div></div></div>
       <section class="block home-news" aria-labelledby="newsHead">
-        <div class="block-head"><h2 id="newsHead">최신 뉴스</h2><span class="home-sub" id="newsMeta"></span></div>
+        <div class="block-head"><h2 id="newsHead">관심 분야 소식</h2><span class="home-sub" id="newsMeta"></span></div>
         <form id="newsForm" class="news-form" role="search">
           <label class="sr-only" for="newsKw">뉴스 키워드</label>
           <input id="newsKw" placeholder="키워드 (예: 데이터 분석)" maxlength="30" autocomplete="off">
@@ -156,35 +131,13 @@
         </form>
         <ul id="newsList" class="news-list" aria-live="polite"></ul>
       </section>
-
-      <div class="section">
-        <div class="section-head"><h2 class="section-title">이렇게 물어보세요</h2></div>
-        <div class="prompt-grid" id="ovPrompts"></div>
-      </div>
     </section>
 
-    <section class="view" data-view="soon" aria-labelledby="soonTitle" hidden>
-      <div class="page-head"><div><div><h1 class="title" id="soonTitle"></h1>
-        <p class="lede">준비 중인 메뉴예요. 지금은 에이전트에게 물어보면 같은 내용을 알려 줘요.</p></div></div>
-        <div class="btn-row"><button class="btn primary" type="button" data-nav="assistant"><svg class="i"><use href="#i-spark"/></svg>에이전트에게 묻기</button></div>
-      </div>
-    </section>
-
-    <section class="view" data-view="settings" aria-labelledby="setTitle" hidden>
-      <div class="page-head"><div><div><h1 class="title" id="setTitle">Settings</h1>
-        <p class="lede">계정, 노션 연결, 대화를 관리합니다.</p></div></div></div>
-
-      <div class="section">
-        <div class="section-head"><h2 class="section-title">계정</h2></div>
-        <div class="settings-list">
-          <div class="setting"><div><div class="setting-t">이메일</div><div class="setting-d" id="meEmail"></div></div><button class="btn sm" type="button" id="logout">로그아웃</button></div>
-          <div class="setting"><div><div class="setting-t">가입일</div><div class="setting-d" id="meCreated"></div></div></div>
-          <div class="setting"><div><div class="setting-t">개인정보처리방침 동의</div><div class="setting-d" id="meAgreed"></div></div><a class="btn sm" href="/privacy" target="_blank">보기</a></div>
-        </div>
-      </div>
-
+    <section class="view" data-view="notion" aria-labelledby="notionTitle" hidden>
+      <div class="page-head"><div><div><h1 class="title" id="notionTitle">노션</h1>
+        <p class="lede">에이전트가 일정과 노트를 정리해 둘 내 노션을 연결해요.</p></div></div></div>
       <div class="section" id="notionSection">
-        <div class="section-head"><h2 class="section-title"><svg class="i"><use href="#i-book"/></svg>노션 연결</h2></div>
+        <div class="section-head"><h2 class="section-title">연결 상태</h2></div>
         <div class="settings-list">
           <div class="setting">
             <div>
@@ -197,6 +150,21 @@
               <button class="btn sm" type="button" id="notionDisconnect" hidden>연결 해제</button>
             </div>
           </div>
+        </div>
+      </div>
+
+    </section>
+
+    <section class="view" data-view="settings" aria-labelledby="setTitle" hidden>
+      <div class="page-head"><div><div><h1 class="title" id="setTitle">설정</h1>
+        <p class="lede">계정과 대화를 관리해요.</p></div></div></div>
+
+      <div class="section">
+        <div class="section-head"><h2 class="section-title">계정</h2></div>
+        <div class="settings-list">
+          <div class="setting"><div><div class="setting-t">이메일</div><div class="setting-d" id="meEmail"></div></div><button class="btn sm" type="button" id="logout">로그아웃</button></div>
+          <div class="setting"><div><div class="setting-t">가입일</div><div class="setting-d" id="meCreated"></div></div></div>
+          <div class="setting"><div><div class="setting-t">개인정보처리방침 동의</div><div class="setting-d" id="meAgreed"></div></div><a class="btn sm" href="/privacy" target="_blank">보기</a></div>
         </div>
       </div>
 
@@ -218,26 +186,30 @@
   </div>
 </div>
 
-<!-- 에이전트 대화: 오른쪽 패널, [크게 보기]로 화면 전체 -->
-<aside class="chat-panel" id="chatPanel" aria-label="에이전트 채팅" hidden>
+<!-- 에이전트: 홈에서는 화면 전체, 다른 페이지에서는 오른쪽 패널 ([크게 보기]로 화면 전체) -->
+<aside class="chat-panel" id="chatPanel" aria-label="커리어 에이전트" hidden>
   <div class="chat-head">
-    <img class="mascot mascot-head" src="/web/mascot/avatar.svg" alt="" aria-hidden="true" width="34" height="34">
-    <div><h1>에이전트</h1><p>시험 일정, 훈련과정, 노트를 물어보세요.</p></div>
-    <button id="wideChatBtn" class="btn sm" type="button" aria-pressed="false">⤢ 크게 보기</button>
-    <button id="newChatBtn" class="btn sm" type="button"><svg class="i"><use href="#i-plus"/></svg>새 대화</button>
-    <button id="closeChatBtn" class="btn sm ghost icon" type="button" aria-label="채팅 닫기"><svg class="i"><use href="#i-x"/></svg></button>
+    <h2>커리어 에이전트</h2>
+    <button id="wideChatBtn" class="btn sm ghost" type="button" aria-pressed="false">⤢ 크게 보기</button>
+    <button id="newChatBtn" class="btn sm ghost" type="button">새 대화</button>
+    <button id="closeChatBtn" class="key-btn" type="button" aria-label="에이전트 닫기 (Esc)">esc</button>
   </div>
   <div id="chatScroll">
+    <div class="welcome">
+      <div class="avatar" aria-hidden="true"><img class="mascot" src="/web/mascot/greet.svg" alt="" width="88" height="85"></div>
+      <h2>무엇을 도와드릴까요?</h2>
+      <p>시험 일정, 훈련과정, 노트 정리를 물어보세요.</p>
+    </div>
     <div id="chatLog" aria-live="polite"></div>
   </div>
   <div class="chat-foot">
+    <div class="chat-prompts" id="ovPrompts"></div>
     <form id="composer">
-      <span class="prompt-sym" aria-hidden="true">$</span>
+      <span class="prompt-sym" aria-hidden="true">›</span><span class="cursor" aria-hidden="true"></span>
       <label class="sr-only" for="queryInput">메시지</label>
-      <textarea id="queryInput" placeholder="질문을 입력하세요" rows="1"></textarea>
-      <button id="sendBtn" class="btn primary icon" type="submit" aria-label="보내기"><svg class="i"><use href="#i-send"/></svg></button>
+      <textarea id="queryInput" placeholder="시험 일정이나 훈련과정을 물어보세요" rows="1"></textarea>
+      <button id="sendBtn" class="send" type="submit" aria-label="보내기">⏎</button>
     </form>
-    <p class="composer-hint">Enter로 보내기 · Shift+Enter로 줄바꿈 · Esc로 닫기</p>
   </div>
 </aside>
 

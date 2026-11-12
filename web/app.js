@@ -71,16 +71,14 @@
   };
 
   // ---------- 화면 이동 (8080과 같은 #/이름) ----------
-  const TITLES = { overview: "Overview", notion: "Notion Knowledge", news: "Personalized News", schedule: "Schedule", settings: "Settings" };
-  function setNavOpen(open) {
-    document.body.classList.toggle("nav-open", open);
-    $("menuBtn").setAttribute("aria-expanded", String(open));
-  }
+  // 홈 = 에이전트 패널이 화면 전체 (자기 section 없음). 달력은 대시보드 하위 탭.
+  const TITLES = { home: "홈", overview: "대시보드", news: "뉴스", notion: "노션", settings: "설정" };
+  const isHome = () => document.body.classList.contains("home-mode");
   function setChatOpen(open) {
     $("chatPanel").hidden = !open;
     document.body.classList.toggle("chat-open", open);
-    document.querySelector('.nav-item[data-nav="assistant"]').setAttribute("aria-expanded", String(open));
-    setWide(open); // 대화는 처음부터 큰 화면으로 연다 (작게 보기는 버튼으로)
+    $("agentToggle").setAttribute("aria-expanded", String(open));
+    setWide(open && !isHome()); // 다른 페이지에서는 처음부터 큰 화면으로 (작게 보기는 버튼으로)
     if (open) setTimeout(() => $("queryInput").focus(), 0);
   }
   function setWide(on) {
@@ -88,38 +86,44 @@
     $("wideChatBtn").setAttribute("aria-pressed", String(on));
     $("wideChatBtn").textContent = on ? "⤡ 작게 보기" : "⤢ 크게 보기";
   }
+  function setSub(key) {
+    document.querySelectorAll("[data-sub-tab]").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.subTab === key)));
+    document.querySelectorAll("[data-sub]").forEach((p) => { p.hidden = p.dataset.sub !== key; });
+  }
   function go(name, push) {
-    if (name === "assistant") { setChatOpen(true); setNavOpen(false); return; }
-    if (!TITLES[name]) name = "overview";
-    const view = ["notion", "news", "schedule"].includes(name) ? "soon" : name;
-    document.querySelectorAll("[data-view]").forEach((v) => { v.hidden = v.dataset.view !== view; });
+    if (name === "assistant") { setChatOpen($("chatPanel").hidden); return; }
+    if (name === "schedule") { name = "overview"; setSub("calendar"); } // 예전 주소
+    if (!TITLES[name]) name = "home";
+    document.querySelectorAll("[data-view]").forEach((v) => { v.hidden = v.dataset.view !== name; });
     document.querySelectorAll(".nav-item[data-nav]").forEach((n) => {
       if (n.dataset.nav === name) n.setAttribute("aria-current", "page"); else n.removeAttribute("aria-current");
     });
-    $("soonTitle").textContent = TITLES[name];
-    $("crumbTitle").textContent = TITLES[name];
-    document.title = TITLES[name] + " · Career Copilot";
+    const wasHome = isHome();
+    document.body.classList.toggle("home-mode", name === "home");
+    if (name === "home") setChatOpen(true); else if (wasHome) setChatOpen(false);
+    document.title = TITLES[name] + " · 커리어 코파일럿";
     if (push !== false && location.hash !== "#/" + name) history.pushState(null, "", "#/" + name);
-    setNavOpen(false);
     window.scrollTo(0, 0);
   }
   document.addEventListener("click", (e) => {
     const n = e.target.closest("[data-nav]");
     if (n && !$("app").hidden) go(n.dataset.nav);
+    const t = e.target.closest("[data-sub-tab]");
+    if (t) setSub(t.dataset.subTab);
   });
   window.addEventListener("popstate", () => go(location.hash.replace(/^#\/?/, ""), false));
-  $("menuBtn").onclick = () => setNavOpen(!document.body.classList.contains("nav-open"));
-  $("scrim").onclick = () => setNavOpen(false);
   $("closeChatBtn").onclick = () => setChatOpen(false);
   $("wideChatBtn").onclick = () => setWide(!$("chatPanel").classList.contains("wide"));
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       if (!$("onboard").hidden) return closeOnboard();
+      if (isHome()) return; // 홈에서는 패널이 곧 화면
       if ($("chatPanel").classList.contains("wide")) return setWide(false);
-      setNavOpen(false); setChatOpen(false);
+      setChatOpen(false);
     }
-    if (e.key === "/" && !$("app").hidden && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) {
-      e.preventDefault(); $("quickAskInput").focus();
+    const typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName);
+    if (!$("app").hidden && ((e.key === "/" && !typing) || (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)))) {
+      e.preventDefault(); setChatOpen(true);
     }
   });
 
@@ -141,8 +145,6 @@
     return b;
   }));
   function greet() {
-    const h = new Date().getHours();
-    $("ovTitle").textContent = h < 5 ? "늦은 밤이에요" : h < 11 ? "좋은 아침이에요" : h < 17 ? "좋은 오후예요" : "좋은 저녁이에요";
     $("todayLabel").textContent = new Date().toLocaleDateString("ko-KR", { dateStyle: "full" });
   }
 
@@ -175,6 +177,7 @@
       if (items.length > 2) { const more = document.createElement("span"); more.className = "cal-ev"; more.textContent = `+${items.length - 2}`; b.appendChild(more); }
       b.onclick = () => {
         picked = key; $("todoDate").value = key; drawCalendar();
+        setSub("todo"); // 할 일은 옆 탭: 고른 날짜로 바로 적게
         if (!$("todoForm").hidden) $("todoText").focus();
       };
       cells.push(b);
@@ -410,7 +413,6 @@
   $("queryInput").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); }
   });
-  $("quickAsk").onsubmit = (e) => { e.preventDefault(); const q = $("quickAskInput").value; $("quickAskInput").value = ""; ask(q); };
 
   // ---------- 화면 전환 ----------
   async function render(firstLoginNow) {
@@ -419,7 +421,7 @@
     $("app").hidden = !session;
     if (!session) { setChatOpen(false); closeOnboard(); resetChat(); return; }
     greet();
-    go(location.hash.replace(/^#\/?/, "") || "overview", false);
+    go(location.hash.replace(/^#\/?/, "") || "home", false);
     loadMe();
     drawCalendar();
     loadNews();
@@ -446,7 +448,7 @@
   const WHY = { expired: "연결 시간(10분)이 지났어요", invalid: "연결 요청이 올바르지 않아요", rejected: "노션이 연결을 거절했어요", server: "서버 오류가 났어요" };
   const NOTICE = { connected: "노션이 연결됐어요", cancelled: "노션 연결을 취소했어요",
                    error: "노션 연결에 실패했어요" + (WHY[params.get("why")] ? ": " + WHY[params.get("why")] : "") + ". 설정에서 다시 시도해 주세요" };
-  if (notice) history.replaceState(null, "", location.pathname + "#/settings");
+  if (notice) history.replaceState(null, "", location.pathname + "#/notion");
 
   session = (await sb.auth.getSession()).data.session;
   if (notice && NOTICE[notice]) {
