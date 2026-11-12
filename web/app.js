@@ -72,7 +72,7 @@
 
   // ---------- 화면 이동 (8080과 같은 #/이름) ----------
   // 홈 = 에이전트 패널이 화면 전체 (자기 section 없음). 달력은 대시보드 하위 탭.
-  const TITLES = { home: "홈", overview: "대시보드", news: "뉴스", connect: "연결", settings: "설정" };
+  const TITLES = { home: "홈", overview: "대시보드", news: "뉴스", connect: "Connect", settings: "설정" };
   const isHome = () => document.body.classList.contains("home-mode");
   function setChatOpen(open) {
     $("chatPanel").hidden = !open;
@@ -100,7 +100,7 @@
     if (name === "schedule") name = "overview"; // 예전 주소: 달력은 대시보드에
     if (name === "notion") name = "connect"; // 예전 주소: 노션은 연결 페이지에
     if (name === "connect" && push !== false && !$("app").hidden) { loadNotion(); loadTelegram(); } // 들어올 때마다 최신 상태
-    if (name === "news" && push !== false && $("newsList").children.length) loadNews(newsKw); // 뉴스 메뉴를 누를 때마다 다른 묶음
+    if (name === "news" && (!newsLoaded || push !== false)) loadNews(newsKw); // 처음 열 때 불러오고, 메뉴를 누를 때마다 다른 묶음
     if (!TITLES[name]) name = "home";
     document.querySelectorAll("[data-view]").forEach((v) => { v.hidden = v.dataset.view !== name; });
     document.querySelectorAll(".nav-item[data-nav]").forEach((n) => {
@@ -280,7 +280,7 @@
   }
 
   // ---------- 최신 뉴스 ----------
-  let newsKw = "", interests = [];
+  let newsKw = "", interests = [], newsLoaded = false;
   const msgLi = (t) => Object.assign(document.createElement("li"), { className: "news-empty", textContent: t });
   function newsItems(items, google) {
     return items.map((n) => {
@@ -314,6 +314,7 @@
   }
   let newsPage = -1; // 누를 때마다 다음 묶음 (같은 키워드면 다음 페이지, 다른 키워드면 처음부터)
   async function loadNews(keyword) {
+    newsLoaded = true;
     newsPage = (keyword || "") === newsKw ? newsPage + 1 : 0;
     newsKw = keyword || "";
     const list = $("newsList");
@@ -406,6 +407,7 @@
       const label = c.connected ? `'${c.workspace_name || "워크스페이스"}' 연결됨` : "연결 안 됨";
       $("notionText").textContent = label + (c.connected ? ` (${fmt(c.connected_at)})` : "");
       $("notionDot").className = "dot" + (c.connected ? " ok" : "");
+      connectSummary();
       $("statusDot").className = "dot" + (c.connected ? " ok" : "");
       $("statusText").textContent = c.connected ? "노션 연결됨" : "노션 연결 안 됨";
       $("todoNeedNotion").hidden = c.connected;
@@ -440,6 +442,13 @@
     loadNotion();
   };
 
+  // Connect 페이지 맨 위 요약: 연결 칸의 상태 점(.dot.ok)을 센다. 새 서비스는 칸만 더하면 함께 세어진다
+  function connectSummary() {
+    const dots = document.querySelectorAll('[data-view="connect"] .setting-t .dot');
+    const ok = [...dots].filter((d) => d.classList.contains("ok")).length;
+    $("connectSummary").textContent = dots.length ? `${dots.length}개 중 ${ok}개 연결됨` : "";
+  }
+
   // ---------- 설정: 텔레그램 알림 ----------
   async function loadTelegram() {
     try {
@@ -453,6 +462,7 @@
       $("tgMorningRow").hidden = !s.linked;
       $("tgSideDot").className = "dot" + (s.linked ? " ok" : "");
       $("tgSideText").textContent = s.linked ? "텔레그램 연결됨" : "텔레그램 연결 안 됨";
+      connectSummary();
       if (s.linked) { $("tgMorningOn").checked = s.morning_on; $("tgMorningTime").value = s.morning_time; }
     } catch (err) {
       $("tgText").textContent = "알림 연결 상태를 확인하지 못했어요: " + err.message;
@@ -575,7 +585,7 @@
     go(location.hash.replace(/^#\/?/, "") || "home", false);
     loadMe();
     drawCalendar();
-    loadInterests().then(() => loadNews());
+    loadInterests(); // 뉴스는 뉴스 페이지를 열 때만 불러온다 (go 참고: 구글 쪽은 열 때마다 유료 Gemini 검색)
     loadTelegram();
     const connected = await loadNotion();
     if (connected === false && !onboardSeen() && firstLoginNow) {

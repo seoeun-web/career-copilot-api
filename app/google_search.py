@@ -19,7 +19,7 @@ from app.sources import ApiError
 
 API = "https://generativelanguage.googleapis.com/v1beta/interactions"
 API_REVISION = "2026-05-20"
-DEFAULT_MODEL = "gemini-3.8-flash"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"  # 구글 검색을 지원하는 가장 싼 모델 (토큰 비용은 무료 검색 횟수와 별도)
 TIMEOUT = 60
 PROMPT = ("'{kw}' 관련해 최근 7일 안에 나온 국내외 언론사 뉴스 기사를 구글 검색으로 찾아 최대 6개 알려줘. 외국 언론사 기사도 괜찮다. "
           "블로그·유튜브·카페·위키·커뮤니티·기업 홍보 페이지는 빼고 언론사 뉴스 기사만. 외국 기사도 제목·요약은 한국어로. "
