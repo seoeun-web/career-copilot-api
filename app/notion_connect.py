@@ -103,7 +103,9 @@ def exchange_code(code: str, state: str) -> str:
     _db("POST", f"{TABLE}?on_conflict=user_id", json={
         "user_id": uid, "workspace_id": t["workspace_id"], "workspace_name": t.get("workspace_name"),
         "bot_id": t["bot_id"], "access_token_enc": f.encrypt(t["access_token"].encode()).decode(),
-        "refresh_token_enc": f.encrypt(t["refresh_token"].encode()).decode() if t.get("refresh_token") else None})
+        "refresh_token_enc": f.encrypt(t["refresh_token"].encode()).decode() if t.get("refresh_token") else None,
+        # 다시 연결하면 워크스페이스·허용 페이지가 바뀔 수 있다: 예전 할 일 DB는 잊고 새 연결에서 다시 찾는다 (notion_todos._find_db)
+        "todo_database_id": None, "todo_data_source_id": None})
     return uid
 
 

@@ -86,6 +86,15 @@
     $("wideChatBtn").setAttribute("aria-pressed", String(on));
     $("wideChatBtn").textContent = on ? "⤡ 작게 보기" : "⤢ 크게 보기";
   }
+  // 사이드바 접기/펼치기 (Manus처럼). 이 브라우저에만 기억
+  function setSide(open) {
+    document.body.classList.toggle("side-closed", !open);
+    $("sideOpen").setAttribute("aria-expanded", String(open));
+    try { localStorage.setItem("cc.side", open ? "1" : "0"); } catch (e) { /* 기억만 못 함 */ }
+  }
+  $("sideClose").onclick = () => { setSide(false); $("sideOpen").focus(); };
+  $("sideOpen").onclick = () => { setSide(true); $("sideClose").focus(); };
+  try { if (localStorage.getItem("cc.side") === "0") setSide(false); } catch (e) { /* 기본: 펼침 */ }
   function setSub(key) {
     document.querySelectorAll("[data-sub-tab]").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.subTab === key)));
     document.querySelectorAll("[data-sub]").forEach((p) => { p.hidden = p.dataset.sub !== key; });

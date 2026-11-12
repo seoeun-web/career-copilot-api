@@ -35,6 +35,17 @@ def _store(user: User, db_id: str | None, ds_id: str | None) -> None:
     nc._db("PATCH", f"{nc.TABLE}?user_id=eq.{user.id}", json={"todo_database_id": db_id, "todo_data_source_id": ds_id})
 
 
+def _find_db(user: User, token: str) -> dict:
+    """저장된 ID가 없을 때(처음·노션 다시 연결 후): 허용된 페이지에서 예전에 만든 할 일 데이터베이스를 찾아 다시 쓴다."""
+    found = _call(token, "POST", "/search", {"query": DB_TITLE, "page_size": 20, "filter": {"property": "object", "value": "data_source"}})
+    for d in found.get("results", []):
+        db_id = (d.get("parent") or {}).get("database_id")
+        if d.get("object") == "data_source" and db_id and not d.get("in_trash") and nt._plain(d.get("title")) == DB_TITLE:
+            _store(user, db_id, d["id"])
+            return {"todo_database_id": db_id, "todo_data_source_id": d["id"]}
+    return {}
+
+
 def _db_url(db_id: str) -> str:
     return f"https://www.notion.so/{db_id.replace('-', '')}"
 
@@ -77,6 +88,8 @@ def _item(page: dict) -> dict:
 def list_todos(user: User, token: str) -> dict:
     s = _stored(user)
     if not s.get("todo_data_source_id"):
+        s = _find_db(user, token)
+    if not s:
         return {"database": None, "items": []}
     try:
         rows = _call(token, "POST", f"/data_sources/{s['todo_data_source_id']}/query",
@@ -99,6 +112,8 @@ def add_todo(user: User, token: str, title: str, date: str | None) -> dict:
     s = _stored(user)
     created = None
     if not s.get("todo_data_source_id"):
+        s = _find_db(user, token)
+    if not s:
         created = _create_db(user, token)
         s = {"todo_database_id": created["database_id"], "todo_data_source_id": created["data_source_id"]}
     props = {TITLE: {"title": [{"type": "text", "text": {"content": title}}]}, DONE: {"checkbox": False}}

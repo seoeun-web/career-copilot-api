@@ -42,6 +42,16 @@ h1.title { font-weight: 800; font-size: 24px; }
 .account:hover { background: var(--line); }
 .avatar-dot { flex: 0 0 auto; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #FFFFFF; font-size: 12px; font-weight: 700; }
 
+.side-top { display: flex; align-items: center; justify-content: space-between; }
+.side-toggle { all: unset; cursor: pointer; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--text-muted); }
+.side-toggle:hover { background: var(--line); color: var(--text); }
+.side-toggle .i { width: 18px; height: 18px; }
+.side-open { display: none; position: fixed; top: 14px; left: 14px; z-index: 43; background: var(--panel); border: 1px solid var(--line); }
+body.side-closed .side { display: none; }
+body.side-closed .side-open { display: inline-grid; }
+body.side-closed { --side-w: 0px; }
+body.side-closed .view { padding-left: 64px; }
+
 /* ---------- main ---------- */
 .main { position: relative; margin-left: var(--side-w); min-height: 100vh; }
 .top-r { position: absolute; top: 18px; right: 24px; z-index: 5; }
@@ -133,12 +143,16 @@ body.home-mode .chat-panel .chat-head { border: 0; padding: 0; justify-content: 
 body.home-mode .chat-panel:not(:has(#chatLog > *)) { justify-content: center; padding-bottom: 16vh; }
 body.home-mode .chat-panel:not(:has(#chatLog > *)) .chat-head { display: none; }
 body.home-mode .chat-panel:not(:has(#chatLog > *)) #chatScroll { flex: 0 0 auto; overflow: visible; }
-body.home-mode .welcome { align-items: flex-start; text-align: left; }
+body.home-mode .welcome { align-items: center; text-align: center; }
+/* the cat floats gently on 홈 (its SVG also waves on its own); still for reduced-motion */
+@keyframes cat-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+body.home-mode .welcome .mascot { width: 88px; animation: cat-float 3.2s ease-in-out infinite !important; }
+@media (prefers-reduced-motion: reduce) { body.home-mode .welcome .mascot { animation: none !important; } }
 body.home-mode .welcome .sub { display: none; }
 body.home-mode .welcome .hello { font-size: 22px; margin-top: 14px; }
 body.home-mode .welcome h2 { font-size: 30px; margin: 2px 0 10px; }
 body.home-mode .chat-panel .chat-foot { border-top: 0; display: flex; flex-direction: column; padding: 8px 0 24px; }
-body.home-mode .chat-prompts { order: 2; margin: 16px 0 0; }
+body.home-mode .chat-prompts { order: 2; margin: 16px 0 0; justify-content: center; }
 body.home-mode .chat-panel #composer { width: 100%; box-sizing: border-box; flex-direction: column; align-items: stretch; min-height: 128px; border-radius: 22px; padding: 18px 18px 12px 20px; }
 body.home-mode .chat-panel #queryInput { font-size: 16px; min-height: 52px; }
 body.home-mode #sendBtn.send { align-self: flex-end; width: 34px; height: 34px; }
@@ -150,7 +164,8 @@ body.home-mode #sendBtn.send { align-self: flex-end; width: 34px; height: 34px; 
   .new-chat { margin: 0 0 0 auto; height: 32px; }
   .menu-list { order: 3; width: 100%; flex-direction: row; overflow-x: auto; scrollbar-width: none; }
   .side .nav-item { width: auto; flex: 0 0 auto; }
-  .side-label, .conv-list, .side-foot { display: none; }
+  .side-label, .conv-list, .side-foot, .side-toggle { display: none !important; }
+  body.side-closed .side { display: flex; } /* on phones the sidebar is the top row: never hidden */
   .app, .main { margin-left: 0; min-height: 0; } /* base.css gives .app 100vh: on phones the input would sit a screen below */
   .top-r { top: 12px; right: 16px; }
   .view { padding: 16px 16px 40px; }

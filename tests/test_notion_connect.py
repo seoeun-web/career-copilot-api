@@ -93,6 +93,7 @@ def test_connect_flow_stores_encrypted_token(db):
     assert r.status_code == 302 and r.headers["location"] == "https://home.example.invalid/?notion=connected"
     row = db.rows["uid-a"]
     assert "ntn_secret" not in str(row)  # 평문 토큰은 DB에 가지 않는다
+    assert row["todo_database_id"] is None and row["todo_data_source_id"] is None  # 다시 연결하면 할 일 DB를 새로 찾는다
     assert nc.token_for(A) == "ntn_secret"
 
     r = c.get("/notion/connection", headers={"Authorization": "Bearer tok-a"})

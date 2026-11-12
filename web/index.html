@@ -22,6 +22,7 @@
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></symbol>
@@ -64,7 +65,10 @@
 <!-- 로그인 후: Manus 앱처럼 왼쪽 사이드바(새 대화·메뉴·최근 대화·계정) + 가운데. 홈은 에이전트 패널이 가운데 전체 -->
 <div class="app" id="app" hidden>
   <aside class="side" aria-label="주 메뉴">
-    <button class="brand" type="button" data-nav="home" data-new-chat><span class="logo" aria-hidden="true">›_</span><span class="brand-name">커리어 코파일럿</span></button>
+    <div class="side-top">
+      <button class="brand" type="button" data-nav="home" data-new-chat><span class="logo" aria-hidden="true">›_</span><span class="brand-name">커리어 코파일럿</span></button>
+      <button class="side-toggle" id="sideClose" type="button" aria-label="사이드바 접기" title="사이드바 접기"><svg class="i" aria-hidden="true"><use href="#i-panel"/></svg></button>
+    </div>
     <button class="new-chat" type="button" data-nav="home" data-new-chat><span aria-hidden="true">+</span> 새 대화</button>
     <nav class="menu-list">
       <button class="nav-item" type="button" data-nav="overview">대시보드</button>
@@ -79,6 +83,7 @@
       <button class="account" type="button" data-nav="settings"><span class="avatar-dot" id="meInitial" aria-hidden="true"></span><span id="meSide"></span></button>
     </div>
   </aside>
+  <button class="side-toggle side-open" id="sideOpen" type="button" aria-label="사이드바 펼치기" title="사이드바 펼치기" aria-expanded="true"><svg class="i" aria-hidden="true"><use href="#i-panel"/></svg></button>
   <div class="main">
     <div class="top-r">
       <button class="agent-toggle" id="agentToggle" type="button" data-nav="assistant" aria-controls="chatPanel" aria-expanded="false">에이전트</button>

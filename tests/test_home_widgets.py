@@ -131,3 +131,23 @@ def test_interests_add_dedupe_delete(monkeypatch):
     assert c.post("/home/interests", headers=H, json={"keyword": "   "}).status_code == 422
     assert c.delete("/home/interests", headers=H, params={"keyword": "데이터 분석"}).json()["items"] == ["클라우드 보안"]
     assert c.get("/home/interests").status_code == 401
+
+
+def test_todo_db_found_again_after_reconnect(notion):
+    """다시 연결해 저장된 ID가 비어도, 허용된 페이지에 예전 할 일 DB가 있으면 찾아서 다시 읽는다 (새로 만들지 않음)."""
+    f, stored = notion
+    real = f.__call__
+
+    def with_ds(token, method, path, body=None):
+        if path == "/search" and (body or {}).get("filter", {}).get("value") == "data_source":
+            return {"results": [{"object": "data_source", "id": DS, "parent": {"type": "database_id", "database_id": DB},
+                                 "title": [{"plain_text": "할 일 · Career Copilot"}]}]}
+        return real(token, method, path, body)
+    import app.notion_templates as ntm
+    ntm.request = with_ds
+    try:
+        r = c.get("/home/todos", headers=H).json()
+        assert r["database"]["id"] == DB and stored["todo_data_source_id"] == DS
+        assert ("POST", "/databases") not in f.calls
+    finally:
+        ntm.request = f
