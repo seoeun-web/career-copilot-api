@@ -26,6 +26,7 @@ SUMMARY_MAX = 120
 SIMILAR = 0.85
 EXCLUDED_HOST = re.compile(r"(?:^|\.)(entertain|sports)\.")  # 네이버 연예·스포츠 모음 (언론사 아님)
 TAG = re.compile(r"<[^>]+>")
+SEEN_HOSTS: set[str] = set()  # 검색 결과에 나온 원문 도메인 (기사 읽기 허용 목록, 인스턴스 메모리)
 
 
 def _clean(s: str) -> str:
@@ -103,6 +104,7 @@ def normalize(raw: list[dict], keyword: str, days: int, now: datetime, category:
         if link in seen_links or any(difflib.SequenceMatcher(None, re.sub(r"\s+", "", title.lower()), t).ratio() >= SIMILAR for t in titles):
             continue
         seen_links.add(link)
+        SEEN_HOSTS.add(_host(link))
         titles.append(re.sub(r"\s+", "", title.lower()))
         out.append({"title": title, "url": link, "naver_url": it.get("link") if it.get("link") != link else None,
                     "press": press_name(link), "published_at": pub.isoformat(timespec="minutes"),

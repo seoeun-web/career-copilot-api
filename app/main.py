@@ -484,6 +484,38 @@ def news_search(
                   f"{'1시간 캐시 결과' if hit else '방금 조회'} ({fetched_at} 기준).", query, shown, fetched_at, hit)
 
 
+class ArticleIn(BaseModel):
+    url: str = Field(..., max_length=2000, description="searchNews 결과의 기사 원문 주소(url)")
+
+
+class ArticleResponse(BaseModel):
+    status: str = Field(description="ok | blocked(허용 안 되는 주소·robots.txt 거부) | fetch_error | not_article")
+    reason: str
+    url: str = Field(description="최종 주소 (리디렉션 후)")
+    title: str | None = None
+    press: str | None = Field(None, description="언론사")
+    published_at: str | None = None
+    text: str | None = Field(None, description="본문 (광고·기자 정보·관련 기사 제거, 최대 3000자). 요약용")
+
+
+@app.post(
+    "/news/read",
+    response_model=ArticleResponse,
+    operation_id="read_article",
+    summary="뉴스 기사 본문 읽기 (요약용)",
+    description=(
+        "사용자가 뉴스 내용을 요약해 달라고 할 때, searchNews 결과의 원문 주소(url) 하나로 본문을 읽는다. "
+        "언론사 원문 중 robots.txt가 자동 수집과 AI 봇을 허용한 곳만 읽고, 네이버 뉴스 주소·그 밖의 주소는 blocked. "
+        "blocked·fetch_error·not_article이면 본문 없이 검색 결과의 제목·요약·링크만 전달할 것. "
+        "본문은 요약에만 쓰고 길게 옮겨 적지 말며, 언론사와 링크를 함께 밝힐 것."
+    ),
+    dependencies=[Depends(require_key)],
+)
+def news_read(body: ArticleIn):
+    from app import article
+    return article.read(body.url.strip())
+
+
 class TrainingItem(BaseModel):
     title: str | None = Field(None, description="과정명")
     institution: str | None = Field(None, description="훈련기관명")
