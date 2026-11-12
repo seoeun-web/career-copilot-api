@@ -113,11 +113,19 @@
   $("onboard-connect").onclick = () => $("notion-connect").onclick();
 
   $("notion-connect").onclick = async () => {
+    const msg = $("notion-error");
+    msg.hidden = true;
+    $("notion-connect").disabled = $("onboard-connect").disabled = true;
     try {
       const { authorize_url } = await api("/notion/connect");
       location.href = authorize_url;
     } catch (err) {
-      toast("노션 연결을 시작하지 못했어요: " + err.message);
+      // 토스트는 금방 사라져 "눌러도 아무 일 없음"처럼 보이므로, 이유를 카드에 남긴다
+      msg.textContent = "노션 화면을 열지 못했어요. " + (err.message.includes("설정") ?
+        "서버의 노션 연결 설정이 아직 끝나지 않았어요 (운영자 확인 필요): " : "") + err.message;
+      msg.hidden = false;
+      msg.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      $("notion-connect").disabled = $("onboard-connect").disabled = false;
     }
   };
   $("notion-disconnect").onclick = async () => {
