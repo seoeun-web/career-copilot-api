@@ -6,6 +6,7 @@ from app import news as NEWS
 from app import notion_connect as nc
 from app import notion_templates as nt
 from app import notion_todos as todo
+from app import sources
 from app import users
 from app.main import app
 
@@ -169,28 +170,32 @@ def test_todo_db_found_again_after_reconnect(notion):
         ntm.request = f
 
 
-def test_news_pages_rotate(monkeypatch):
-    """누를 때마다(page+1) 다음 12건, 끝나면 처음부터. 12건 이하면 순서만 바뀐다."""
+def test_news_pages_then_google_when_naver_runs_out(monkeypatch):
+    """누를 때마다 다음 12건. 네이버를 다 보면 다음 차례에 구글(네이버에 없는 것만), 그다음 네이버 처음부터."""
+    from app import google_search as G
     monkeypatch.setattr(users, "verify_token", lambda t: A)
     monkeypatch.setattr(users, "list_rows", lambda u, kind: [])
     monkeypatch.setattr(NEWS, "search_all", lambda kw, days: ([{"title": f"t{i}", "url": f"u{i}"} for i in range(30)], "now"))
-    first = lambda p: c.get("/home/news", headers=H, params={"page": p}).json()["items"]
-    assert [i["url"] for i in first(0)][:2] == ["u0", "u1"] and first(1)[0]["url"] == "u12" and first(2)[0]["url"] == "u24"
-    assert len(first(2)) == 12 and first(2)[-1]["url"] == "u5"  # 끝을 넘으면 처음부터 채운다
-    monkeypatch.setattr(NEWS, "search_all", lambda kw, days: ([{"title": f"t{i}", "url": f"u{i}"} for i in range(5)], "now"))
-    assert first(0)[0]["url"] == "u0" and first(1)[0]["url"] == "u3" and len(first(1)) == 5
-    monkeypatch.setattr(NEWS, "search_all", lambda kw, days: ([], "now"))
-    assert first(3) == []
+    gcalls = []
+    monkeypatch.setattr(G, "search", lambda kw: gcalls.append(kw) or [{"title": "t0", "url": "u0"}, {"title": "구글 기사", "url": "g1"}])
+    get = lambda p: c.get("/home/news", headers=H, params={"page": p}).json()
+    assert [get(p)["items"][0]["url"] for p in (0, 1, 2)] == ["u0", "u12", "u24"] and not gcalls  # 네이버 3묶음 동안 구글 안 부름
+    r = get(3)
+    assert r["source"] == "google" and [i["url"] for i in r["items"]] == ["g1"] and "구글" in r["notice"]
+    r = get(4)
+    assert r["source"] == "naver" and r["items"][0]["url"] == "u0" and "처음" in r["notice"]
+    monkeypatch.setattr(G, "search", lambda kw: (_ for _ in ()).throw(sources.ApiError("auth", "APIFY_TOKEN 없음")))
+    r = get(3)
+    assert r["source"] == "naver" and r["items"][0]["url"] == "u0"  # 구글이 안 되면 네이버 처음으로
 
 
-def test_google_results_on_demand_without_naver_duplicates(monkeypatch):
+
+def test_google_search_call_and_cache(monkeypatch):
     import httpx
     from app import google_search as G
-    from app import sources
-    monkeypatch.setattr(users, "verify_token", lambda t: A)
     sources._cache.clear()
-    r = c.get("/home/news/google", headers=H, params={"keyword": "AI"}).json()
-    assert r["items"] == [] and "설정되지 않았어요" in r["reason"]  # 토큰이 없으면 안내만
+    with pytest.raises(sources.ApiError):
+        G.search("AI")  # 토큰 없음
     monkeypatch.setenv("APIFY_TOKEN", "apify_api_secret")
     calls = []
 
@@ -198,21 +203,20 @@ def test_google_results_on_demand_without_naver_duplicates(monkeypatch):
         status_code = 201
         def json(self):
             return [{"query": "AI 뉴스", "results": [
-                {"position": 1, "title": "청년 AI 교육 확대 발표", "url": "https://n.example/1", "description": "네이버에도 있는 기사"},
-                {"position": 2, "title": "해외 AI 채용 동향", "url": "https://www.etnews.com/2", "description": "  구글에만   있는 기사 "},
-                {"position": 3, "title": "링크 없음", "url": ""}]}]
+                {"position": 1, "title": "해외 AI 채용 동향", "url": "https://www.etnews.com/2", "description": "  구글에만   있는 기사 "},
+                {"position": 2, "title": "링크 없음", "url": ""}]}]
 
     def fake_post(url, params=None, headers=None, json=None, timeout=None):
         calls.append((url, params, headers, json))
         return R()
     monkeypatch.setattr(httpx, "post", fake_post)
-    monkeypatch.setattr(NEWS, "search_all", lambda kw, days: ([{"title": "청년 AI 교육 확대 발표", "url": "https://other/1"}], "now"))
-    r = c.get("/home/news/google", headers=H, params={"keyword": "AI"}).json()
-    assert [i["url"] for i in r["items"]] == ["https://www.etnews.com/2"]
-    assert r["items"][0]["summary"] == "구글에만 있는 기사" and r["items"][0]["press"] == "전자신문" and r["items"][0]["source"] == "google"
+    items = G.search("AI")
+    assert [i["url"] for i in items] == ["https://www.etnews.com/2"]
+    assert items[0]["summary"] == "구글에만 있는 기사" and items[0]["press"] == "전자신문" and items[0]["source"] == "google"
     url, params, headers, body = calls[0]
     assert "apify_api_secret" not in url and "token" not in params and headers["Authorization"] == "Bearer apify_api_secret"
     assert body["keyword"] == "AI 뉴스" and body["tbs"] == "qdr:w"
-    c.get("/home/news/google", headers=H, params={"keyword": "ai"})
+    G.search("ai")
     assert len(calls) == 1  # 같은 키워드는 하루 캐시: 무료 한도를 아낀다
     assert G._results([{"searchResults": '[{"title": "t", "url": "https://x"}]'}]) == [{"title": "t", "url": "https://x"}]
+

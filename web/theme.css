@@ -76,9 +76,6 @@ body.side-closed .view { padding-left: 64px; }
 .tab { padding: 8px 2px; margin-right: 18px; border-radius: 0; color: var(--text-muted); font-size: 14px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .tab[aria-selected="true"] { color: var(--text); background: none; font-weight: 700; border-bottom-color: var(--text); }
 .auth-card .tab { margin-right: 0; }
-/* the sub-tab already names the panel: keep the heading for screen readers only */
-[data-sub] > .block-head { border-bottom: 0; padding-bottom: 0; }
-[data-sub] > .block-head > h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* 대시보드 / 뉴스 */
 .cal-day { border-radius: 8px; background: var(--panel); }
@@ -176,3 +173,7 @@ body.home-mode #sendBtn.send { align-self: flex-end; width: 34px; height: 34px; 
   body.home-mode .welcome h2 { font-size: 24px; }
 }
 .news-head-r { display: inline-flex; align-items: center; gap: 10px; }
+.dash-plan { margin-top: 8px; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; }
+@media (max-width: 900px) { .dash-plan { grid-template-columns: minmax(0, 1fr); } }
+.main > .view { padding-top: 68px; } /* below the floating 에이전트 button */
+@media (max-width: 760px) { .main > .view { padding-top: 56px; } }

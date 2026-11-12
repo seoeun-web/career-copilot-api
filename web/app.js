@@ -95,13 +95,9 @@
   $("sideClose").onclick = () => { setSide(false); $("sideOpen").focus(); };
   $("sideOpen").onclick = () => { setSide(true); $("sideClose").focus(); };
   try { if (localStorage.getItem("cc.side") === "0") setSide(false); } catch (e) { /* 기본: 펼침 */ }
-  function setSub(key) {
-    document.querySelectorAll("[data-sub-tab]").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.subTab === key)));
-    document.querySelectorAll("[data-sub]").forEach((p) => { p.hidden = p.dataset.sub !== key; });
-  }
   function go(name, push) {
     if (name === "assistant") { setChatOpen($("chatPanel").hidden); return; }
-    if (name === "schedule") { name = "overview"; setSub("calendar"); } // 예전 주소
+    if (name === "schedule") name = "overview"; // 예전 주소: 달력은 대시보드에
     if (name === "news" && push !== false && $("newsList").children.length) loadNews(newsKw); // 뉴스 메뉴를 누를 때마다 다른 묶음
     if (!TITLES[name]) name = "home";
     document.querySelectorAll("[data-view]").forEach((v) => { v.hidden = v.dataset.view !== name; });
@@ -120,8 +116,6 @@
     const n = e.target.closest("[data-nav]");
     if (n && n.hasAttribute("data-new-chat") && isHome()) resetChat();
     if (n && !$("app").hidden) go(n.dataset.nav);
-    const t = e.target.closest("[data-sub-tab]");
-    if (t) setSub(t.dataset.subTab);
   });
   window.addEventListener("popstate", () => go(location.hash.replace(/^#\/?/, ""), false));
   $("closeChatBtn").onclick = () => setChatOpen(false);
@@ -190,7 +184,6 @@
       if (items.length > 2) { const more = document.createElement("span"); more.className = "cal-ev"; more.textContent = `+${items.length - 2}`; b.appendChild(more); }
       b.onclick = () => {
         picked = key; $("todoDate").value = key; drawCalendar();
-        setSub("todo"); // 할 일은 옆 탭: 고른 날짜로 바로 적게
         if (!$("todoForm").hidden) $("todoText").focus();
       };
       cells.push(b);
@@ -285,7 +278,8 @@
       const q = new URLSearchParams({ page: newsPage, ...(keyword ? { keyword } : {}) });
       const r = await api("/home/news?" + q);
       drawInterests(r.keyword);
-      $("newsMeta").textContent = `'${r.keyword}' · 최근 7일 ${r.total || 0}건`;
+      $("newsMeta").textContent = r.source === "google" ? `'${r.keyword}' · 구글 검색` : `'${r.keyword}' · 최근 7일 ${r.total || 0}건`;
+      if (r.notice) toast(r.notice);
       if (!r.items.length) {
         list.replaceChildren(Object.assign(document.createElement("li"), { className: "news-empty", textContent: r.reason || "최근 7일 동안 맞는 기사가 없어요. 다른 키워드로 찾아보세요." }));
         return;
@@ -330,29 +324,6 @@
     drawInterests();
   }
   $("newsMore").onclick = () => loadNews(newsKw);
-  // 구글 결과는 버튼을 누를 때만 (무료 한도가 서비스 전체 한 달 100회). 네이버 목록 아래에 이어 붙인다
-  $("newsGoogle").onclick = async () => {
-    const kw = newsKw || ($("newsMeta").textContent.match(/'(.+?)'/) || [])[1] || "";
-    if (!kw) return;
-    const btn = $("newsGoogle");
-    btn.disabled = true; btn.textContent = "구글 검색 중…";
-    try {
-      const r = await api("/home/news/google?" + new URLSearchParams({ keyword: kw }));
-      if (!r.items.length) { toast(r.reason || "구글에서 새로 찾은 기사가 없어요"); return; }
-      $("newsList").append(...r.items.map((n) => {
-        const li = document.createElement("li");
-        const a = document.createElement("a"); a.href = n.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = n.title;
-        const meta = document.createElement("div"); meta.className = "news-m"; meta.textContent = [n.press, "Google"].filter(Boolean).join(" · ");
-        const s = document.createElement("div"); s.className = "news-s"; s.textContent = n.summary || "";
-        li.append(a, meta, s);
-        return li;
-      }));
-    } catch (err) {
-      toast("구글 검색을 하지 못했어요: " + err.message);
-    } finally {
-      btn.disabled = false; btn.textContent = "구글에서 더 찾기";
-    }
-  };
   $("newsForm").onsubmit = async (e) => {
     e.preventDefault();
     const kw = $("newsKw").value.trim();

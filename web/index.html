@@ -91,11 +91,20 @@
 
     <section class="view" data-view="overview" aria-labelledby="ovTitle" hidden>
       <h1 class="sr-only" id="ovTitle">대시보드</h1>
-      <div class="tabs subtabs" role="tablist" aria-label="대시보드 하위 메뉴">
-        <button class="tab" role="tab" type="button" aria-selected="true" data-sub-tab="todo">할 일</button>
-        <button class="tab" role="tab" type="button" aria-selected="false" data-sub-tab="calendar">달력</button>
-      </div>
-        <section class="block" aria-labelledby="todoHead" data-sub="todo">
+      <div class="dash-cols dash-plan">
+        <section class="block" aria-labelledby="calTitle">
+          <div class="block-head">
+            <h2 id="calTitle">일정 캘린더</h2>
+            <div class="cal-nav">
+              <button class="btn sm ghost icon" type="button" id="calPrev" aria-label="이전 달">‹</button>
+              <strong id="calMonth" aria-live="polite"></strong>
+              <button class="btn sm ghost icon" type="button" id="calNext" aria-label="다음 달">›</button>
+            </div>
+          </div>
+          <div class="cal" id="cal"></div>
+          <p class="home-sub cal-hint">날짜를 누르면 그 날짜로 할 일을 적을 수 있어요.</p>
+        </section>
+        <section class="block" aria-labelledby="todoHead">
           <div class="block-head">
             <h2 id="todoHead">할 일</h2>
             <a class="link-btn" id="todoDbLink" target="_blank" rel="noopener" hidden>노션에서 보기 ↗</a>
@@ -114,25 +123,14 @@
           <p id="todoMsg" class="form-msg" role="status"></p>
           <ul id="todoList" class="todo-list"></ul>
         </section>
-        <section class="block" aria-labelledby="calTitle" data-sub="calendar" hidden>
-          <div class="block-head">
-            <h2 id="calTitle">일정 캘린더</h2>
-            <div class="cal-nav">
-              <button class="btn sm ghost icon" type="button" id="calPrev" aria-label="이전 달">‹</button>
-              <strong id="calMonth" aria-live="polite"></strong>
-              <button class="btn sm ghost icon" type="button" id="calNext" aria-label="다음 달">›</button>
-            </div>
-          </div>
-          <div class="cal" id="cal"></div>
-          <p class="home-sub cal-hint">날짜를 누르면 그 날짜로 할 일을 적을 수 있어요.</p>
-        </section>
+      </div>
     </section>
 
     <section class="view" data-view="news" aria-labelledby="newsTitle" hidden>
       <div class="page-head"><div><div><h1 class="title" id="newsTitle">뉴스</h1>
         <p class="lede">관심 분야를 적어 두면 그 분야의 최근 소식을 모아 드려요.</p></div></div></div>
       <section class="block home-news" aria-labelledby="newsHead">
-        <div class="block-head"><h2 id="newsHead">관심 분야 소식</h2><span class="news-head-r"><span class="home-sub" id="newsMeta"></span><button class="btn sm" type="button" id="newsMore">다른 뉴스</button><button class="btn sm" type="button" id="newsGoogle">구글에서 더 찾기</button></span></div>
+        <div class="block-head"><h2 id="newsHead">관심 분야 소식</h2><span class="news-head-r"><span class="home-sub" id="newsMeta"></span><button class="btn sm" type="button" id="newsMore">다른 뉴스</button></span></div>
         <form id="newsForm" class="news-form">
           <label class="sr-only" for="newsKw">관심 분야</label>
           <input id="newsKw" placeholder="관심 분야를 적어 주세요 (예: 데이터 분석)" maxlength="30" autocomplete="off">

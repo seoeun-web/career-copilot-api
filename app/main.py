@@ -906,10 +906,24 @@ def agent_chat(body: ChatIn, user=Depends(_login_user)):
 
 
 # ======================= 홈 화면: 최신 뉴스, 할 일(사용자 노션) =======================
+PAGE = 12
+
+
+def _google_page(kw: str, naver: list[dict]) -> list[dict]:
+    """네이버에 없는 구글 결과 (같은 링크·비슷한 제목 제외). 키워드별 하루 캐시. 실패·미설정이면 []."""
+    from app import google_search
+    try:
+        found = google_search.search(kw)
+    except src.ApiError as e:
+        log.warning("google search skipped: %s", e.kind)
+        return []
+    return [g for g in found if not any(g["url"] == n["url"] or NEWS._similar(g["title"], n["title"]) for n in naver)]
+
+
 @app.get("/home/news", include_in_schema=False)
 def home_news(user=Depends(_login_user), keyword: str = Query("", max_length=30), page: int = Query(0, ge=0, le=1000)):
-    """키워드를 안 주면 사용자의 첫 관심 분야, 그것도 없으면 '취업'. 최근 7일, 분류(기술·정책·트렌드) 구분 없이 한 목록, 중복 제외.
-    page마다 다음 12건 (끝나면 처음부터). 12건 이하면 시작 위치만 돌려 순서가 바뀌게 한다."""
+    """키워드를 안 주면 사용자의 첫 관심 분야, 그것도 없으면 '취업'. 최근 7일, 분류 구분 없이 한 목록, 중복 제외.
+    page마다 다음 12건. 네이버 묶음을 다 보면 다음 차례에 구글 결과(네이버에 없는 것만), 그다음은 다시 네이버 처음부터."""
     from app import users
     kw = " ".join(keyword.split())
     if not kw:
@@ -922,31 +936,20 @@ def home_news(user=Depends(_login_user), keyword: str = Query("", max_length=30)
         items, fetched_at = NEWS.search_all(kw, 7)
     except Exception as e:  # 뉴스가 안 돼도 홈 화면은 떠야 한다
         log.warning("home news failed: %s", type(e).__name__)
+        items, fetched_at = [], ""
+    pages = max(1, -(-len(items) // PAGE))
+    slot = page % (pages + 1)  # 0..pages-1: 네이버, pages: 구글 차례
+    if slot == pages:
+        g = _google_page(kw, items)
+        if g:
+            return {"keyword": kw, "source": "google", "total": len(items), "page": page, "items": g[:PAGE],
+                    "notice": "네이버에 새 기사가 없어 구글에서 찾았어요"}
+        slot = 0  # 구글도 없으면 네이버 처음으로
+    if not items:
         return {"keyword": kw, "items": [], "reason": "뉴스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요"}
-    n = len(items)
-    start = (page * (12 if n > 12 else 3)) % n if n else 0
-    return {"keyword": kw, "fetched_at": fetched_at, "total": n, "page": page, "items": (items[start:] + items[:start])[:12]}
-
-
-@app.get("/home/news/google", include_in_schema=False)
-def home_news_google(user=Depends(_login_user), keyword: str = Query("", max_length=30)):
-    """'구글에서 더 찾기' 버튼: 구글 결과 중 네이버 목록에 이미 있는 것(같은 링크·비슷한 제목)은 뺀다. 키워드별 하루 캐시."""
-    from app import google_search
-    kw = " ".join(keyword.split())
-    if not kw:
-        raise HTTPException(422, "키워드가 필요해요")
-    try:
-        found = google_search.search(kw)
-    except src.ApiError as e:
-        log.warning("google search failed: %s", e.kind)
-        why = "구글 검색이 아직 설정되지 않았어요" if "APIFY_TOKEN" in e.detail else f"구글 검색 {e.korean()}"
-        return {"keyword": kw, "items": [], "reason": why}
-    try:
-        naver, _ = NEWS.search_all(kw, 7)
-    except Exception:
-        naver = []
-    items = [g for g in found if not any(g["url"] == n["url"] or NEWS._similar(g["title"], n["title"]) for n in naver)]
-    return {"keyword": kw, "items": items, "reason": "" if items else "구글에서 새로 찾은 기사가 없어요"}
+    return {"keyword": kw, "source": "naver", "fetched_at": fetched_at, "total": len(items), "page": page,
+            "items": items[slot * PAGE:(slot + 1) * PAGE],
+            "notice": "처음 기사부터 다시 보여 드려요" if page and slot == 0 else ""}
 
 
 class InterestIn(BaseModel):
