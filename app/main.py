@@ -88,6 +88,29 @@ def health_upstream():
             "results": [{"api": n, "ok": ok, "detail": m} for n, ok, m in results]}
 
 
+@app.get("/health/keys", include_in_schema=False, dependencies=[Depends(require_key)])
+def health_keys():
+    """배포 서버의 외부 키가 실제로 통하는지 (값은 돌려주지 않음). Apify는 계정 조회라 검색 횟수를 쓰지 않는다.
+    Vercel의 민감 변수는 env pull로 실제 값을 볼 수 없어서, 확인은 서버 안에서만 할 수 있다."""
+    import httpx
+    out = {}
+    tok = os.environ.get("APIFY_TOKEN", "")
+    if not tok:
+        out["apify"] = "missing"
+    else:
+        try:
+            r = httpx.get("https://api.apify.com/v2/users/me", headers={"Authorization": f"Bearer {tok}"}, timeout=10)
+            out["apify"] = "ok" if r.status_code == 200 else f"HTTP {r.status_code}"
+        except httpx.HTTPError as e:
+            out["apify"] = type(e).__name__
+    try:
+        NEWS._fetch("취업")
+        out["naver"] = "ok"
+    except src.ApiError as e:
+        out["naver"] = e.korean()
+    return out
+
+
 class Period(BaseModel):
     start: str | None = Field(None, description="시작일 YYYY-MM-DD")
     end: str | None = Field(None, description="종료일 YYYY-MM-DD")
