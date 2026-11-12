@@ -748,6 +748,80 @@ def notion_disconnect(user=Depends(_login_user)):
     return {"connected": False}
 
 
+# ======================= 홈페이지 (같은 주소에서 서빙 → CORS 불필요, Dify 도구 아님) =======================
+WEB = ROOT / "web"
+_PAGES = {"/": "index.html", "/privacy": "privacy.html", "/terms": "terms.html"}
+_ASSETS = {"style.css": "text/css", "app.js": "text/javascript"}
+
+
+def _page(name: str):
+    from fastapi.responses import FileResponse
+    return FileResponse(WEB / name, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
+
+
+for _path, _file in _PAGES.items():
+    app.add_api_route(_path, (lambda f=_file: _page(f)), methods=["GET"], include_in_schema=False)
+
+
+@app.get("/web/{name}", include_in_schema=False)
+def web_asset(name: str):
+    from fastapi.responses import FileResponse
+    if name == "config":
+        from app import users
+        try:
+            return users.public_config()  # Supabase URL + anon 키만 (브라우저용 공개 키)
+        except users.UserError as e:
+            raise HTTPException(e.status, e.message)
+    if name not in _ASSETS:  # 정해진 파일만: 경로 조작으로 다른 파일을 읽지 못하게
+        raise HTTPException(404, "없는 파일")
+    return FileResponse(WEB / name, media_type=_ASSETS[name], headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/me", include_in_schema=False)
+def me(user=Depends(_login_user)):
+    from app import users
+    p = _notion(users.get_profile, user)
+    return {"email": user.email, "created_at": p.get("created_at"), "privacy_agreed_at": p.get("privacy_agreed_at")}
+
+
+@app.delete("/me", include_in_schema=False)
+def delete_me(user=Depends(_login_user)):
+    """회원 탈퇴: auth 사용자 삭제 → profiles·설정·노션 연결이 on delete cascade로 함께 삭제."""
+    from app import users
+    _notion(users.delete_account, user)
+    return {"deleted": True}
+
+
+class ChatIn(BaseModel):
+    query: str = Field(min_length=1, max_length=2000)
+    conversation_id: str = Field("", max_length=100)
+
+
+@app.post("/agent/chat", include_in_schema=False)
+def agent_chat(body: ChatIn, user=Depends(_login_user)):
+    """홈페이지 대화 → Dify Chatflow. 누구의 요청인지는 서버가 서명한 agent_token을 inputs로 넣어 알린다
+    (LLM이 채우는 값이 아님). Dify 키·주소는 서버 환경변수에만 있다."""
+    import httpx
+    from app import users
+    base, key = os.environ.get("DIFY_API_BASE", "").rstrip("/"), os.environ.get("DIFY_API_KEY", "")
+    if not base or not key:
+        raise HTTPException(503, "에이전트가 아직 연결되지 않았어요 (서버에 DIFY_API_BASE·DIFY_API_KEY 설정 필요)")
+    token, _ = _notion(users.make_agent_token, user)
+    try:
+        r = httpx.post(f"{base}/chat-messages", timeout=90, headers={"Authorization": f"Bearer {key}"},
+                       json={"query": body.query, "inputs": {"agent_token": token}, "response_mode": "blocking",
+                             "conversation_id": body.conversation_id, "user": user.id})
+    except httpx.HTTPError:
+        raise HTTPException(503, "에이전트 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요")
+    if r.status_code == 404 and body.conversation_id:
+        raise HTTPException(409, "이전 대화를 찾지 못했어요. 새로고침 후 다시 시작해 주세요")
+    if r.status_code != 200:
+        log.warning("dify chat failed: HTTP %s", r.status_code)
+        raise HTTPException(502, f"에이전트가 응답하지 못했어요 (HTTP {r.status_code})")
+    d = r.json()
+    return {"answer": d.get("answer", ""), "conversation_id": d.get("conversation_id", "")}
+
+
 # ======================= OpenAPI: Dify 가져오기 호환 =======================
 def _dify_openapi():
     """선택 파라미터의 anyOf [X, null]을 type: X 하나로 펴서 Dify가 파라미터 타입을 읽을 수 있게 한다."""

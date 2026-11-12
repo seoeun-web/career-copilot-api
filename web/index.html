@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>커리어 코파일럿</title>
+  <link rel="stylesheet" href="/web/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
+</head>
+<body>
+  <main class="wrap">
+    <h1>커리어 코파일럿</h1>
+    <p class="sub">시험 일정과 노트를 내 노션에 정리해 주는 수업용 에이전트</p>
+
+    <div id="loading" class="muted">불러오는 중…</div>
+
+    <!-- 로그인 전 -->
+    <section id="auth" class="card" hidden>
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" id="tab-login" aria-selected="true">로그인</button>
+        <button type="button" role="tab" id="tab-signup" aria-selected="false">회원가입</button>
+      </div>
+      <form id="auth-form">
+        <label for="email">이메일</label>
+        <input id="email" type="email" autocomplete="email" required>
+        <label for="password">비밀번호</label>
+        <input id="password" type="password" autocomplete="current-password" minlength="6" required>
+        <div id="agree-row" class="check" hidden>
+          <input id="agree" type="checkbox">
+          <label for="agree" style="margin:0">
+            <a href="/privacy" target="_blank">개인정보처리방침</a>을 읽었고 동의합니다 (필수)
+          </label>
+        </div>
+        <button id="auth-submit" class="primary full" type="submit">로그인</button>
+        <p id="auth-msg" class="msg" role="status"></p>
+      </form>
+    </section>
+
+    <!-- 로그인 후 -->
+    <section id="home" hidden>
+      <div class="card">
+        <div class="row"><h2>내 정보</h2><button id="logout" type="button">로그아웃</button></div>
+        <dl>
+          <dt>이메일</dt><dd id="me-email"></dd>
+          <dt>가입일</dt><dd id="me-created"></dd>
+          <dt>방침 동의</dt><dd id="me-agreed"></dd>
+        </dl>
+      </div>
+
+      <div class="card">
+        <h2>노션 연결</h2>
+        <div class="row">
+          <span class="status"><span id="notion-dot" class="dot"></span><span id="notion-text">확인 중…</span></span>
+          <span>
+            <button id="notion-connect" class="primary" type="button" hidden>노션 연결</button>
+            <button id="notion-disconnect" type="button" hidden>연결 해제</button>
+          </span>
+        </div>
+        <p class="muted" style="margin:10px 0 0">연결하면 에이전트가 내가 허용한 노션 페이지에만 일정과 노트를 만들 수 있어요.</p>
+      </div>
+
+      <div id="chat" class="card chat" aria-label="에이전트와 대화">
+        <div class="row">
+          <h2 style="margin:0">에이전트와 대화</h2>
+          <button id="chat-expand" type="button" aria-expanded="false">⤢ 크게 보기</button>
+        </div>
+        <div id="chat-log" class="log" aria-live="polite" style="margin-top:12px"></div>
+        <form id="chat-form">
+          <label for="chat-input" class="sr-only">메시지</label>
+          <textarea id="chat-input" placeholder="예: 정보처리기사 다음 시험 일정 알려줘" required></textarea>
+          <button id="chat-send" class="primary" type="submit">보내기</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>회원 탈퇴</h2>
+        <p class="muted" style="margin-top:0">계정과 저장된 정보(관심 키워드, 설정, 노션 연결)가 모두 지워지고 되돌릴 수 없어요.</p>
+        <button id="withdraw" class="danger" type="button">회원 탈퇴</button>
+      </div>
+    </section>
+
+    <footer><a href="/terms">이용약관</a> · <a href="/privacy">개인정보처리방침</a></footer>
+  </main>
+  <script src="/web/app.js"></script>
+</body>
+</html>
