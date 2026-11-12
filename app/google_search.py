@@ -58,7 +58,11 @@ def search(keyword: str) -> list[dict]:
         if r.status_code == 402:
             raise ApiError("auth", "이번 달 무료 검색 횟수(100회)를 다 썼음")
         if r.status_code not in (200, 201):
-            raise ApiError("server", f"HTTP {r.status_code}")
+            try:  # Apify·액터의 오류 문구 (입력 오류 이유 등, 비밀값 없음)
+                why = (r.json().get("error") or {}).get("message", "") if isinstance(r.json(), dict) else ""
+            except ValueError:
+                why = ""
+            raise ApiError("server", f"HTTP {r.status_code} {why[:150]}".strip())
         out = []
         for x in _results(r.json()):
             url = x.get("url") or x.get("link") or ""
