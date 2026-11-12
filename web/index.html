@@ -22,6 +22,7 @@
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></symbol>
   <symbol id="i-brief" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="1.5"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
@@ -60,24 +61,28 @@
   </div>
 </main>
 
-<!-- 로그인 후: 위 한 줄 메뉴 + 페이지. 홈은 에이전트 패널이 화면 전체(Manus처럼) -->
+<!-- 로그인 후: Manus 앱처럼 왼쪽 사이드바(새 대화·메뉴·최근 대화·계정) + 가운데. 홈은 에이전트 패널이 가운데 전체 -->
 <div class="app" id="app" hidden>
+  <aside class="side" aria-label="주 메뉴">
+    <button class="brand" type="button" data-nav="home" data-new-chat><span class="logo" aria-hidden="true">›_</span><span class="brand-name">커리어 코파일럿</span></button>
+    <button class="new-chat" type="button" data-nav="home" data-new-chat><span aria-hidden="true">+</span> 새 대화</button>
+    <nav class="menu-list">
+      <button class="nav-item" type="button" data-nav="overview">대시보드</button>
+      <button class="nav-item" type="button" data-nav="news">뉴스</button>
+      <button class="nav-item" type="button" data-nav="notion">노션</button>
+      <button class="nav-item" type="button" data-nav="settings">설정</button>
+    </nav>
+    <div class="side-label" id="convLabel">최근 대화</div>
+    <ul class="conv-list" id="convList" aria-labelledby="convLabel"></ul>
+    <div class="side-foot">
+      <button class="status-line status-btn" type="button" data-nav="notion"><span class="dot" id="statusDot"></span><span id="statusText" class="status">노션 확인 중…</span></button>
+      <button class="account" type="button" data-nav="settings"><span class="avatar-dot" id="meInitial" aria-hidden="true"></span><span id="meSide"></span></button>
+    </div>
+  </aside>
   <div class="main">
-    <header class="topbar">
-      <div class="brand"><span class="logo" aria-hidden="true">›_</span><span class="brand-name">커리어 코파일럿</span></div>
-      <nav class="menu-list" aria-label="주 메뉴">
-        <button class="nav-item" type="button" data-nav="home">홈</button>
-        <button class="nav-item" type="button" data-nav="overview">대시보드</button>
-        <button class="nav-item" type="button" data-nav="news">뉴스</button>
-        <button class="nav-item" type="button" data-nav="notion">노션</button>
-        <button class="nav-item" type="button" data-nav="settings">설정</button>
-      </nav>
-      <div class="top-r">
-        <span class="mono today" id="todayLabel"></span>
-        <button class="status-line status-btn" type="button" data-nav="notion"><span class="dot" id="statusDot"></span><span id="statusText" class="status">노션 확인 중…</span></button>
-        <button class="agent-toggle" id="agentToggle" type="button" data-nav="assistant" aria-controls="chatPanel" aria-expanded="false">에이전트</button>
-      </div>
-    </header>
+    <div class="top-r">
+      <button class="agent-toggle" id="agentToggle" type="button" data-nav="assistant" aria-controls="chatPanel" aria-expanded="false">에이전트</button>
+    </div>
 
     <section class="view" data-view="overview" aria-labelledby="ovTitle" hidden>
       <h1 class="sr-only" id="ovTitle">대시보드</h1>
@@ -197,9 +202,10 @@
   </div>
   <div id="chatScroll">
     <div class="welcome">
-      <div class="avatar" aria-hidden="true"><img class="mascot" src="/web/mascot/greet.svg" alt="" width="88" height="85"></div>
+      <div class="avatar" aria-hidden="true"><img class="mascot" src="/web/mascot/greet.svg" alt="" width="64" height="62"></div>
+      <p class="hello" id="todayLabel">안녕하세요</p>
       <h2>무엇을 도와드릴까요?</h2>
-      <p>시험 일정, 훈련과정, 노트 정리를 물어보세요.</p>
+      <p class="sub">시험 일정, 훈련과정, 노트 정리를 물어보세요.</p>
     </div>
     <div id="chatLog" aria-live="polite"></div>
   </div>
@@ -208,8 +214,8 @@
     <form id="composer">
       <span class="prompt-sym" aria-hidden="true">›</span><span class="cursor" aria-hidden="true"></span>
       <label class="sr-only" for="queryInput">메시지</label>
-      <textarea id="queryInput" placeholder="시험 일정이나 훈련과정을 물어보세요" rows="1"></textarea>
-      <button id="sendBtn" class="send" type="submit" aria-label="보내기">⏎</button>
+      <textarea id="queryInput" placeholder="에이전트에게 맡길 일을 적어 주세요" rows="1"></textarea>
+      <button id="sendBtn" class="send" type="submit" aria-label="보내기"><svg class="i" aria-hidden="true"><use href="#i-up"/></svg></button>
     </form>
   </div>
 </aside>

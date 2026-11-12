@@ -99,6 +99,7 @@
       if (n.dataset.nav === name) n.setAttribute("aria-current", "page"); else n.removeAttribute("aria-current");
     });
     const wasHome = isHome();
+    if (name === "home" && !wasHome) resetChat(); // 홈으로 돌아오면 항상 첫 화면 (하던 대화는 최근 대화에 있음)
     document.body.classList.toggle("home-mode", name === "home");
     if (name === "home") setChatOpen(true); else if (wasHome) setChatOpen(false);
     document.title = TITLES[name] + " · 커리어 코파일럿";
@@ -107,6 +108,7 @@
   }
   document.addEventListener("click", (e) => {
     const n = e.target.closest("[data-nav]");
+    if (n && n.hasAttribute("data-new-chat") && isHome()) resetChat();
     if (n && !$("app").hidden) go(n.dataset.nav);
     const t = e.target.closest("[data-sub-tab]");
     if (t) setSub(t.dataset.subTab);
@@ -145,7 +147,8 @@
     return b;
   }));
   function greet() {
-    $("todayLabel").textContent = new Date().toLocaleDateString("ko-KR", { dateStyle: "full" });
+    const h = new Date().getHours();
+    $("todayLabel").textContent = h < 5 ? "늦은 밤이에요" : h < 11 ? "좋은 아침이에요" : h < 17 ? "좋은 오후예요" : "좋은 저녁이에요";
   }
 
   // ---------- 일정 캘린더 + 할 일 (사용자 노션의 할 일 데이터베이스) ----------
@@ -339,6 +342,8 @@
   // ---------- 설정: 계정 ----------
   async function loadMe() {
     $("meEmail").textContent = session.user.email;
+    $("meSide").textContent = session.user.email;
+    $("meInitial").textContent = (session.user.email || "?")[0].toUpperCase();
     try {
       const me = await api("/me");
       $("meCreated").textContent = fmt(me.created_at);
@@ -347,13 +352,14 @@
       $("meCreated").textContent = "불러오지 못했어요";
     }
   }
-  $("logout").onclick = () => sb.auth.signOut();
+  $("logout").onclick = () => { forgetConvs(); sb.auth.signOut(); };
   $("withdraw").onclick = async () => {
     const typed = prompt(`탈퇴하면 모든 정보가 지워지고 되돌릴 수 없어요.\n확인을 위해 이메일(${session.user.email})을 입력하세요.`);
     if (typed === null) return;
     if (typed.trim() !== session.user.email) { toast("이메일이 맞지 않아 탈퇴하지 않았어요"); return; }
     try {
       await api("/me", { method: "DELETE" });
+      forgetConvs();
       await sb.auth.signOut();
       toast("탈퇴했어요. 그동안 이용해 주셔서 고마워요.");
     } catch (err) {
@@ -427,6 +433,7 @@
     if (!q) return;
     setChatOpen(true);
     turn("user", q);
+    turns.push({ k: "user", t: q });
     const b = turn("assistant", "생각하는 중…");
     b.classList.add("thinking-text");
     $("sendBtn").disabled = true;
@@ -436,6 +443,8 @@
       $("setConv").textContent = conversationId ? "진행 중" : "없음";
       b.className = "bubble md";
       b.replaceChildren(window.renderMarkdown ? renderMarkdown(r.answer || "(빈 답변)") : document.createTextNode(r.answer || "(빈 답변)"));
+      turns.push({ k: "assistant", t: r.answer || "(빈 답변)" });
+      remember();
     } catch (err) {
       b.className = "bubble error";
       b.textContent = err.message;
@@ -444,7 +453,46 @@
       $("chatScroll").scrollTop = $("chatScroll").scrollHeight;
     }
   }
-  function resetChat() { conversationId = ""; $("chatLog").replaceChildren(); $("setConv").textContent = "없음"; }
+  function resetChat() { conversationId = ""; turns = []; $("chatLog").replaceChildren(); $("setConv").textContent = "없음"; drawConvs(); }
+
+  // ---------- 최근 대화: 이 브라우저에만 사용자별로 (Dify 대화 목록 API는 게이트웨이가 막아 서버에서 못 가져옴). 로그아웃하면 지운다 ----------
+  let turns = []; // 지금 대화 [{k: "user"|"assistant", t}]
+  const convKey = () => "cc.convs." + (session ? session.user.id : "");
+  function convs() { try { return JSON.parse(localStorage.getItem(convKey()) || "[]"); } catch (e) { return []; } }
+  function forgetConvs() { try { localStorage.removeItem(convKey()); } catch (e) { /* 저장소를 못 쓰는 브라우저 */ } }
+  function remember() {
+    if (!conversationId) return;
+    const list = convs().filter((c) => c.id !== conversationId);
+    list.unshift({ id: conversationId, title: turns[0].t.slice(0, 40), turns: turns.slice(-40) });
+    try { localStorage.setItem(convKey(), JSON.stringify(list.slice(0, 20))); } catch (e) { /* 목록만 안 남음 */ }
+    drawConvs();
+  }
+  function drawConvs() {
+    const list = convs();
+    $("convLabel").hidden = !list.length;
+    $("convList").replaceChildren(...list.map((c) => {
+      const li = document.createElement("li");
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "conv"; b.textContent = c.title; b.title = c.title;
+      if (c.id === conversationId) b.setAttribute("aria-current", "true");
+      b.onclick = () => openConv(c);
+      li.appendChild(b);
+      return li;
+    }));
+  }
+  function openConv(c) {
+    go("home");
+    resetChat();
+    conversationId = c.id; turns = c.turns.slice();
+    $("setConv").textContent = "진행 중";
+    turns.forEach((x) => {
+      if (x.k === "user") return turn("user", x.t);
+      const b = turn("assistant", "");
+      b.className = "bubble md";
+      b.replaceChildren(window.renderMarkdown ? renderMarkdown(x.t) : document.createTextNode(x.t));
+    });
+    drawConvs();
+  }
   $("newChatBtn").onclick = resetChat;
   $("resetConv").onclick = () => { resetChat(); toast("새 대화를 시작해요"); };
   $("composer").onsubmit = (e) => { e.preventDefault(); const q = $("queryInput").value; $("queryInput").value = ""; ask(q); };
@@ -459,6 +507,7 @@
     $("app").hidden = !session;
     if (!session) { setChatOpen(false); closeOnboard(); resetChat(); return; }
     greet();
+    drawConvs();
     go(location.hash.replace(/^#\/?/, "") || "home", false);
     loadMe();
     drawCalendar();
