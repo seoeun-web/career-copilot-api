@@ -34,12 +34,12 @@ curl -H "X-API-Key: <SERVER_API_KEY 값>" "http://localhost:8000/training/search
 | `DATA_GO_KR_SERVICE_KEY` | ✅ | ✅ | ✅ | 공공데이터포털 인증키 (16진수 64자리). 시험일정·종목 목록·국시원 공통 |
 | `WORK24_TRAINING_AUTH_KEY` | ✅ | ✅ | ✅ | 고용24 훈련과정 목록·상세 API 키 |
 | `SERVER_API_KEY` | ✅ | ✅ | — | 이 서버 접근 키. 요청 헤더 `X-API-Key`. 없으면 모든 요청이 503 |
-| `PUBLIC_BASE_URL` | 터널 쓸 때 | ✅ | — | `/openapi.json`의 `servers` 주소. 예: `https://<프로젝트>.vercel.app` |
+| `PUBLIC_BASE_URL` | 터널 쓸 때 | ✅ | — | `/openapi.json`의 `servers` 주소. 예: `https://career-copilot-api.vercel.app` |
 | `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` | ✅ | ✅ | — | 네이버 **NCP API HUB** 검색 Application 키 (developers.naver.com 키 아님). `/news/search`용 |
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | ✅ | ✅ | — | 홈페이지 로그인 확인. anon 키는 브라우저에 줘도 되는 공개 키 |
 | `SUPABASE_SERVICE_ROLE_KEY` | ✅ | ✅ | — | 서버 전용(RLS 우회). 브라우저·Dify에 절대 넣지 않음. `notion_connections`는 이 키로만 접근 |
 | `NOTION_OAUTH_CLIENT_ID`, `NOTION_OAUTH_CLIENT_SECRET` | ✅ | ✅ | — | 노션 **공개 통합**(OAuth) 값. 사용자별 노션 연결 `/notion/connect` |
-| `NOTION_OAUTH_REDIRECT_URI` | ✅ | ✅ | — | 노션에 등록한 Redirect URI와 똑같이: `https://<프로젝트>.vercel.app/notion/callback` |
+| `NOTION_OAUTH_REDIRECT_URI` | ✅ | ✅ | — | 노션에 등록한 Redirect URI와 똑같이: `https://career-copilot-api.vercel.app/notion/callback` |
 | `NOTION_TOKEN_KEY` | ✅ | ✅ | — | 사용자 노션 토큰 암호화 키(Fernet). 바꾸면 모든 사용자가 노션을 다시 연결해야 함 |
 | `AGENT_TOKEN_SECRET` | ✅ | ✅ | — | 노션 연결 state·Dify용 사용자 토큰 서명 비밀값 (임의의 긴 문자열) |
 | `HOME_URL` | ✅ | ✅ | — | 노션 연결 후 돌아갈 홈페이지 주소 (`?notion=connected|cancelled|error`가 붙음) |
@@ -125,17 +125,17 @@ Vercel에서 달라지는 점:
    - `DATA_GO_KR_SERVICE_KEY`, `WORK24_TRAINING_AUTH_KEY`
    - `SERVER_API_KEY`: 임의의 긴 문자열 (예: `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`)
    - `PUBLIC_BASE_URL`: 아직 주소를 모르면 비워 두고 6번에서 입력
-5. **Deploy** → 완료되면 `https://<프로젝트>.vercel.app` 주소가 나옵니다
-6. Project → Settings → Environment Variables에서 `PUBLIC_BASE_URL` = `https://<프로젝트>.vercel.app` 입력 → Deployments → 최신 배포 ⋯ → **Redeploy** (환경변수는 다시 배포해야 반영)
+5. **Deploy** → 완료되면 `https://career-copilot-api.vercel.app` 주소가 나옵니다
+6. Project → Settings → Environment Variables에서 `PUBLIC_BASE_URL` = `https://career-copilot-api.vercel.app` 입력 → Deployments → 최신 배포 ⋯ → **Redeploy** (환경변수는 다시 배포해야 반영)
 7. 리전 확인: Project → Settings → Functions → Function Region이 **Seoul (icn1)** 인지 확인
 8. 동작 확인
    ```bash
-   curl https://<프로젝트>.vercel.app/health                 # {"status":"ok"}
-   curl -s https://<프로젝트>.vercel.app/openapi.json | python3 -c "import json,sys; print(json.load(sys.stdin)['servers'])"
-   BASE_URL=https://<프로젝트>.vercel.app SERVER_API_KEY=<값> .venv/bin/python scripts/check_deployed.py
+   curl https://career-copilot-api.vercel.app/health                 # {"status":"ok"}
+   curl -s https://career-copilot-api.vercel.app/openapi.json | python3 -c "import json,sys; print(json.load(sys.stdin)['servers'])"
+   BASE_URL=https://career-copilot-api.vercel.app SERVER_API_KEY=<값> .venv/bin/python scripts/check_deployed.py
    ```
    `check_deployed.py`는 배포된 서버(서울 리전) 안에서 6개 공공 API를 실제로 호출한 결과를 보여줍니다. ❌가 있으면 그 API를 배포 환경에서 부를 수 없는 것입니다.
-9. 아래 "Dify 등록"에서 스키마 URL을 `https://<프로젝트>.vercel.app/openapi.json`으로 바꿔 등록
+9. 아래 "Dify 등록"에서 스키마 URL을 `https://career-copilot-api.vercel.app/openapi.json`으로 바꿔 등록
 
 이후에는 GitHub `main`에 push할 때마다 자동으로 다시 배포됩니다. 다른 브랜치에 push하면 미리보기 주소로 배포됩니다.
 
@@ -207,7 +207,7 @@ Vercel에서 달라지는 점:
 ## Dify 등록
 
 1. Dify → 도구 → 커스텀 도구 만들기
-2. 스키마: `https://<프로젝트>.vercel.app/openapi.json` URL로 가져오기 (또는 JSON 붙여넣기)
+2. 스키마: `https://career-copilot-api.vercel.app/openapi.json` URL로 가져오기 (또는 JSON 붙여넣기)
 3. 인증 방법: API Key → 헤더 / 키 이름 `X-API-Key` / 값은 `SERVER_API_KEY`
 4. 도구 테스트에서 `name=정보처리기사`로 호출해 `status: ok` 확인
 5. 에이전트 프롬프트에 "시험 날짜와 접수 상태는 도구 결과를 그대로 쓰고, `reason`과 `data_as_of`를 함께 안내"를 넣는 것을 권장
