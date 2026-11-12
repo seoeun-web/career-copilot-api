@@ -94,11 +94,23 @@
       text.textContent = c.connected ? `'${c.workspace_name || "워크스페이스"}' 연결됨 (${fmt(c.connected_at)})` : "연결 안 됨";
       $("notion-connect").hidden = c.connected;
       $("notion-disconnect").hidden = !c.connected;
+      $("onboard").hidden = c.connected || laterChosen();
     } catch (err) {
       text.textContent = "연결 상태를 확인하지 못했어요: " + err.message;
       $("notion-connect").hidden = false;
     }
   }
+
+  // 처음 들어온(노션 미연결) 사용자에게 연결 안내. "나중에"는 이 브라우저에서 사용자별로 기억한다.
+  const laterKey = () => "notion-later:" + session.user.id;
+  function laterChosen() {
+    try { return localStorage.getItem(laterKey()) === "1"; } catch (e) { return false; }
+  }
+  $("onboard-later").onclick = () => {
+    try { localStorage.setItem(laterKey(), "1"); } catch (e) { /* 저장 안 되면 이번 화면에서만 닫음 */ }
+    $("onboard").hidden = true;
+  };
+  $("onboard-connect").onclick = () => $("notion-connect").onclick();
 
   $("notion-connect").onclick = async () => {
     try {

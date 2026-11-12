@@ -38,6 +38,19 @@
 
     <!-- 로그인 후 -->
     <section id="home" hidden>
+      <div id="onboard" class="card onboard" hidden>
+        <h2>먼저 노션을 연결해 주세요</h2>
+        <ol>
+          <li>아래 버튼을 누르면 노션 화면이 열려요.</li>
+          <li>에이전트가 일정과 노트를 만들 <b>페이지를 골라</b> 허용하세요.</li>
+          <li>끝나면 이 화면으로 돌아와요. 그다음부터 대화로 "내 노션에 정리해 줘"라고 하면 돼요.</li>
+        </ol>
+        <div class="row" style="justify-content:flex-start">
+          <button id="onboard-connect" class="primary" type="button">노션 연결하기</button>
+          <button id="onboard-later" type="button">나중에</button>
+        </div>
+      </div>
+
       <div class="card">
         <div class="row"><h2>내 정보</h2><button id="logout" type="button">로그아웃</button></div>
         <dl>

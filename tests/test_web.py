@@ -41,6 +41,8 @@ def test_pages_and_assets():
     assert "로그인" in c.get("/").text and "개인정보처리방침" in c.get("/").text
     assert "암호화" in c.get("/privacy").text and "탈퇴" in c.get("/privacy").text
     assert "수업" in c.get("/terms").text
+    assert "노션 연결하기" in c.get("/").text  # 미연결 사용자 안내 카드
+    assert "mailto:gangseo0505@gmail.com" in c.get("/privacy").text
     assert c.get("/web/app.js").headers["content-type"].startswith("text/javascript")
     for bad in ("/web/..%2Fapp%2Fmain.py", "/web/.env", "/web/index.html.bak", "/web/main.py"):
         assert c.get(bad).status_code == 404, bad
