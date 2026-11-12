@@ -751,6 +751,8 @@ def _notion(fn, *args):
     try:
         return fn(*args)
     except users.UserError as e:
+        if e.status >= 500 or e.status in (404, 409):  # 노션·DB 실패 이유를 로그에 (비밀값 없는 문구)
+            log.warning("%s failed: %s %s", getattr(fn, "__name__", "call"), e.status, e.message[:200])
         raise HTTPException(e.status, e.message)
 
 

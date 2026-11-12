@@ -239,33 +239,37 @@
   $("todoForm").onsubmit = async (e) => {
     e.preventDefault();
     const msg = $("todoMsg");
+    const title = $("todoText").value, day = $("todoDate").value, at = $("todoRemind").value;
     msg.className = "form-msg"; msg.textContent = "노션에 저장하는 중…";
     $("todoAdd").disabled = true;
+    const notes = [];
+    let ok = true;
     try {
-      const r = await api("/home/todos", { method: "POST", body: JSON.stringify({ title: $("todoText").value, date: $("todoDate").value || null }) });
+      const r = await api("/home/todos", { method: "POST", body: JSON.stringify({ title, date: day || null }) });
       todos.push(r.item);
       todos.sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
       setDbLink(r.database);
-      const title = $("todoText").value, at = $("todoRemind").value;
-      $("todoText").value = "";
-      msg.className = "form-msg ok";
-      msg.textContent = r.created_in ? `노션 '${r.created_in}' 페이지에 할 일 데이터베이스를 만들고 저장했어요.` : "노션에 저장했어요.";
-      if (at) { // 알림 시각을 넣었으면 그 날짜(없으면 오늘) 그 시각에 텔레그램으로
-        const day = $("todoDate").value || iso(new Date());
-        try {
-          await api("/home/reminders", { method: "POST", body: JSON.stringify({ title, remind_at: `${day}T${at}:00+09:00` }) });
-          msg.textContent += ` ${day.slice(5).replace("-", "/")} ${at}에 텔레그램으로 알려 드릴게요.`;
-          $("todoRemind").value = "";
-        } catch (err) {
-          msg.textContent += " 알림은 예약하지 못했어요: " + err.message;
-        }
-      }
+      notes.push(r.created_in ? `노션 '${r.created_in}' 페이지에 할 일 데이터베이스를 만들고 저장했어요.` : "노션에 저장했어요.");
       drawTodos();
     } catch (err) {
-      msg.className = "form-msg err"; msg.textContent = "저장하지 못했어요: " + err.message;
-    } finally {
-      $("todoAdd").disabled = false;
+      ok = false;
+      notes.push("노션에는 저장하지 못했어요: " + err.message);
     }
+    if (at) { // 알림은 노션 저장과 따로: 노션이 실패해도 그 날짜(없으면 오늘) 그 시각에 텔레그램으로
+      const d = day || iso(new Date());
+      try {
+        await api("/home/reminders", { method: "POST", body: JSON.stringify({ title, remind_at: `${d}T${at}:00+09:00` }) });
+        notes.push(`${d.slice(5).replace("-", "/")} ${at}에 텔레그램으로 알려 드릴게요.`);
+        $("todoRemind").value = "";
+      } catch (err) {
+        ok = false;
+        notes.push("알림은 예약하지 못했어요: " + err.message);
+      }
+    }
+    if (notes.length && !notes[0].startsWith("노션에는")) $("todoText").value = "";
+    msg.className = "form-msg " + (ok ? "ok" : "err");
+    msg.textContent = notes.join(" ");
+    $("todoAdd").disabled = false;
   };
   async function toggleTodo(t, cb) {
     cb.disabled = true;
