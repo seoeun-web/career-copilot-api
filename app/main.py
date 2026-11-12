@@ -928,6 +928,27 @@ def home_news(user=Depends(_login_user), keyword: str = Query("", max_length=30)
     return {"keyword": kw, "fetched_at": fetched_at, "total": n, "page": page, "items": (items[start:] + items[:start])[:12]}
 
 
+@app.get("/home/news/google", include_in_schema=False)
+def home_news_google(user=Depends(_login_user), keyword: str = Query("", max_length=30)):
+    """'구글에서 더 찾기' 버튼: 구글 결과 중 네이버 목록에 이미 있는 것(같은 링크·비슷한 제목)은 뺀다. 키워드별 하루 캐시."""
+    from app import google_search
+    kw = " ".join(keyword.split())
+    if not kw:
+        raise HTTPException(422, "키워드가 필요해요")
+    try:
+        found = google_search.search(kw)
+    except src.ApiError as e:
+        log.warning("google search failed: %s", e.kind)
+        why = "구글 검색이 아직 설정되지 않았어요" if "APIFY_TOKEN" in e.detail else f"구글 검색 {e.korean()}"
+        return {"keyword": kw, "items": [], "reason": why}
+    try:
+        naver, _ = NEWS.search_all(kw, 7)
+    except Exception:
+        naver = []
+    items = [g for g in found if not any(g["url"] == n["url"] or NEWS._similar(g["title"], n["title"]) for n in naver)]
+    return {"keyword": kw, "items": items, "reason": "" if items else "구글에서 새로 찾은 기사가 없어요"}
+
+
 class InterestIn(BaseModel):
     keyword: str = Field(min_length=1, max_length=30)
     category: str = Field("tech", pattern=r"^[a-z_]{1,20}$")

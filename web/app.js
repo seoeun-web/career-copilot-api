@@ -330,6 +330,29 @@
     drawInterests();
   }
   $("newsMore").onclick = () => loadNews(newsKw);
+  // 구글 결과는 버튼을 누를 때만 (무료 한도가 서비스 전체 한 달 100회). 네이버 목록 아래에 이어 붙인다
+  $("newsGoogle").onclick = async () => {
+    const kw = newsKw || ($("newsMeta").textContent.match(/'(.+?)'/) || [])[1] || "";
+    if (!kw) return;
+    const btn = $("newsGoogle");
+    btn.disabled = true; btn.textContent = "구글 검색 중…";
+    try {
+      const r = await api("/home/news/google?" + new URLSearchParams({ keyword: kw }));
+      if (!r.items.length) { toast(r.reason || "구글에서 새로 찾은 기사가 없어요"); return; }
+      $("newsList").append(...r.items.map((n) => {
+        const li = document.createElement("li");
+        const a = document.createElement("a"); a.href = n.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = n.title;
+        const meta = document.createElement("div"); meta.className = "news-m"; meta.textContent = [n.press, "Google"].filter(Boolean).join(" · ");
+        const s = document.createElement("div"); s.className = "news-s"; s.textContent = n.summary || "";
+        li.append(a, meta, s);
+        return li;
+      }));
+    } catch (err) {
+      toast("구글 검색을 하지 못했어요: " + err.message);
+    } finally {
+      btn.disabled = false; btn.textContent = "구글에서 더 찾기";
+    }
+  };
   $("newsForm").onsubmit = async (e) => {
     e.preventDefault();
     const kw = $("newsKw").value.trim();

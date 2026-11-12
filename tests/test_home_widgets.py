@@ -181,3 +181,38 @@ def test_news_pages_rotate(monkeypatch):
     assert first(0)[0]["url"] == "u0" and first(1)[0]["url"] == "u3" and len(first(1)) == 5
     monkeypatch.setattr(NEWS, "search_all", lambda kw, days: ([], "now"))
     assert first(3) == []
+
+
+def test_google_results_on_demand_without_naver_duplicates(monkeypatch):
+    import httpx
+    from app import google_search as G
+    from app import sources
+    monkeypatch.setattr(users, "verify_token", lambda t: A)
+    sources._cache.clear()
+    r = c.get("/home/news/google", headers=H, params={"keyword": "AI"}).json()
+    assert r["items"] == [] and "설정되지 않았어요" in r["reason"]  # 토큰이 없으면 안내만
+    monkeypatch.setenv("APIFY_TOKEN", "apify_api_secret")
+    calls = []
+
+    class R:
+        status_code = 201
+        def json(self):
+            return [{"query": "AI 뉴스", "results": [
+                {"position": 1, "title": "청년 AI 교육 확대 발표", "url": "https://n.example/1", "description": "네이버에도 있는 기사"},
+                {"position": 2, "title": "해외 AI 채용 동향", "url": "https://www.etnews.com/2", "description": "  구글에만   있는 기사 "},
+                {"position": 3, "title": "링크 없음", "url": ""}]}]
+
+    def fake_post(url, params=None, headers=None, json=None, timeout=None):
+        calls.append((url, params, headers, json))
+        return R()
+    monkeypatch.setattr(httpx, "post", fake_post)
+    monkeypatch.setattr(NEWS, "search_all", lambda kw, days: ([{"title": "청년 AI 교육 확대 발표", "url": "https://other/1"}], "now"))
+    r = c.get("/home/news/google", headers=H, params={"keyword": "AI"}).json()
+    assert [i["url"] for i in r["items"]] == ["https://www.etnews.com/2"]
+    assert r["items"][0]["summary"] == "구글에만 있는 기사" and r["items"][0]["press"] == "전자신문" and r["items"][0]["source"] == "google"
+    url, params, headers, body = calls[0]
+    assert "apify_api_secret" not in url and "token" not in params and headers["Authorization"] == "Bearer apify_api_secret"
+    assert body["keyword"] == "AI 뉴스" and body["tbs"] == "qdr:w"
+    c.get("/home/news/google", headers=H, params={"keyword": "ai"})
+    assert len(calls) == 1  # 같은 키워드는 하루 캐시: 무료 한도를 아낀다
+    assert G._results([{"searchResults": '[{"title": "t", "url": "https://x"}]'}]) == [{"title": "t", "url": "https://x"}]
