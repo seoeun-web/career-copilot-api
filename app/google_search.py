@@ -74,14 +74,12 @@ def search(keyword: str, model: str | None = None) -> tuple[list[dict], str]:
         raise ApiError("timeout", f"구글 검색이 {TIMEOUT}초 안에 끝나지 않음")
     except httpx.HTTPError as e:
         raise ApiError("server", f"연결 실패 ({type(e).__name__})")
-    if r.status_code in (401, 403):
-        raise ApiError("auth", f"HTTP {r.status_code}")
     if r.status_code != 200:
         try:  # 구글 오류 문구 (모델 이름·한도 등, 비밀값 없음)
             why = ((r.json() or {}).get("error") or {}).get("message", "")
         except ValueError:
             why = ""
-        raise ApiError("server", f"HTTP {r.status_code} {why[:150]}".strip())
+        raise ApiError("auth" if r.status_code in (401, 403) else "server", f"HTTP {r.status_code} {why[:150]}".strip())
     try:
         return _parse(r.json())
     except (ValueError, AttributeError, TypeError):

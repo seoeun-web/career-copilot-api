@@ -101,7 +101,14 @@ def health_keys(search: bool = Query(False, description="true면 구글 검색(G
     else:
         try:
             r = httpx.get("https://generativelanguage.googleapis.com/v1beta/models", headers={"x-goog-api-key": tok}, timeout=10)
-            out["gemini"] = "ok" if r.status_code == 200 else f"HTTP {r.status_code}"
+            if r.status_code == 200:
+                out["gemini"] = "ok"
+            else:
+                try:  # 구글 오류 문구 (키 삭제·노출 차단·결제 등 이유, 비밀값 없음)
+                    why = ((r.json() or {}).get("error") or {}).get("message", "")
+                except ValueError:
+                    why = ""
+                out["gemini"] = f"HTTP {r.status_code} {why[:160]}".strip()
         except httpx.HTTPError as e:
             out["gemini"] = type(e).__name__
     try:
