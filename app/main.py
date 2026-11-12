@@ -822,6 +822,134 @@ def agent_chat(body: ChatIn, user=Depends(_login_user)):
     return {"answer": d.get("answer", ""), "conversation_id": d.get("conversation_id", "")}
 
 
+# ======================= 사용자별 노션 도구 (Dify 에이전트용) =======================
+# 누구의 노션인지는 agent_token(서버가 서명한 1시간짜리 토큰)으로만 정한다. Dify에서는 이 파라미터를
+# LLM이 채우지 않도록 시작 변수 agent_token으로 고정해 둔다. 서명을 서버가 확인하므로 지어낸 값은 통과하지 못한다.
+AGENT_TOKEN_DESC = "사용자 확인용 토큰. Dify에서 시작 변수 agent_token으로 고정 (LLM이 채우지 않음)"
+NOT_CONNECTED = {"status": "not_connected",
+                 "reason": "이 사용자는 노션을 연결하지 않았습니다. 홈페이지(https://career-copilot-api.vercel.app/)에서 '노션 연결'을 먼저 하라고 안내하세요."}
+
+
+def _agent_notion(agent_token: str):
+    """(User, 노션 토큰) 또는 (None, 실패 응답)."""
+    from app import notion_connect as nc
+    from app import users
+    try:
+        user = users.verify_agent_token(agent_token or "")
+    except users.UserError as e:
+        raise HTTPException(401, e.message)
+    try:
+        return user, nc.token_for(user), None
+    except users.UserError as e:
+        if e.status == 409:
+            return user, None, NOT_CONNECTED
+        raise HTTPException(e.status, e.message)
+
+
+def _notion_call(fn, *args, **kw) -> dict:
+    """노션 템플릿 모듈 호출 → 응답. 입력 오류·노션 오류는 status로 돌려 LLM이 사용자에게 설명하게 한다."""
+    from app import notion_templates as nt
+    try:
+        return {"status": "ok", "reason": "", **fn(*args, **kw)}
+    except nt.InputError as e:
+        return {"status": "invalid", "reason": str(e)}
+    except nt.NotionError as e:
+        if e.status in (401, 403, 404):
+            return {"status": "no_access", "reason": "노션에서 이 페이지·데이터베이스에 접근할 수 없습니다. 노션 연결 때 허용한 페이지인지 확인하라고 안내하세요."}
+        return {"status": "notion_error", "reason": f"노션 오류 (HTTP {e.status}): {e.message[:200]}"}
+
+
+@app.get("/notion/templates", dependencies=[Depends(require_key)], operation_id="notion_templates",
+         summary="노션 템플릿 목록 (자격증 준비, 프로젝트 회고, 시험 일정 관리, 주간 계획)")
+def notion_templates_list():
+    """사용자가 노션에 정리 페이지를 만들고 싶어 할 때 먼저 호출. 템플릿마다 id, 이름, 설명, 입력값(name, label, required), 미리보기."""
+    from app import notion_templates as nt
+    return {"status": "ok", "reason": "", "items": nt.list_templates()}
+
+
+@app.get("/notion/pages", dependencies=[Depends(require_key)], operation_id="notion_pages",
+         summary="사용자 노션에서 저장 위치로 쓸 수 있는 페이지 찾기")
+def notion_pages(agent_token: str = Query(..., description=AGENT_TOKEN_DESC),
+                 query: str = Query("", max_length=100, description="페이지 제목 검색어. 비우면 최근 페이지")):
+    """사용자가 노션 연결 때 허용한 페이지 중에서 찾는다 (최대 20개). notion_create의 parent_page_id로 쓴다."""
+    from app import notion_templates as nt
+    _, token, fail = _agent_notion(agent_token)
+    if fail:
+        return fail
+
+    def search():
+        found = nt.request(token, "POST", "/search", {"query": query, "page_size": 20,
+                                                      "filter": {"property": "object", "value": "page"}})
+        items = []
+        for p in found.get("results", []):
+            title = next((nt._plain(v.get("title")) for v in (p.get("properties") or {}).values()
+                          if v.get("type") == "title"), "")
+            if p.get("parent", {}).get("type") in ("data_source_id", "database_id"):
+                continue  # 데이터베이스 행은 저장 위치가 아님
+            items.append({"page_id": p["id"], "title": title or "(제목 없음)", "url": p.get("url")})
+        return {"items": items}
+    r = _notion_call(search)
+    if r["status"] == "ok" and not r["items"]:
+        r["reason"] = "찾은 페이지가 없습니다. 노션 연결 때 페이지를 하나도 허용하지 않았을 수 있습니다."
+    return r
+
+
+class NotionCreateIn(BaseModel):
+    agent_token: str = Field(description=AGENT_TOKEN_DESC)
+    template_id: str = Field(description="notion_templates의 id (예: cert-prep)")
+    inputs: dict[str, Any] = Field(default_factory=dict, description='템플릿 입력값 {"필드 name": 값}. 날짜는 YYYY-MM-DD')
+    parent_page_id: str = Field(description="만들 위치 (notion_pages의 page_id)")
+
+
+@app.post("/notion/create", dependencies=[Depends(require_key)], operation_id="notion_create",
+          summary="사용자 노션에 템플릿 페이지 만들기 (페이지 + 인라인 데이터베이스 + 달력·보드 보기)")
+def notion_create(body: NotionCreateIn):
+    """만들기 전에 템플릿과 위치를 사용자에게 확인받을 것. 결과의 page_url을 사용자에게 보여 주고, manual_steps가 있으면 그대로 안내."""
+    from app import notion_templates as nt
+    _, token, fail = _agent_notion(body.agent_token)
+    return fail or _notion_call(nt.create, token, body.template_id, body.inputs, body.parent_page_id)
+
+
+@app.get("/notion/read", dependencies=[Depends(require_key)], operation_id="notion_read",
+         summary="사용자 노션 페이지의 블록 목록 또는 데이터베이스 행 목록 읽기")
+def notion_read(agent_token: str = Query(..., description=AGENT_TOKEN_DESC),
+                page_id: str = Query("", description="페이지 → blocks {index, block_id, type, preview}"),
+                database_id: str = Query("", description="데이터베이스 → rows {index, row_id, values}")):
+    """notion_edit 전에 호출해 block_id·row_id를 얻는다. 둘 중 하나만 넣을 것."""
+    from app import notion_templates as nt
+    _, token, fail = _agent_notion(agent_token)
+    return fail or _notion_call(nt.read, token, page_id=page_id or None, database_id=database_id or None)
+
+
+class NotionEditIn(BaseModel):
+    agent_token: str = Field(description=AGENT_TOKEN_DESC)
+    action: str = Field(description="update_block | delete_blocks | add_row | update_row")
+    page_id: str = Field("", description="update_block·delete_blocks: 대상 페이지")
+    database_id: str = Field("", description="add_row·update_row: 대상 데이터베이스")
+    block_id: str = Field("", description="update_block: notion_read의 block_id")
+    block_ids: list[str] = Field(default_factory=list, description="delete_blocks: 지울 block_id 목록 (최대 20)")
+    row_id: str = Field("", description="update_row: notion_read의 row_id")
+    text: str | None = Field(None, description="update_block: 새 글")
+    checked: bool | None = Field(None, description="update_block: to_do 체크 상태")
+    values: dict[str, Any] = Field(default_factory=dict, description='add_row·update_row: {"속성 이름": 값}')
+
+
+@app.post("/notion/edit", dependencies=[Depends(require_key)], operation_id="notion_edit",
+          summary="사용자 노션 블록 수정·삭제, 데이터베이스 행 추가·수정")
+def notion_edit(body: NotionEditIn):
+    """수정·삭제 전에 사용자 확인을 받을 것. block_id·row_id는 notion_read 결과의 것만 쓰고, 서버가 그 페이지·DB 소속인지 확인한다.
+    결과의 before(수정 전 내용)로 되돌릴 수 있다."""
+    from app import notion_templates as nt
+    _, token, fail = _agent_notion(body.agent_token)
+    if fail:
+        return fail
+    if len(body.block_ids) > 20:
+        return {"status": "invalid", "reason": "한 번에 최대 20개까지 지울 수 있습니다"}
+    return _notion_call(nt.edit, token, body.action, page_id=body.page_id or None, database_id=body.database_id or None,
+                        block_id=body.block_id or None, block_ids=body.block_ids or None, row_id=body.row_id or None,
+                        text=body.text, checked=body.checked, values=body.values or None)
+
+
 # ======================= OpenAPI: Dify 가져오기 호환 =======================
 def _dify_openapi():
     """선택 파라미터의 anyOf [X, null]을 type: X 하나로 펴서 Dify가 파라미터 타입을 읽을 수 있게 한다."""

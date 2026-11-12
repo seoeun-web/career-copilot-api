@@ -119,5 +119,6 @@ def test_changed_key_asks_to_reconnect(db, monkeypatch):
     assert e.value.status == 409
 
 
-def test_notion_routes_not_in_dify_openapi():
-    assert "/notion/" not in TestClient(app).get("/openapi.json").text
+def test_notion_connect_routes_not_in_dify_openapi():
+    spec = TestClient(app).get("/openapi.json").text
+    assert all(p not in spec for p in ('"/notion/connect"', '"/notion/callback"', '"/notion/connection"'))
