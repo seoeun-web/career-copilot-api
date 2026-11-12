@@ -167,3 +167,17 @@ def test_todo_db_found_again_after_reconnect(notion):
         assert ("POST", "/databases") not in f.calls
     finally:
         ntm.request = f
+
+
+def test_news_pages_rotate(monkeypatch):
+    """누를 때마다(page+1) 다음 12건, 끝나면 처음부터. 12건 이하면 순서만 바뀐다."""
+    monkeypatch.setattr(users, "verify_token", lambda t: A)
+    monkeypatch.setattr(users, "list_rows", lambda u, kind: [])
+    monkeypatch.setattr(NEWS, "search_all", lambda kw, days: ([{"title": f"t{i}", "url": f"u{i}"} for i in range(30)], "now"))
+    first = lambda p: c.get("/home/news", headers=H, params={"page": p}).json()["items"]
+    assert [i["url"] for i in first(0)][:2] == ["u0", "u1"] and first(1)[0]["url"] == "u12" and first(2)[0]["url"] == "u24"
+    assert len(first(2)) == 12 and first(2)[-1]["url"] == "u5"  # 끝을 넘으면 처음부터 채운다
+    monkeypatch.setattr(NEWS, "search_all", lambda kw, days: ([{"title": f"t{i}", "url": f"u{i}"} for i in range(5)], "now"))
+    assert first(0)[0]["url"] == "u0" and first(1)[0]["url"] == "u3" and len(first(1)) == 5
+    monkeypatch.setattr(NEWS, "search_all", lambda kw, days: ([], "now"))
+    assert first(3) == []

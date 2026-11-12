@@ -102,6 +102,7 @@
   function go(name, push) {
     if (name === "assistant") { setChatOpen($("chatPanel").hidden); return; }
     if (name === "schedule") { name = "overview"; setSub("calendar"); } // 예전 주소
+    if (name === "news" && push !== false && $("newsList").children.length) loadNews(newsKw); // 뉴스 메뉴를 누를 때마다 다른 묶음
     if (!TITLES[name]) name = "home";
     document.querySelectorAll("[data-view]").forEach((v) => { v.hidden = v.dataset.view !== name; });
     document.querySelectorAll(".nav-item[data-nav]").forEach((n) => {
@@ -274,15 +275,17 @@
 
   // ---------- 최신 뉴스 ----------
   let newsKw = "", interests = [];
+  let newsPage = -1; // 누를 때마다 다음 묶음 (같은 키워드면 다음 페이지, 다른 키워드면 처음부터)
   async function loadNews(keyword) {
+    newsPage = (keyword || "") === newsKw ? newsPage + 1 : 0;
     newsKw = keyword || "";
     const list = $("newsList");
     list.replaceChildren(Object.assign(document.createElement("li"), { className: "news-empty", textContent: "불러오는 중…" }));
     try {
-      const q = new URLSearchParams(keyword ? { keyword } : {});
+      const q = new URLSearchParams({ page: newsPage, ...(keyword ? { keyword } : {}) });
       const r = await api("/home/news?" + q);
       drawInterests(r.keyword);
-      $("newsMeta").textContent = `'${r.keyword}' · 최근 7일`;
+      $("newsMeta").textContent = `'${r.keyword}' · 최근 7일 ${r.total || 0}건`;
       if (!r.items.length) {
         list.replaceChildren(Object.assign(document.createElement("li"), { className: "news-empty", textContent: r.reason || "최근 7일 동안 맞는 기사가 없어요. 다른 키워드로 찾아보세요." }));
         return;
@@ -326,6 +329,7 @@
     try { interests = (await api("/home/interests")).items; } catch (err) { interests = []; }
     drawInterests();
   }
+  $("newsMore").onclick = () => loadNews(newsKw);
   $("newsForm").onsubmit = async (e) => {
     e.preventDefault();
     const kw = $("newsKw").value.trim();

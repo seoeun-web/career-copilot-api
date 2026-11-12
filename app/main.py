@@ -907,8 +907,9 @@ def agent_chat(body: ChatIn, user=Depends(_login_user)):
 
 # ======================= 홈 화면: 최신 뉴스, 할 일(사용자 노션) =======================
 @app.get("/home/news", include_in_schema=False)
-def home_news(user=Depends(_login_user), keyword: str = Query("", max_length=30)):
-    """키워드를 안 주면 사용자의 첫 관심 분야, 그것도 없으면 '취업'. 최근 7일, 분류(기술·정책·트렌드) 구분 없이 한 목록, 중복 제외, 12건."""
+def home_news(user=Depends(_login_user), keyword: str = Query("", max_length=30), page: int = Query(0, ge=0, le=1000)):
+    """키워드를 안 주면 사용자의 첫 관심 분야, 그것도 없으면 '취업'. 최근 7일, 분류(기술·정책·트렌드) 구분 없이 한 목록, 중복 제외.
+    page마다 다음 12건 (끝나면 처음부터). 12건 이하면 시작 위치만 돌려 순서가 바뀌게 한다."""
     from app import users
     kw = " ".join(keyword.split())
     if not kw:
@@ -922,7 +923,9 @@ def home_news(user=Depends(_login_user), keyword: str = Query("", max_length=30)
     except Exception as e:  # 뉴스가 안 돼도 홈 화면은 떠야 한다
         log.warning("home news failed: %s", type(e).__name__)
         return {"keyword": kw, "items": [], "reason": "뉴스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요"}
-    return {"keyword": kw, "fetched_at": fetched_at, "items": items[:12]}
+    n = len(items)
+    start = (page * (12 if n > 12 else 3)) % n if n else 0
+    return {"keyword": kw, "fetched_at": fetched_at, "total": n, "page": page, "items": (items[start:] + items[:start])[:12]}
 
 
 class InterestIn(BaseModel):
