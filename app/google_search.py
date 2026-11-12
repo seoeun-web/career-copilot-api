@@ -48,7 +48,7 @@ def search(keyword: str) -> list[dict]:
         try:
             r = httpx.post(ACTOR_URL, params={"timeout": TIMEOUT}, timeout=TIMEOUT + 10,
                            headers={"Authorization": f"Bearer {token}"},
-                           json={"keyword": f"{keyword} 뉴스", "limit": "10", "gl": "kr", "hl": "ko", "lr": "lang_ko", "tbs": "qdr:w"})
+                           json={"keyword": f"{keyword} 뉴스", "limit": "10", "gl": "KR", "hl": "ko", "lr": "lang_ko", "tbs": "qdr:w"})
         except httpx.TimeoutException:
             raise ApiError("timeout", f"구글 검색이 {TIMEOUT}초 안에 끝나지 않음")
         except httpx.HTTPError as e:
