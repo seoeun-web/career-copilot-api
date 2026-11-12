@@ -89,7 +89,8 @@ def health_upstream():
 
 
 @app.get("/health/keys", include_in_schema=False, dependencies=[Depends(require_key)])
-def health_keys(search: bool = Query(False, description="true면 구글 검색(Gemini)을 실제로 1회 해서 결과를 읽는지 확인")):
+def health_keys(search: bool = Query(False, description="true면 구글 검색(Gemini)을 실제로 1회 해서 결과를 읽는지 확인"),
+                model: str = Query("", max_length=60, pattern=r"^[a-z0-9.\-]*$", description="시험할 Gemini 모델 (비우면 기본)")):
     """배포 서버의 외부 키가 실제로 통하는지 (값은 돌려주지 않음). Gemini는 모델 목록 조회라 검색 횟수를 쓰지 않는다.
     Vercel의 민감 변수는 env pull로 실제 값을 볼 수 없어서, 확인은 서버 안에서만 할 수 있다."""
     import httpx
@@ -111,7 +112,7 @@ def health_keys(search: bool = Query(False, description="true면 구글 검색(G
     if search:
         from app import google_search
         try:
-            found, suggestions = google_search.search("취업")
+            found, suggestions = google_search.search("취업", model or None)
             out["google_results"] = len(found)
             out["google_first"] = {k: found[0][k] for k in ("title", "press", "published_at", "url")} if found else None
             out["google_suggestions"] = bool(suggestions)

@@ -61,14 +61,14 @@ def _parse(data: dict) -> tuple[list[dict], str]:
     return items, suggestions
 
 
-def search(keyword: str) -> tuple[list[dict], str]:
+def search(keyword: str, model: str | None = None) -> tuple[list[dict], str]:
     key = os.environ.get("GEMINI_API_KEY", "")
     if not key:
         raise ApiError("auth", "서버에 GEMINI_API_KEY가 설정되지 않음")
     try:
         r = httpx.post(API, timeout=TIMEOUT,
                        headers={"x-goog-api-key": key, "Content-Type": "application/json", "Api-Revision": API_REVISION},
-                       json={"model": os.environ.get("GEMINI_MODEL") or DEFAULT_MODEL,
+                       json={"model": model or os.environ.get("GEMINI_MODEL") or DEFAULT_MODEL,
                              "input": PROMPT.format(kw=keyword), "tools": [{"type": "google_search"}]})
     except httpx.TimeoutException:
         raise ApiError("timeout", f"구글 검색이 {TIMEOUT}초 안에 끝나지 않음")
