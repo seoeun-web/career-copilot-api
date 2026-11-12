@@ -10,7 +10,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Security
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Security
 from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
@@ -689,6 +689,63 @@ def training_search(
         return _tresp("no_result", reason + " 대면 과정이 없습니다. offline_only를 끄거나 지역을 넓혀 보세요.", query,
                       truncated=not scanned_all)
     return _tresp("ok", reason, query, results, truncated=not scanned_all)
+
+
+# ======================= 노션 연결 (홈페이지 전용, Dify 도구 아님) =======================
+def _login_user(authorization: str | None = Header(None)):
+    """홈페이지 로그인 사용자: Authorization: Bearer <Supabase 로그인 토큰>."""
+    from app import users
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(401, "로그인이 필요함 (Authorization: Bearer <로그인 토큰>)")
+    try:
+        return users.verify_token(authorization[7:].strip())
+    except users.UserError as e:
+        raise HTTPException(e.status, e.message)
+
+
+def _notion(fn, *args):
+    from app import users
+    try:
+        return fn(*args)
+    except users.UserError as e:
+        raise HTTPException(e.status, e.message)
+
+
+@app.get("/notion/connect", include_in_schema=False)
+def notion_connect(user=Depends(_login_user)):
+    """노션 연결 시작: 이 주소로 이동하면 노션 권한 허용 화면이 뜬다 (10분 안에 완료)."""
+    from app import notion_connect as nc
+    return {"authorize_url": _notion(nc.authorize_url, user)}
+
+
+@app.get("/notion/callback", include_in_schema=False)
+def notion_callback(code: str | None = None, state: str | None = None, error: str | None = None):
+    """노션이 돌려보내는 주소. 결과는 HOME_URL?notion=connected|cancelled|error 로 알린다 (토큰은 URL에 싣지 않음)."""
+    from fastapi.responses import RedirectResponse
+    from app import notion_connect as nc
+    from app import users
+    home = os.environ.get("HOME_URL", "/")
+    if error or not code or not state:  # 사용자가 노션 화면에서 취소한 경우 등
+        return RedirectResponse(f"{home}?notion=cancelled", status_code=302)
+    try:
+        nc.exchange_code(code, state)
+    except users.UserError as e:
+        log.warning("notion oauth callback failed: %s", e.message)
+        return RedirectResponse(f"{home}?notion=error", status_code=302)
+    return RedirectResponse(f"{home}?notion=connected", status_code=302)
+
+
+@app.get("/notion/connection", include_in_schema=False)
+def notion_connection(user=Depends(_login_user)):
+    from app import notion_connect as nc
+    return _notion(nc.status, user)
+
+
+@app.delete("/notion/connection", include_in_schema=False)
+def notion_disconnect(user=Depends(_login_user)):
+    from app import notion_connect as nc
+    _notion(nc.disconnect, user)
+    return {"connected": False}
 
 
 # ======================= OpenAPI: Dify 가져오기 호환 =======================

@@ -36,6 +36,13 @@ curl -H "X-API-Key: <SERVER_API_KEY 값>" "http://localhost:8000/training/search
 | `SERVER_API_KEY` | ✅ | ✅ | — | 이 서버 접근 키. 요청 헤더 `X-API-Key`. 없으면 모든 요청이 503 |
 | `PUBLIC_BASE_URL` | 터널 쓸 때 | ✅ | — | `/openapi.json`의 `servers` 주소. 예: `https://<프로젝트>.vercel.app` |
 | `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` | ✅ | ✅ | — | 네이버 **NCP API HUB** 검색 Application 키 (developers.naver.com 키 아님). `/news/search`용 |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY` | ✅ | ✅ | — | 홈페이지 로그인 확인. anon 키는 브라우저에 줘도 되는 공개 키 |
+| `SUPABASE_SERVICE_ROLE_KEY` | ✅ | ✅ | — | 서버 전용(RLS 우회). 브라우저·Dify에 절대 넣지 않음. `notion_connections`는 이 키로만 접근 |
+| `NOTION_OAUTH_CLIENT_ID`, `NOTION_OAUTH_CLIENT_SECRET` | ✅ | ✅ | — | 노션 **공개 통합**(OAuth) 값. 사용자별 노션 연결 `/notion/connect` |
+| `NOTION_OAUTH_REDIRECT_URI` | ✅ | ✅ | — | 노션에 등록한 Redirect URI와 똑같이: `https://<프로젝트>.vercel.app/notion/callback` |
+| `NOTION_TOKEN_KEY` | ✅ | ✅ | — | 사용자 노션 토큰 암호화 키(Fernet). 바꾸면 모든 사용자가 노션을 다시 연결해야 함 |
+| `AGENT_TOKEN_SECRET` | ✅ | ✅ | — | 노션 연결 state·Dify용 사용자 토큰 서명 비밀값 (임의의 긴 문자열) |
+| `HOME_URL` | ✅ | ✅ | — | 노션 연결 후 돌아갈 홈페이지 주소 (`?notion=connected|cancelled|error`가 붙음) |
 
 `.env`는 `.gitignore`·`.vercelignore`에 포함되어 있습니다.
 
