@@ -80,7 +80,7 @@
     $("chatPanel").hidden = !open;
     document.body.classList.toggle("chat-open", open);
     document.querySelector('.nav-item[data-nav="assistant"]').setAttribute("aria-expanded", String(open));
-    if (!open) setWide(false);
+    setWide(open); // 대화는 처음부터 큰 화면으로 연다 (작게 보기는 버튼으로)
     if (open) setTimeout(() => $("queryInput").focus(), 0);
   }
   function setWide(on) {
@@ -393,8 +393,8 @@
       const r = await api("/agent/chat", { method: "POST", body: JSON.stringify({ query: q, conversation_id: conversationId }) });
       conversationId = r.conversation_id || conversationId;
       $("setConv").textContent = conversationId ? "진행 중" : "없음";
-      b.classList.remove("thinking-text");
-      b.textContent = r.answer || "(빈 답변)";
+      b.className = "bubble md";
+      b.replaceChildren(window.renderMarkdown ? renderMarkdown(r.answer || "(빈 답변)") : document.createTextNode(r.answer || "(빈 답변)"));
     } catch (err) {
       b.className = "bubble error";
       b.textContent = err.message;

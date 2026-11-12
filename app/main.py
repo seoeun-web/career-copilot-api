@@ -754,7 +754,8 @@ def notion_disconnect(user=Depends(_login_user)):
 # ======================= 홈페이지 (같은 주소에서 서빙 → CORS 불필요, Dify 도구 아님) =======================
 WEB = ROOT / "web"
 _PAGES = {"/": "index.html", "/privacy": "privacy.html", "/terms": "terms.html"}
-_ASSETS = {"base.css": "text/css", "style.css": "text/css", "app.js": "text/javascript"}
+_ASSETS = {"base.css": "text/css", "style.css": "text/css", "app.js": "text/javascript", "md.js": "text/javascript"}
+_VENDOR = {"marked.umd.js", "purify.min.js"}  # web/vendor/: 버전 고정 사본 (marked 18.1.2, DOMPurify 3.4.17)
 _MASCOTS = {"avatar", "greet", "thinking", "alert", "sleepy"}
 
 
@@ -779,6 +780,14 @@ def web_asset(name: str):
     if name not in _ASSETS:  # 정해진 파일만: 경로 조작으로 다른 파일을 읽지 못하게
         raise HTTPException(404, "없는 파일")
     return FileResponse(WEB / name, media_type=_ASSETS[name], headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/web/vendor/{name}", include_in_schema=False)
+def web_vendor(name: str):
+    from fastapi.responses import FileResponse
+    if name not in _VENDOR:
+        raise HTTPException(404, "없는 파일")
+    return FileResponse(WEB / "vendor" / name, media_type="text/javascript", headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/web/mascot/{name}.svg", include_in_schema=False)
