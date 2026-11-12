@@ -89,7 +89,7 @@ def health_upstream():
 
 
 @app.get("/health/keys", include_in_schema=False, dependencies=[Depends(require_key)])
-def health_keys():
+def health_keys(search: bool = Query(False, description="true면 구글 검색을 실제로 1회 해서 결과를 읽는지 확인 (무료 한도 1회 사용)")):
     """배포 서버의 외부 키가 실제로 통하는지 (값은 돌려주지 않음). Apify는 계정 조회라 검색 횟수를 쓰지 않는다.
     Vercel의 민감 변수는 env pull로 실제 값을 볼 수 없어서, 확인은 서버 안에서만 할 수 있다."""
     import httpx
@@ -108,6 +108,14 @@ def health_keys():
         out["naver"] = "ok"
     except src.ApiError as e:
         out["naver"] = e.korean()
+    if search:
+        from app import google_search
+        try:
+            found = google_search.search("취업")
+            out["google_results"] = len(found)
+            out["google_first"] = found[0]["title"][:60] if found else None
+        except src.ApiError as e:
+            out["google_results"] = e.korean()
     return out
 
 
