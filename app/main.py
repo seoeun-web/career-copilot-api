@@ -851,6 +851,31 @@ class ChatIn(BaseModel):
     conversation_id: str = Field("", max_length=100)
 
 
+def _notion_context(user) -> str:
+    """새 대화 첫 메시지에 붙이는 한 줄: 지금 노션 연결 상태와 허용된 페이지 제목. 다시 연결하면 화면이 새 대화로 시작하므로
+    에이전트가 예전 연결 상태를 기억해 틀리게 답하지 않는다. 실패하면 붙이지 않는다 (대화는 계속)."""
+    from app import notion_connect as nc
+    from app import notion_templates as nt
+    try:
+        st = nc.status(user)
+        if not st["connected"]:
+            return ("[시스템 참고, 사용자 요청 아님] 이 사용자는 노션을 연결하지 않았다. 노션 작업을 부탁하면 "
+                    "홈페이지 왼쪽 '노션' 메뉴에서 연결하라고 안내할 것.")
+        found = nt.request(nc.token_for(user), "POST", "/search", {"page_size": 20, "filter": {"property": "object", "value": "page"}})
+        titles = []
+        for p in found.get("results", []):
+            if (p.get("parent") or {}).get("type") in ("data_source_id", "database_id"):
+                continue  # 데이터베이스 행은 빼고 페이지만
+            t = next((nt._plain(v.get("title")) for v in (p.get("properties") or {}).values() if v.get("type") == "title"), "")
+            titles.append((t or "(제목 없음)")[:40])
+    except Exception as e:  # 노션·DB 오류여도 대화는 막지 않는다
+        log.warning("notion context skipped: %s", type(e).__name__)
+        return ""
+    pages = ", ".join(f"'{t}'" for t in titles[:15]) or "없음"
+    return (f"[시스템 참고, 사용자 요청 아님] 노션 연결됨 (워크스페이스 '{st.get('workspace_name') or '이름 없음'}'). "
+            f"허용된 페이지: {pages}. 노션 내용이 필요하면 notion_pages·notion_read 도구로 지금 읽을 것 (예전 대화의 노션 상태는 무시).")
+
+
 @app.post("/agent/chat", include_in_schema=False)
 def agent_chat(body: ChatIn, user=Depends(_login_user)):
     """홈페이지 대화 → Dify Chatflow. 누구의 요청인지는 서버가 서명한 agent_token을 inputs로 넣어 알린다
@@ -861,9 +886,13 @@ def agent_chat(body: ChatIn, user=Depends(_login_user)):
     if not base or not key:
         raise HTTPException(503, "에이전트가 아직 연결되지 않았어요 (서버에 DIFY_API_BASE·DIFY_API_KEY 설정 필요)")
     token, _ = _notion(users.make_agent_token, user)
+    query = body.query
+    if not body.conversation_id:  # 새 대화 첫 메시지에만 (메시지마다 노션을 검색하지 않게)
+        ctx = _notion_context(user)
+        query = f"{ctx}\n\n{body.query}" if ctx else body.query
     try:
         r = httpx.post(f"{base}/chat-messages", timeout=90, headers={"Authorization": f"Bearer {key}"},
-                       json={"query": body.query, "inputs": {"agent_token": token}, "response_mode": "blocking",
+                       json={"query": query, "inputs": {"agent_token": token}, "response_mode": "blocking",
                              "conversation_id": body.conversation_id, "user": user.id})
     except httpx.HTTPError:
         raise HTTPException(503, "에이전트 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요")

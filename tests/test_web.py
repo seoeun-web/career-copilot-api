@@ -97,3 +97,35 @@ def test_agent_chat_not_configured_then_relays(monkeypatch):
     assert "app-dify-secret" not in r.text
     assert c.post("/agent/chat", json={"query": "x"}).status_code == 401
     assert c.post("/agent/chat", headers=H, json={"query": ""}).status_code == 422
+
+
+def test_new_chat_tells_agent_current_notion(monkeypatch):
+    """새 대화 첫 메시지에만 지금 노션 연결 상태·허용 페이지를 붙인다 (다시 연결한 노션을 에이전트가 바로 알게)."""
+    from app import notion_connect as nc
+    from app import notion_templates as nt
+    import httpx
+    monkeypatch.setenv("DIFY_API_BASE", "https://dify.example.invalid/v1")
+    monkeypatch.setenv("DIFY_API_KEY", "k")
+    sent = []
+
+    class R:
+        status_code = 200
+        def json(self):
+            return {"answer": "ok", "conversation_id": "conv-1"}
+    monkeypatch.setattr(httpx, "post", lambda url, headers=None, json=None, **kw: sent.append(json["query"]) or R())
+    monkeypatch.setattr(nc, "status", lambda u: {"connected": True, "workspace_name": "새 워크스페이스"})
+    monkeypatch.setattr(nc, "token_for", lambda u: "ntn_x")
+    monkeypatch.setattr(nt, "request", lambda tok, m, path, body=None: {"results": [
+        {"parent": {"type": "workspace"}, "properties": {"t": {"type": "title", "title": [{"plain_text": "공부 노트"}]}}},
+        {"parent": {"type": "data_source_id"}, "properties": {"t": {"type": "title", "title": [{"plain_text": "행"}]}}}]})
+    c.post("/agent/chat", headers=H, json={"query": "내 노트 요약해줘"})
+    assert "노션 연결됨" in sent[0] and "새 워크스페이스" in sent[0] and "'공부 노트'" in sent[0] and "'행'" not in sent[0]
+    assert sent[0].endswith("내 노트 요약해줘")
+    c.post("/agent/chat", headers=H, json={"query": "다음", "conversation_id": "conv-1"})
+    assert sent[1] == "다음"  # 이어지는 메시지에는 붙이지 않는다
+    monkeypatch.setattr(nc, "status", lambda u: {"connected": False})
+    c.post("/agent/chat", headers=H, json={"query": "노션에 써줘"})
+    assert "연결하지 않았다" in sent[2]
+    monkeypatch.setattr(nc, "status", lambda u: (_ for _ in ()).throw(RuntimeError("db down")))
+    c.post("/agent/chat", headers=H, json={"query": "안녕"})
+    assert sent[3] == "안녕"  # 노션 확인이 실패해도 대화는 그대로

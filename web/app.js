@@ -414,6 +414,7 @@
   $("notionDisconnect").onclick = async () => {
     if (!confirm("노션 연결을 해제할까요? 노션 쪽 권한까지 없애려면 노션 설정 → 연결에서도 해제하세요.")) return;
     try { await api("/notion/connection", { method: "DELETE" }); toast("노션 연결을 해제했어요"); } catch (err) { toast(err.message); }
+    resetChat(); // 에이전트가 예전 노션 상태로 답하지 않게 새 대화로
     loadNotion();
   };
 
