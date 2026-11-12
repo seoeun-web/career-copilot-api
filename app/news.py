@@ -22,7 +22,7 @@ from app.sources import KST, ApiError, cached
 NEWS_URL = "https://naverapihub.apigw.ntruss.com/search/v1/news"
 CONFIG = json.loads((Path(__file__).resolve().parent.parent / "config" / "news_categories.json").read_text(encoding="utf-8"))
 CATEGORIES: dict = CONFIG["categories"]
-SUMMARY_MAX = 120
+SUMMARY_MAX = 300  # 네이버 요약문은 대개 이보다 짧아 그대로 나간다
 SIMILAR = 0.85
 EXCLUDED_HOST = re.compile(r"(?:^|\.)(entertain|sports)\.")  # 네이버 연예·스포츠 모음 (언론사 아님)
 TAG = re.compile(r"<[^>]+>")
@@ -111,6 +111,24 @@ def normalize(raw: list[dict], keyword: str, days: int, now: datetime, category:
                     "summary": summary if len(summary) <= SUMMARY_MAX else summary[:SUMMARY_MAX - 1] + "…",
                     "category": category})
     return sorted(out, key=lambda x: x["published_at"], reverse=True)
+
+
+def _similar(a: str, b: str) -> bool:
+    return difflib.SequenceMatcher(None, re.sub(r"\s+", "", a.lower()), re.sub(r"\s+", "", b.lower())).ratio() >= SIMILAR
+
+
+def search_all(keyword: str, days: int) -> tuple[list[dict], str]:
+    """모든 분류를 합친 한 목록 (홈 화면용). 분류마다 1시간 캐시된 결과를 모아 같은 링크·비슷한 제목(≥0.85)은 하나만, 최신순."""
+    merged, fetched_at = [], ""
+    for cat in CATEGORIES:
+        items, fetched_at, _ = search(keyword, cat, days)
+        merged += items
+    out = []
+    for it in sorted(merged, key=lambda x: x["published_at"], reverse=True):
+        if any(it["url"] == o["url"] or _similar(it["title"], o["title"]) for o in out):
+            continue
+        out.append({k: v for k, v in it.items() if k != "category"})
+    return out, fetched_at
 
 
 def search(keyword: str, category: str, days: int, now: datetime | None = None) -> tuple[list[dict], str, bool]:

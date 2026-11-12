@@ -273,23 +273,14 @@
   }
 
   // ---------- 최신 뉴스 ----------
-  let newsCat = "tech", newsKw = "", interests = [];
+  let newsKw = "", interests = [];
   async function loadNews(keyword) {
     newsKw = keyword || "";
     const list = $("newsList");
     list.replaceChildren(Object.assign(document.createElement("li"), { className: "news-empty", textContent: "불러오는 중…" }));
     try {
-      const q = new URLSearchParams({ category: newsCat, ...(keyword ? { keyword } : {}) });
+      const q = new URLSearchParams(keyword ? { keyword } : {});
       const r = await api("/home/news?" + q);
-      if (r.categories && !$("newsTabs").children.length) {
-        $("newsTabs").replaceChildren(...Object.entries(r.categories).map(([k, label]) => {
-          const b = document.createElement("button");
-          b.type = "button"; b.className = "tab"; b.setAttribute("role", "tab"); b.dataset.cat = k; b.textContent = label;
-          b.onclick = () => { newsCat = k; loadNews(newsKw); };
-          return b;
-        }));
-      }
-      [...$("newsTabs").children].forEach((b) => b.setAttribute("aria-selected", String(b.dataset.cat === r.category)));
       drawInterests(r.keyword);
       $("newsMeta").textContent = `'${r.keyword}' · 최근 7일`;
       if (!r.items.length) {
@@ -340,7 +331,7 @@
     const kw = $("newsKw").value.trim();
     if (!kw) return;
     try {
-      interests = (await api("/home/interests", { method: "POST", body: JSON.stringify({ keyword: kw, category: newsCat }) })).items;
+      interests = (await api("/home/interests", { method: "POST", body: JSON.stringify({ keyword: kw }) })).items;
       $("newsKw").value = "";
     } catch (err) {
       toast("관심 분야를 저장하지 못했어요: " + err.message); // 저장이 안 돼도 뉴스는 보여 준다

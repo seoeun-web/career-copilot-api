@@ -907,8 +907,8 @@ def agent_chat(body: ChatIn, user=Depends(_login_user)):
 
 # ======================= 홈 화면: 최신 뉴스, 할 일(사용자 노션) =======================
 @app.get("/home/news", include_in_schema=False)
-def home_news(user=Depends(_login_user), keyword: str = Query("", max_length=30), category: str = Query("tech")):
-    """키워드를 안 주면 사용자의 첫 관심 키워드, 그것도 없으면 '취업'. 최근 7일, 6건."""
+def home_news(user=Depends(_login_user), keyword: str = Query("", max_length=30)):
+    """키워드를 안 주면 사용자의 첫 관심 분야, 그것도 없으면 '취업'. 최근 7일, 분류(기술·정책·트렌드) 구분 없이 한 목록, 중복 제외, 12건."""
     from app import users
     kw = " ".join(keyword.split())
     if not kw:
@@ -917,16 +917,12 @@ def home_news(user=Depends(_login_user), keyword: str = Query("", max_length=30)
         except users.UserError:
             saved = []
         kw = saved[0]["keyword"] if saved else "취업"
-    if category not in NEWS.CATEGORIES:
-        category = "tech"
     try:
-        items, fetched_at, _ = NEWS.search(kw, category, 7)
+        items, fetched_at = NEWS.search_all(kw, 7)
     except Exception as e:  # 뉴스가 안 돼도 홈 화면은 떠야 한다
         log.warning("home news failed: %s", type(e).__name__)
-        return {"keyword": kw, "category": category, "items": [], "reason": "뉴스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요",
-                "categories": {k: v["label"] for k, v in NEWS.CATEGORIES.items()}}
-    return {"keyword": kw, "category": category, "fetched_at": fetched_at, "items": items[:6],
-            "categories": {k: v["label"] for k, v in NEWS.CATEGORIES.items()}}
+        return {"keyword": kw, "items": [], "reason": "뉴스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요"}
+    return {"keyword": kw, "fetched_at": fetched_at, "items": items[:12]}
 
 
 class InterestIn(BaseModel):

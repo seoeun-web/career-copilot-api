@@ -105,14 +105,30 @@ def test_news_default_keyword_and_failure(monkeypatch):
     monkeypatch.setattr(users, "verify_token", lambda t: A)
     monkeypatch.setattr(users, "list_rows", lambda u, kind: [{"keyword": "데이터 분석", "category": "tech"}])
     seen = []
-    monkeypatch.setattr(NEWS, "search", lambda kw, cat, days: seen.append((kw, cat, days)) or ([{"title": f"t{i}"} for i in range(9)], "now", False))
+    monkeypatch.setattr(NEWS, "search_all", lambda kw, days: seen.append((kw, days)) or ([{"title": f"t{i}"} for i in range(20)], "now"))
     r = c.get("/home/news", headers=H).json()
-    assert r["keyword"] == "데이터 분석" and len(r["items"]) == 6 and seen == [("데이터 분석", "tech", 7)]
-    assert c.get("/home/news", headers=H, params={"keyword": "AI", "category": "nope"}).json()["category"] == "tech"
-    monkeypatch.setattr(NEWS, "search", lambda *a: (_ for _ in ()).throw(RuntimeError("no keys")))
+    assert r["keyword"] == "데이터 분석" and len(r["items"]) == 12 and seen == [("데이터 분석", 7)]
+    assert "categories" not in r  # 분류 탭 없이 한 목록
+    monkeypatch.setattr(NEWS, "search_all", lambda *a: (_ for _ in ()).throw(RuntimeError("no keys")))
     r = c.get("/home/news", headers=H).json()
     assert r["items"] == [] and "불러오지 못했어요" in r["reason"]
     assert "/home/" not in c.get("/openapi.json").text
+
+
+def test_search_all_merges_categories_without_duplicates(monkeypatch):
+    def item(url, title, at):
+        return {"title": title, "url": url, "press": "p", "published_at": at, "summary": "s", "category": "x"}
+    per_cat = {
+        "tech": [item("u1", "청년 AI 교육 확대 발표", "2026-11-12T09:00+09:00"), item("u2", "클라우드 보안 동향", "2026-11-10T09:00+09:00")],
+        "policy": [item("u1", "청년 AI 교육 확대 발표", "2026-11-12T09:00+09:00"),           # 같은 링크
+                   item("u3", "청년 AI 교육 확대 발표 ", "2026-11-11T09:00+09:00")],          # 거의 같은 제목
+        "trend": [item("u4", "생성형 AI 채용 트렌드", "2026-11-12T12:00+09:00")],
+    }
+    monkeypatch.setattr(NEWS, "search", lambda kw, cat, days: (per_cat.get(cat, []), "now", True))
+    items, _ = NEWS.search_all("AI", 7)
+    assert [i["url"] for i in items] == ["u4", "u1", "u2"]  # 최신순, 중복 제외
+    assert all("category" not in i for i in items)
+
 
 
 def test_interests_add_dedupe_delete(monkeypatch):
