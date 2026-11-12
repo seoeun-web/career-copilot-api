@@ -938,49 +938,52 @@ def agent_chat(body: ChatIn, user=Depends(_login_user)):
 
 
 # ======================= 홈 화면: 최신 뉴스, 할 일(사용자 노션) =======================
-PAGE = 12
+PAGE = 6  # 네이버 반, 구글 반
 
 
-def _google_page(kw: str) -> tuple[list[dict], str]:
-    """구글 검색 뉴스(Gemini 그라운딩)와 검색 추천 HTML. 약관상 고치거나 섞지 않고 그대로 따로 보여 준다. 실패·미설정이면 ([], "")."""
-    from app import google_search
+def _news_keyword(user, keyword: str) -> str:
+    """키워드를 안 주면 사용자의 첫 관심 분야, 그것도 없으면 '취업'."""
+    from app import users
+    kw = " ".join(keyword.split())
+    if kw:
+        return kw
     try:
-        return google_search.search(kw)
-    except src.ApiError as e:
-        log.warning("google search skipped: %s %s", e.kind, e.detail[:120])
-        return [], ""
+        saved = users.list_rows(user, "keywords")
+    except users.UserError:
+        saved = []
+    return saved[0]["keyword"] if saved else "취업"
 
 
 @app.get("/home/news", include_in_schema=False)
 def home_news(user=Depends(_login_user), keyword: str = Query("", max_length=30), page: int = Query(0, ge=0, le=1000)):
-    """키워드를 안 주면 사용자의 첫 관심 분야, 그것도 없으면 '취업'. 최근 7일, 분류 구분 없이 한 목록, 중복 제외.
-    page마다 다음 12건. 네이버 묶음을 다 보면 다음 차례에 구글 검색 뉴스(Gemini, 따로 한 페이지), 그다음은 다시 네이버 처음부터."""
-    from app import users
-    kw = " ".join(keyword.split())
-    if not kw:
-        try:
-            saved = users.list_rows(user, "keywords")
-        except users.UserError:
-            saved = []
-        kw = saved[0]["keyword"] if saved else "취업"
+    """네이버 쪽: 최근 7일, 분류 구분 없이 한 목록, 중복 제외. page마다 다음 6건, 끝나면 처음부터.
+    (구글 쪽은 /home/news/google 로 따로: 약관상 섞지 않고, 느려도 네이버가 먼저 뜨게)"""
+    kw = _news_keyword(user, keyword)
     try:
         items, fetched_at = NEWS.search_all(kw, 7)
     except Exception as e:  # 뉴스가 안 돼도 홈 화면은 떠야 한다
         log.warning("home news failed: %s", type(e).__name__)
-        items, fetched_at = [], ""
-    pages = max(1, -(-len(items) // PAGE))
-    slot = page % (pages + 1)  # 0..pages-1: 네이버, pages: 구글 차례
-    if slot == pages:
-        g, suggestions = _google_page(kw)
-        if g:
-            return {"keyword": kw, "source": "google", "total": len(items), "page": page, "items": g,
-                    "suggestions_html": suggestions, "notice": "네이버에 새 기사가 없어 구글에서 찾았어요"}
-        slot = 0  # 구글도 없으면 네이버 처음으로
-    if not items:
         return {"keyword": kw, "items": [], "reason": "뉴스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요"}
+    pages = max(1, -(-len(items) // PAGE))
+    slot = page % pages
     return {"keyword": kw, "source": "naver", "fetched_at": fetched_at, "total": len(items), "page": page,
             "items": items[slot * PAGE:(slot + 1) * PAGE],
-            "notice": "처음 기사부터 다시 보여 드려요" if page and slot == 0 else ""}
+            "notice": "네이버는 처음 기사부터 다시 보여 드려요" if page and slot == 0 and pages > 1 else ""}
+
+
+@app.get("/home/news/google", include_in_schema=False)
+def home_news_google(user=Depends(_login_user), keyword: str = Query("", max_length=30)):
+    """구글 쪽: Gemini 구글 검색 뉴스 최대 6건 + 검색 추천 HTML. 약관상 캐시하지 않아 부를 때마다 검색 1회."""
+    from app import google_search
+    kw = _news_keyword(user, keyword)
+    try:
+        items, suggestions = google_search.search(kw)
+    except src.ApiError as e:
+        log.warning("google search failed: %s %s", e.kind, e.detail[:120])
+        why = "구글 검색이 아직 설정되지 않았어요" if "GEMINI_API_KEY" in e.detail else "구글 검색을 하지 못했어요. 잠시 후 다시 시도해 주세요"
+        return {"keyword": kw, "items": [], "suggestions_html": "", "reason": why}
+    return {"keyword": kw, "items": items, "suggestions_html": suggestions,
+            "reason": "" if items else "구글에서 찾은 뉴스가 없어요"}
 
 
 class InterestIn(BaseModel):

@@ -178,3 +178,7 @@ body.home-mode #sendBtn.send { align-self: flex-end; width: 34px; height: 34px; 
 .main > .view { padding-top: 68px; } /* below the floating 에이전트 button */
 @media (max-width: 760px) { .main > .view { padding-top: 56px; } }
 .news-suggest { margin-top: 16px; }
+.news-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; }
+.news-split .news-list { grid-template-columns: minmax(0, 1fr); }
+.news-src { font-size: 13px; font-weight: 700; color: var(--text-muted); margin: 4px 0 6px; }
+@media (max-width: 900px) { .news-split { grid-template-columns: minmax(0, 1fr); } }

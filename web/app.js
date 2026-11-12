@@ -268,42 +268,53 @@
 
   // ---------- 최신 뉴스 ----------
   let newsKw = "", interests = [];
+  const msgLi = (t) => Object.assign(document.createElement("li"), { className: "news-empty", textContent: t });
+  function newsItems(items, google) {
+    return items.map((n) => {
+      const li = document.createElement("li");
+      const a = document.createElement("a"); a.target = "_blank"; a.rel = "noopener"; a.textContent = n.title;
+      if (/^https?:\/\//i.test(n.url || "")) a.href = n.url; // 외부(구글 인용) 주소는 http(s)만 링크로
+      const meta = document.createElement("div"); meta.className = "news-m";
+      const when = !n.published_at ? "" : /^\d{4}-\d{2}-\d{2}$/.test(n.published_at) ? n.published_at.slice(5).replace("-", "/") // 날짜만 있는 구글 결과
+        : new Date(n.published_at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+      meta.textContent = [n.press, when].filter(Boolean).join(" · ");
+      const s = document.createElement("div"); s.className = "news-s"; s.textContent = n.summary || "";
+      li.append(a, meta, s);
+      return li;
+    });
+  }
+  async function loadGoogle(keyword) {
+    const list = $("newsGList"), sug = $("newsSuggest");
+    list.replaceChildren(msgLi("구글에서 찾는 중…"));
+    sug.hidden = true; sug.replaceChildren();
+    try {
+      const r = await api("/home/news/google?" + new URLSearchParams(keyword ? { keyword } : {}));
+      list.replaceChildren(...(r.items.length ? newsItems(r.items, true) : [msgLi(r.reason || "구글에서 찾은 뉴스가 없어요")]));
+      // 구글 그라운딩 약관: 결과는 같이 온 '구글 검색 추천'과 함께, 고치거나 섞지 않고 보여 준다 (구글이 준 HTML, 정화해서 넣음)
+      if (r.suggestions_html && window.DOMPurify) {
+        sug.innerHTML = DOMPurify.sanitize(r.suggestions_html, { ADD_TAGS: ["style"], FORCE_BODY: true, ADD_ATTR: ["target"] });
+        sug.hidden = false;
+      }
+    } catch (err) {
+      list.replaceChildren(msgLi("구글 검색을 하지 못했어요: " + err.message));
+    }
+  }
   let newsPage = -1; // 누를 때마다 다음 묶음 (같은 키워드면 다음 페이지, 다른 키워드면 처음부터)
   async function loadNews(keyword) {
     newsPage = (keyword || "") === newsKw ? newsPage + 1 : 0;
     newsKw = keyword || "";
     const list = $("newsList");
-    list.replaceChildren(Object.assign(document.createElement("li"), { className: "news-empty", textContent: "불러오는 중…" }));
+    list.replaceChildren(msgLi("불러오는 중…"));
+    loadGoogle(newsKw); // 네이버와 따로·동시에 (구글이 느려도 네이버가 먼저 뜬다)
     try {
-      const q = new URLSearchParams({ page: newsPage, ...(keyword ? { keyword } : {}) });
-      const r = await api("/home/news?" + q);
+      const r = await api("/home/news?" + new URLSearchParams({ page: newsPage, ...(keyword ? { keyword } : {}) }));
       drawInterests(r.keyword);
-      $("newsMeta").textContent = r.source === "google" ? `'${r.keyword}' · 구글 검색` : `'${r.keyword}' · 최근 7일 ${r.total || 0}건`;
+      $("newsMeta").textContent = `'${r.keyword}' · 최근 7일`;
       if (r.notice) toast(r.notice);
-      $("newsSuggest").hidden = !r.suggestions_html;
-      // 구글 그라운딩 약관: 결과는 같이 온 '구글 검색 추천'과 함께 그대로 보여 준다 (구글이 준 HTML, 정화해서 넣음)
-      $("newsSuggest").replaceChildren();
-      if (r.suggestions_html && window.DOMPurify) {
-        $("newsSuggest").innerHTML = DOMPurify.sanitize(r.suggestions_html, { ADD_TAGS: ["style"], FORCE_BODY: true, ADD_ATTR: ["target"] });
-      }
-      if (!r.items.length) {
-        list.replaceChildren(Object.assign(document.createElement("li"), { className: "news-empty", textContent: r.reason || "최근 7일 동안 맞는 기사가 없어요. 다른 키워드로 찾아보세요." }));
-        return;
-      }
-      list.replaceChildren(...r.items.map((n) => {
-        const li = document.createElement("li");
-        const a = document.createElement("a"); a.target = "_blank"; a.rel = "noopener"; a.textContent = n.title;
-        if (/^https?:\/\//i.test(n.url || "")) a.href = n.url; // 외부(구글 인용) 주소는 http(s)만 링크로
-        const meta = document.createElement("div"); meta.className = "news-m";
-        const when = !n.published_at ? "" : /^\d{4}-\d{2}-\d{2}$/.test(n.published_at) ? n.published_at.slice(5).replace("-", "/") // 날짜만 있는 구글 결과
-          : new Date(n.published_at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
-        meta.textContent = [n.press, when, r.source === "google" ? "Google" : ""].filter(Boolean).join(" · ");
-        const s = document.createElement("div"); s.className = "news-s"; s.textContent = n.summary || "";
-        li.append(a, meta, s);
-        return li;
-      }));
+      list.replaceChildren(...(r.items.length ? newsItems(r.items, false)
+        : [msgLi(r.reason || "최근 7일 동안 맞는 기사가 없어요. 다른 키워드로 찾아보세요.")]));
     } catch (err) {
-      list.replaceChildren(Object.assign(document.createElement("li"), { className: "news-empty", textContent: "뉴스를 불러오지 못했어요: " + err.message }));
+      list.replaceChildren(msgLi("뉴스를 불러오지 못했어요: " + err.message));
     }
   }
   // 관심 분야: 저장해 두면 다음에 들어와도 첫 번째 분야 뉴스가 기본으로 나온다 (/home/news가 저장 목록을 읽음)

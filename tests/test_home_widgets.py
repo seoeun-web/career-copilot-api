@@ -108,7 +108,7 @@ def test_news_default_keyword_and_failure(monkeypatch):
     seen = []
     monkeypatch.setattr(NEWS, "search_all", lambda kw, days: seen.append((kw, days)) or ([{"title": f"t{i}"} for i in range(20)], "now"))
     r = c.get("/home/news", headers=H).json()
-    assert r["keyword"] == "데이터 분석" and len(r["items"]) == 12 and seen == [("데이터 분석", 7)]
+    assert r["keyword"] == "데이터 분석" and len(r["items"]) == 6 and seen == [("데이터 분석", 7)]  # 네이버 반
     assert "categories" not in r  # 분류 탭 없이 한 목록
     monkeypatch.setattr(NEWS, "search_all", lambda *a: (_ for _ in ()).throw(RuntimeError("no keys")))
     r = c.get("/home/news", headers=H).json()
@@ -170,24 +170,27 @@ def test_todo_db_found_again_after_reconnect(notion):
         ntm.request = f
 
 
-def test_news_pages_then_google_when_naver_runs_out(monkeypatch):
-    """누를 때마다 다음 12건. 네이버를 다 보면 다음 차례에 구글(네이버에 없는 것만), 그다음 네이버 처음부터."""
+def test_news_naver_half_pages_and_google_half(monkeypatch):
+    """네이버: 누를 때마다 다음 6건, 끝나면 처음부터. 구글: 따로 /home/news/google (섞지 않음, 검색 추천 함께)."""
     from app import google_search as G
     monkeypatch.setattr(users, "verify_token", lambda t: A)
     monkeypatch.setattr(users, "list_rows", lambda u, kind: [])
-    monkeypatch.setattr(NEWS, "search_all", lambda kw, days: ([{"title": f"t{i}", "url": f"u{i}"} for i in range(30)], "now"))
-    gcalls = []
-    monkeypatch.setattr(G, "search", lambda kw: gcalls.append(kw) or ([{"title": "구글 기사", "url": "g1"}], "<div>추천</div>"))
+    monkeypatch.setattr(NEWS, "search_all", lambda kw, days: ([{"title": f"t{i}", "url": f"u{i}"} for i in range(14)], "now"))
     get = lambda p: c.get("/home/news", headers=H, params={"page": p}).json()
-    assert [get(p)["items"][0]["url"] for p in (0, 1, 2)] == ["u0", "u12", "u24"] and not gcalls  # 네이버 3묶음 동안 구글 안 부름
-    r = get(3)
-    assert r["source"] == "google" and [i["url"] for i in r["items"]] == ["g1"] and "구글" in r["notice"]
-    assert r["suggestions_html"] == "<div>추천</div>"  # 약관: 검색 추천을 함께 보여 준다
-    r = get(4)
-    assert r["source"] == "naver" and r["items"][0]["url"] == "u0" and "처음" in r["notice"]
-    monkeypatch.setattr(G, "search", lambda kw: (_ for _ in ()).throw(sources.ApiError("auth", "GEMINI_API_KEY 없음")))
-    r = get(3)
-    assert r["source"] == "naver" and r["items"][0]["url"] == "u0"  # 구글이 안 되면 네이버 처음으로
+    assert [get(p)["items"][0]["url"] for p in (0, 1, 2, 3)] == ["u0", "u6", "u12", "u0"]
+    assert len(get(2)["items"]) == 2 and "처음" in get(3)["notice"] and get(1)["notice"] == ""
+    assert "suggestions_html" not in get(0)  # 네이버 응답에 구글을 섞지 않는다
+
+    gk = []
+    monkeypatch.setattr(G, "search", lambda kw: gk.append(kw) or ([{"title": "구글 기사", "url": "g1"}], "<div>추천</div>"))
+    r = c.get("/home/news/google", headers=H, params={"keyword": "AI"}).json()
+    assert r["items"] == [{"title": "구글 기사", "url": "g1"}] and r["suggestions_html"] == "<div>추천</div>" and gk == ["AI"]
+    assert c.get("/home/news/google", headers=H).json()["keyword"] == "취업"  # 관심 분야가 없으면 기본 키워드
+    monkeypatch.setattr(G, "search", lambda kw: (_ for _ in ()).throw(sources.ApiError("auth", "서버에 GEMINI_API_KEY가 설정되지 않음")))
+    r = c.get("/home/news/google", headers=H).json()
+    assert r["items"] == [] and "설정되지 않았어요" in r["reason"]
+    assert c.get("/home/news/google").status_code == 401
+
 
 
 
