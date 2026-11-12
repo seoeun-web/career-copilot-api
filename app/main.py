@@ -731,7 +731,10 @@ def notion_callback(code: str | None = None, state: str | None = None, error: st
         nc.exchange_code(code, state)
     except users.UserError as e:
         log.warning("notion oauth callback failed: %s", e.message)
-        return RedirectResponse(f"{home}?notion=error", status_code=302)
+        # 실패 지점을 화면에 보이게 (토큰·코드는 싣지 않고 종류만)
+        why = ("expired" if "시간이 지났" in e.message else "invalid" if "올바르지 않음" in e.message
+               else "rejected" if "거절" in e.message else "server")
+        return RedirectResponse(f"{home}?notion=error&why={why}", status_code=302)
     return RedirectResponse(f"{home}?notion=connected", status_code=302)
 
 
@@ -751,7 +754,8 @@ def notion_disconnect(user=Depends(_login_user)):
 # ======================= 홈페이지 (같은 주소에서 서빙 → CORS 불필요, Dify 도구 아님) =======================
 WEB = ROOT / "web"
 _PAGES = {"/": "index.html", "/privacy": "privacy.html", "/terms": "terms.html"}
-_ASSETS = {"style.css": "text/css", "app.js": "text/javascript"}
+_ASSETS = {"base.css": "text/css", "style.css": "text/css", "app.js": "text/javascript"}
+_MASCOTS = {"avatar", "greet", "thinking", "alert", "sleepy"}
 
 
 def _page(name: str):
@@ -775,6 +779,15 @@ def web_asset(name: str):
     if name not in _ASSETS:  # 정해진 파일만: 경로 조작으로 다른 파일을 읽지 못하게
         raise HTTPException(404, "없는 파일")
     return FileResponse(WEB / name, media_type=_ASSETS[name], headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/web/mascot/{name}.svg", include_in_schema=False)
+def web_mascot(name: str):
+    from fastapi.responses import FileResponse
+    if name not in _MASCOTS:
+        raise HTTPException(404, "없는 파일")
+    return FileResponse(WEB / "mascot" / f"{name}.svg", media_type="image/svg+xml",
+                        headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/me", include_in_schema=False)

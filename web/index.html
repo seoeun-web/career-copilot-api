@@ -3,98 +3,224 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>커리어 코파일럿</title>
+  <title>Career Copilot</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css">
+  <link rel="stylesheet" href="/web/base.css">
   <link rel="stylesheet" href="/web/style.css">
+  <link rel="icon" href="/web/mascot/avatar.svg" type="image/svg+xml">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
 </head>
 <body>
-  <main class="wrap">
-    <h1>커리어 코파일럿</h1>
-    <p class="sub">시험 일정과 노트를 내 노션에 정리해 주는 수업용 에이전트</p>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/></symbol>
+  <symbol id="i-news" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M7 8h6M7 12h10M7 16h10"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="1.5"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></symbol>
+  <symbol id="i-brief" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="1.5"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4h6l-1 6 4 4H6l4-4zM12 14v7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-report" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+</svg>
 
-    <div id="loading" class="muted">불러오는 중…</div>
+<p id="loading" class="boot">불러오는 중…</p>
 
-    <!-- 로그인 전 -->
-    <section id="auth" class="card" hidden>
-      <div class="tabs" role="tablist">
-        <button type="button" role="tab" id="tab-login" aria-selected="true">로그인</button>
-        <button type="button" role="tab" id="tab-signup" aria-selected="false">회원가입</button>
+<!-- 로그인 전 -->
+<main id="auth" class="auth-wrap" hidden>
+  <div class="auth-card">
+    <div class="auth-brand">
+      <img class="mascot" src="/web/mascot/greet.svg" alt="" width="72" height="58">
+      <div><h1>Career Copilot</h1><p class="lede">학업 · 커리어 비서 — 시험 일정과 노트를 내 노션에 정리해 줘요</p></div>
+    </div>
+    <p id="auth-notice" class="auth-notice" role="status" hidden></p>
+    <div class="tabs" role="tablist" aria-label="로그인 또는 회원가입">
+      <button type="button" class="tab" role="tab" id="tab-login" aria-selected="true">로그인</button>
+      <button type="button" class="tab" role="tab" id="tab-signup" aria-selected="false">회원가입</button>
+    </div>
+    <form id="auth-form">
+      <label for="email">이메일</label>
+      <input id="email" type="email" autocomplete="email" required>
+      <label for="password">비밀번호</label>
+      <input id="password" type="password" autocomplete="current-password" minlength="6" required>
+      <div id="agree-row" class="check" hidden>
+        <input id="agree" type="checkbox">
+        <label for="agree"><a href="/privacy" target="_blank">개인정보처리방침</a>을 읽었고 동의합니다 (필수)</label>
       </div>
-      <form id="auth-form">
-        <label for="email">이메일</label>
-        <input id="email" type="email" autocomplete="email" required>
-        <label for="password">비밀번호</label>
-        <input id="password" type="password" autocomplete="current-password" minlength="6" required>
-        <div id="agree-row" class="check" hidden>
-          <input id="agree" type="checkbox">
-          <label for="agree" style="margin:0">
-            <a href="/privacy" target="_blank">개인정보처리방침</a>을 읽었고 동의합니다 (필수)
-          </label>
-        </div>
-        <button id="auth-submit" class="primary full" type="submit">로그인</button>
-        <p id="auth-msg" class="msg" role="status"></p>
+      <button id="auth-submit" class="btn primary full" type="submit">로그인</button>
+      <p id="auth-msg" class="form-msg" role="status"></p>
+    </form>
+    <p class="auth-foot"><a href="/terms">이용약관</a> · <a href="/privacy">개인정보처리방침</a></p>
+  </div>
+</main>
+
+<!-- 로그인 후: 8080 대시보드와 같은 틀 -->
+<div class="app" id="app" hidden>
+  <aside class="sidebar" id="sidebar" aria-label="주 메뉴">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"><img class="mascot" src="/web/mascot/avatar.svg" alt="" width="30" height="30"></div>
+      <div class="brand-name">Career Copilot<span class="brand-sub">학업 · 커리어 비서</span></div>
+    </div>
+    <nav class="nav">
+      <button class="nav-item" data-nav="overview"><svg class="i"><use href="#i-home"/></svg>Overview</button>
+      <button class="nav-item" data-nav="assistant" aria-controls="chatPanel" aria-expanded="false"><svg class="i"><use href="#i-spark"/></svg>AI Assistant</button>
+      <div class="nav-label">Workspace</div>
+      <button class="nav-item" data-nav="notion"><svg class="i"><use href="#i-book"/></svg>Notion Knowledge</button>
+      <button class="nav-item" data-nav="news"><svg class="i"><use href="#i-news"/></svg>Personalized News</button>
+      <button class="nav-item" data-nav="schedule"><svg class="i"><use href="#i-cal"/></svg>Schedule</button>
+      <div class="nav-label">System</div>
+      <button class="nav-item" data-nav="settings"><svg class="i"><use href="#i-gear"/></svg>Settings</button>
+    </nav>
+    <div class="sidebar-foot">
+      <button class="status-line status-btn" type="button" data-nav="settings">
+        <span class="dot" id="statusDot"></span><span id="statusText" class="status">노션 확인 중…</span>
+      </button>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="btn ghost icon menu-btn" id="menuBtn" type="button" aria-label="메뉴 열기" aria-controls="sidebar" aria-expanded="false"><svg class="i"><use href="#i-menu"/></svg></button>
+      <div class="crumb">Career Copilot / <strong id="crumbTitle">Overview</strong></div>
+      <form class="ask" id="quickAsk" role="search">
+        <svg class="i" aria-hidden="true"><use href="#i-spark"/></svg>
+        <label class="sr-only" for="quickAskInput">AI에게 질문</label>
+        <input id="quickAskInput" placeholder="AI에게 무엇이든 물어보세요" autocomplete="off">
+        <kbd>/</kbd>
       </form>
-    </section>
+    </header>
 
-    <!-- 로그인 후 -->
-    <section id="home" hidden>
-      <div id="onboard" class="card onboard" hidden>
-        <h2>먼저 노션을 연결해 주세요</h2>
-        <ol>
-          <li>아래 버튼을 누르면 노션 화면이 열려요.</li>
-          <li>에이전트가 일정과 노트를 만들 <b>페이지를 골라</b> 허용하세요.</li>
-          <li>끝나면 이 화면으로 돌아와요. 그다음부터 대화로 "내 노션에 정리해 줘"라고 하면 돼요.</li>
-        </ol>
-        <div class="row" style="justify-content:flex-start">
-          <button id="onboard-connect" class="primary" type="button">노션 연결하기</button>
-          <button id="onboard-later" type="button">나중에</button>
+    <section class="view" data-view="overview" aria-labelledby="ovTitle">
+      <div class="page-head">
+        <div>
+          <img class="mascot mascot-greet" src="/web/mascot/greet.svg" alt="" aria-hidden="true" width="72" height="58">
+          <div>
+            <h1 class="title" id="ovTitle">안녕하세요</h1>
+            <p class="lede">시험 일정, 훈련과정, 노트 정리를 에이전트에게 맡겨 보세요.</p>
+            <p class="eyebrow" id="todayLabel"></p>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" type="button" data-nav="assistant"><svg class="i"><use href="#i-spark"/></svg>에이전트에게 묻기</button>
         </div>
       </div>
 
-      <div class="card">
-        <div class="row"><h2>내 정보</h2><button id="logout" type="button">로그아웃</button></div>
-        <dl>
-          <dt>이메일</dt><dd id="me-email"></dd>
-          <dt>가입일</dt><dd id="me-created"></dd>
-          <dt>방침 동의</dt><dd id="me-agreed"></dd>
-        </dl>
+      <div class="section">
+        <div class="section-head"><h2 class="section-title">이렇게 물어보세요</h2></div>
+        <div class="prompt-grid" id="ovPrompts"></div>
       </div>
 
-      <div class="card">
-        <h2>노션 연결</h2>
-        <div class="row">
-          <span class="status"><span id="notion-dot" class="dot"></span><span id="notion-text">확인 중…</span></span>
-          <span>
-            <button id="notion-connect" class="primary" type="button" hidden>노션 연결</button>
-            <button id="notion-disconnect" type="button" hidden>연결 해제</button>
-          </span>
+      <div class="section">
+        <div class="section-head"><h2 class="section-title">노션</h2><button class="link-btn" type="button" data-nav="settings">설정에서 관리</button></div>
+        <div class="settings-list">
+          <div class="setting"><div><div class="setting-t" id="ovNotionT">확인 중…</div><div class="setting-d" id="ovNotionD"></div></div></div>
         </div>
-        <p id="notion-error" class="msg err" role="alert" hidden></p>
-        <p class="muted" style="margin:10px 0 0">연결하면 에이전트가 내가 허용한 노션 페이지에만 일정과 노트를 만들 수 있어요.</p>
-      </div>
-
-      <div id="chat" class="card chat" aria-label="에이전트와 대화">
-        <div class="row">
-          <h2 style="margin:0">에이전트와 대화</h2>
-          <button id="chat-expand" type="button" aria-expanded="false">⤢ 크게 보기</button>
-        </div>
-        <div id="chat-log" class="log" aria-live="polite" style="margin-top:12px"></div>
-        <form id="chat-form">
-          <label for="chat-input" class="sr-only">메시지</label>
-          <textarea id="chat-input" placeholder="예: 정보처리기사 다음 시험 일정 알려줘" required></textarea>
-          <button id="chat-send" class="primary" type="submit">보내기</button>
-        </form>
-      </div>
-
-      <div class="card">
-        <h2>회원 탈퇴</h2>
-        <p class="muted" style="margin-top:0">계정과 저장된 정보(관심 키워드, 설정, 노션 연결)가 모두 지워지고 되돌릴 수 없어요.</p>
-        <button id="withdraw" class="danger" type="button">회원 탈퇴</button>
       </div>
     </section>
 
-    <footer><a href="/terms">이용약관</a> · <a href="/privacy">개인정보처리방침</a></footer>
-  </main>
-  <script src="/web/app.js"></script>
+    <section class="view" data-view="soon" aria-labelledby="soonTitle" hidden>
+      <div class="page-head"><div><div><h1 class="title" id="soonTitle"></h1>
+        <p class="lede">준비 중인 메뉴예요. 지금은 에이전트에게 물어보면 같은 내용을 알려 줘요.</p></div></div>
+        <div class="btn-row"><button class="btn primary" type="button" data-nav="assistant"><svg class="i"><use href="#i-spark"/></svg>에이전트에게 묻기</button></div>
+      </div>
+    </section>
+
+    <section class="view" data-view="settings" aria-labelledby="setTitle" hidden>
+      <div class="page-head"><div><div><h1 class="title" id="setTitle">Settings</h1>
+        <p class="lede">계정, 노션 연결, 대화를 관리합니다.</p></div></div></div>
+
+      <div class="section">
+        <div class="section-head"><h2 class="section-title">계정</h2></div>
+        <div class="settings-list">
+          <div class="setting"><div><div class="setting-t">이메일</div><div class="setting-d" id="meEmail"></div></div><button class="btn sm" type="button" id="logout">로그아웃</button></div>
+          <div class="setting"><div><div class="setting-t">가입일</div><div class="setting-d" id="meCreated"></div></div></div>
+          <div class="setting"><div><div class="setting-t">개인정보처리방침 동의</div><div class="setting-d" id="meAgreed"></div></div><a class="btn sm" href="/privacy" target="_blank">보기</a></div>
+        </div>
+      </div>
+
+      <div class="section" id="notionSection">
+        <div class="section-head"><h2 class="section-title"><svg class="i"><use href="#i-book"/></svg>노션 연결</h2></div>
+        <div class="settings-list">
+          <div class="setting">
+            <div>
+              <div class="setting-t"><span class="dot" id="notionDot"></span> <span id="notionText">확인 중…</span></div>
+              <div class="setting-d">연결하면 에이전트가 내가 허용한 노션 페이지에만 일정과 노트를 만들 수 있어요. 노션 쪽 권한까지 없애려면 노션 설정 → 연결에서도 해제하세요.</div>
+              <p id="notionError" class="form-msg err" role="alert" hidden></p>
+            </div>
+            <div class="btn-row">
+              <button class="btn sm primary" type="button" id="notionConnect" hidden>노션 연결</button>
+              <button class="btn sm" type="button" id="notionDisconnect" hidden>연결 해제</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-head"><h2 class="section-title">대화</h2></div>
+        <div class="settings-list">
+          <div class="setting"><div><div class="setting-t">현재 대화</div><div class="setting-d" id="setConv">없음</div></div><button class="btn sm" type="button" id="resetConv">새 대화 시작</button></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-head"><h2 class="section-title">회원 탈퇴</h2></div>
+        <div class="settings-list">
+          <div class="setting"><div><div class="setting-t">계정 삭제</div><div class="setting-d">계정과 저장된 정보(관심 키워드, 설정, 노션 연결)가 모두 지워지고 되돌릴 수 없어요.</div></div><button class="btn sm danger" type="button" id="withdraw">회원 탈퇴</button></div>
+        </div>
+        <p class="auth-foot"><a href="/terms">이용약관</a> · <a href="/privacy">개인정보처리방침</a></p>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- 에이전트 대화: 오른쪽 패널, [크게 보기]로 화면 전체 -->
+<aside class="chat-panel" id="chatPanel" aria-label="에이전트 채팅" hidden>
+  <div class="chat-head">
+    <img class="mascot mascot-head" src="/web/mascot/avatar.svg" alt="" aria-hidden="true" width="34" height="34">
+    <div><h1>에이전트</h1><p>시험 일정, 훈련과정, 노트를 물어보세요.</p></div>
+    <button id="wideChatBtn" class="btn sm" type="button" aria-pressed="false">⤢ 크게 보기</button>
+    <button id="newChatBtn" class="btn sm" type="button"><svg class="i"><use href="#i-plus"/></svg>새 대화</button>
+    <button id="closeChatBtn" class="btn sm ghost icon" type="button" aria-label="채팅 닫기"><svg class="i"><use href="#i-x"/></svg></button>
+  </div>
+  <div id="chatScroll">
+    <div id="chatLog" aria-live="polite"></div>
+  </div>
+  <div class="chat-foot">
+    <form id="composer">
+      <span class="prompt-sym" aria-hidden="true">$</span>
+      <label class="sr-only" for="queryInput">메시지</label>
+      <textarea id="queryInput" placeholder="질문을 입력하세요" rows="1"></textarea>
+      <button id="sendBtn" class="btn primary icon" type="submit" aria-label="보내기"><svg class="i"><use href="#i-send"/></svg></button>
+    </form>
+    <p class="composer-hint">Enter로 보내기 · Shift+Enter로 줄바꿈 · Esc로 닫기</p>
+  </div>
+</aside>
+
+<!-- 처음 로그인했을 때 한 번만: 노션 연결 안내 -->
+<div class="modal-scrim" id="onboard" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="onboardTitle">
+    <img class="mascot" src="/web/mascot/greet.svg" alt="" aria-hidden="true" width="80" height="64">
+    <h2 id="onboardTitle">반가워요! 먼저 노션을 연결할까요?</h2>
+    <ol>
+      <li>버튼을 누르면 노션 화면이 열려요.</li>
+      <li>에이전트가 일정과 노트를 만들 <b>페이지를 골라</b> 허용하세요.</li>
+      <li>끝나면 이 화면으로 돌아와요. 그다음부터 "내 노션에 정리해 줘"라고 하면 돼요.</li>
+    </ol>
+    <p id="onboardError" class="form-msg err" role="alert" hidden></p>
+    <div class="btn-row">
+      <button id="onboardConnect" class="btn primary" type="button">노션 연결하기</button>
+      <button id="onboardLater" class="btn" type="button">나중에 (설정에서 할 수 있어요)</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="/web/app.js"></script>
 </body>
 </html>

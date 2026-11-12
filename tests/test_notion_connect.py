@@ -107,7 +107,7 @@ def test_connect_flow_stores_encrypted_token(db):
 def test_callback_rejects_forged_state_and_handles_cancel(db):
     c = TestClient(app)
     r = c.get("/notion/callback", params={"code": "good-code", "state": "forged.sig"}, follow_redirects=False)
-    assert r.headers["location"].endswith("?notion=error") and not db.rows
+    assert r.headers["location"].endswith("?notion=error&why=invalid") and not db.rows
     r = c.get("/notion/callback", params={"error": "access_denied"}, follow_redirects=False)
     assert r.headers["location"].endswith("?notion=cancelled")
 

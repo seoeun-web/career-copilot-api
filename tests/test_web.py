@@ -30,8 +30,8 @@ c = TestClient(app)
 
 def test_web_files_have_no_secret_names():
     files = list(WEB.iterdir())
-    assert {f.name for f in files} >= {"index.html", "privacy.html", "terms.html", "app.js", "style.css"}
-    for f in files:
+    assert {f.name for f in files} >= {"index.html", "privacy.html", "terms.html", "app.js", "style.css", "base.css"}
+    for f in [f for f in files if f.is_file()] + list((WEB / "mascot").iterdir()):
         text = f.read_text(encoding="utf-8")
         hits = [w for w in FORBIDDEN if w.lower() in text.lower()]
         assert not hits, f"{f.name}: {hits}"
@@ -41,9 +41,11 @@ def test_pages_and_assets():
     assert "로그인" in c.get("/").text and "개인정보처리방침" in c.get("/").text
     assert "암호화" in c.get("/privacy").text and "탈퇴" in c.get("/privacy").text
     assert "수업" in c.get("/terms").text
-    assert "노션 연결하기" in c.get("/").text  # 미연결 사용자 안내 카드
     assert "mailto:gangseo0505@gmail.com" in c.get("/privacy").text
     assert c.get("/web/app.js").headers["content-type"].startswith("text/javascript")
+    assert c.get("/web/base.css").status_code == 200 and c.get("/web/mascot/greet.svg").headers["content-type"] == "image/svg+xml"
+    assert c.get("/web/mascot/..%2F..%2F.env.svg").status_code == 404 and c.get("/web/mascot/x.svg").status_code == 404
+    assert "notionConnect" in c.get("/").text and "onboard" in c.get("/").text  # 노션 연결은 설정, 첫 로그인 안내
     for bad in ("/web/..%2Fapp%2Fmain.py", "/web/.env", "/web/index.html.bak", "/web/main.py"):
         assert c.get(bad).status_code == 404, bad
     spec = c.get("/openapi.json").text
