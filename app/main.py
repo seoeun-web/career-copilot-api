@@ -986,7 +986,9 @@ def home_news_google(user=Depends(_login_user), keyword: str = Query("", max_len
         items, suggestions = google_search.search(kw)
     except src.ApiError as e:
         log.warning("google search failed: %s %s", e.kind, e.detail[:120])
-        why = "구글 검색이 아직 설정되지 않았어요" if "GEMINI_API_KEY" in e.detail else "구글 검색을 하지 못했어요. 잠시 후 다시 시도해 주세요"
+        why = ("구글 검색이 아직 설정되지 않았어요" if "GEMINI_API_KEY" in e.detail
+               else "이번 달 구글 검색 사용 한도를 다 썼어요. 네이버 뉴스는 계속 볼 수 있어요" if "Spend cap" in e.detail or "quota" in e.detail
+               else "구글 검색을 하지 못했어요. 잠시 후 다시 시도해 주세요")
         return {"keyword": kw, "items": [], "suggestions_html": "", "reason": why}
     return {"keyword": kw, "items": items, "suggestions_html": suggestions,
             "reason": "" if items else "구글에서 찾은 뉴스가 없어요"}
