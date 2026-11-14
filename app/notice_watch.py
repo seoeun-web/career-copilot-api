@@ -139,7 +139,7 @@ def read(url: str) -> list[dict]:
             final, html = fetch(board)
         except Unwatchable:
             pass  # 게시판을 못 열면 등록한 페이지 그대로
-    elif _FIRST_PAGE_PATH.fullmatch(urlsplit(final).path):
+    elif not urlsplit(final).query and _FIRST_PAGE_PATH.fullmatch(urlsplit(final).path):  # "/?board=1" 같은 게시판은 첫 화면이 아님
         raise Unwatchable(FIRST_PAGE)  # 첫 화면의 링크는 채용 광고 등이 섞여 공지로 볼 수 없다
     found = notices(final, html)
     if len(found) < MIN_NOTICES:

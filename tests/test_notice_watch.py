@@ -116,6 +116,7 @@ def test_first_page_without_board_is_unwatchable(monkeypatch, final):
 def test_board_page_and_first_page_with_board_menu(monkeypatch):
     monkeypatch.setattr(NW, "fetch", lambda url: (url, BOARD))
     assert len(NW.read("https://exam.example.org/board/list")) == 3  # 게시판 주소는 그대로 읽는다
+    assert len(NW.read("https://exam.example.org/?c1=400&c2=001")) == 3  # 쿼리로 고르는 게시판도 첫 화면이 아님
     home = '<nav><a href="/bbs/notice">공지사항</a></nav>'
     monkeypatch.setattr(NW, "fetch", lambda url: (url, home if url.endswith(".org/") else BOARD))
     assert len(NW.read("https://exam.example.org/")) == 3  # 첫 화면이면 메뉴의 공지사항 게시판으로
