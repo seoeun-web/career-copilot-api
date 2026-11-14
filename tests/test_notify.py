@@ -19,7 +19,7 @@ c = TestClient(app)
 class FakeDB:
     """PostgREST 흉내: table?col=eq.x&col=is.null&col=lte.t&col=lt.t, POST(on_conflict 병합), PATCH, DELETE."""
     def __init__(self):
-        self.t = {"telegram_links": [], "reminders": [], "user_keywords": []}
+        self.t = {"telegram_links": [], "reminders": [], "user_keywords": [], "user_settings": []}
         self.next_id = 1
 
     def _match(self, row, filters):
@@ -147,7 +147,32 @@ def test_morning_report_text(env, monkeypatch):
     monkeypatch.setattr(todo, "list_todos", lambda u, t: {"items": [
         {"title": "자소서", "date": "2026-11-14", "done": False}, {"title": "끝난 일", "date": "2026-11-13", "done": True},
         {"title": "먼 일", "date": "2026-12-30", "done": False}]})
-    monkeypatch.setattr(NEWS, "search_all", lambda kw, days: ([{"title": "새 기사", "url": "https://n/1"}], "now"))
+    db.t["user_keywords"].append({"user_id": UID, "keyword": "AI"})
+    db.t["user_settings"].append({"user_id": UID, "region": "부산"})
+    news = {"데이터 분석": [{"title": f"데이터 {i}", "url": f"https://n/d{i}"} for i in range(5)],
+            "AI": [{"title": "AI 0", "url": "https://n/a0"}, {"title": "중복", "url": "https://n/d0"}]}
+    monkeypatch.setattr(NEWS, "search_all", lambda kw, days: (news[kw], "now"))
+    from app import exams as EX
+    from app import weather as W
+    monkeypatch.setattr(W, "today_weather", lambda region: {"region": region, "desc": "비", "mood": "비 오는 날 재즈 플레이리스트",
+                                                             "min": 9, "max": 14, "rain": 80})
+    monkeypatch.setattr(EX, "list_exams", lambda u, t: {"items": [{"title": "정보처리기사"}, {"title": "정보처리기사"}, {"title": "TOEIC"}]})
+    checked = []
+    monkeypatch.setattr(EX, "check", lambda n, today: checked.append(n) or (["정보처리기사 2026년 3회 실기 시험일: 11/01 → 11/08"] if n == "정보처리기사" else []))
     text = notify.morning_report(UID, datetime(2026, 11, 13).date())
     assert "11월 13일" in text and "11/14 자소서" in text and "끝난 일" not in text and "먼 일" not in text
-    assert "'데이터 분석' 새 뉴스" in text and "https://n/1" in text
+    assert "날씨 (부산): 비, 9~14°C, 강수 확률 80%" in text and "music.youtube.com/search?q=" in text
+    assert "시험일: 11/01 → 11/08" in text and checked == ["정보처리기사", "TOEIC"]  # 같은 이름은 한 번만
+    assert text.index("날씨") < text.index("해야 할 일") < text.index("시험 일정 변경") < text.index("관심 키워드 뉴스")
+    # 뉴스: 합쳐서 3건, 키워드를 번갈아, 같은 기사는 한 번
+    assert "(데이터 분석, AI)" in text and [u for u in ("d0", "a0", "d1", "d2") if f"https://n/{u}\n" in text + "\n"] == ["d0", "a0", "d1"]
+
+
+def test_morning_report_survives_failures(env, monkeypatch):
+    from app import weather as W
+    monkeypatch.setattr(nc, "token_for", lambda u: (_ for _ in ()).throw(users.UserError(409, "x")))
+    monkeypatch.setattr(W, "today_weather", lambda region: (_ for _ in ()).throw(RuntimeError("down")))
+    from app import news as NEWS
+    monkeypatch.setattr(NEWS, "search_all", lambda kw, days: ([], "now"))
+    text = notify.morning_report(UID, datetime(2026, 11, 13).date())
+    assert "날씨: 불러오지 못했어요" in text and "노션이 연결되지 않았어요" in text and "(취업)" in text

@@ -26,6 +26,7 @@
         "시험일": {"type": "date"},
         "결과 발표": {"type": "date"},
         "접수 완료": {"type": "checkbox"},
+        "링크": {"type": "url"},
         "상태": {"type": "select", "options": ["예정", "접수 완료", "응시 완료", "합격", "불합격"]}
       },
       "views": [

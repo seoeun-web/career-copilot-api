@@ -1,0 +1,115 @@
+"""등록한 시험 일정 (app/exams.py): 노션 '시험' DB 읽기, 공식 일정 비교, 이름당 하루 한 번 조회 (네트워크·DB 없음)."""
+from datetime import date
+
+import pytest
+
+from app import exams as EX
+from app import notion_connect as nc
+from app.users import User
+
+U = User("15b25ed1-8291-4963-8cbb-2da3e83c4e03", "", None)
+
+
+def _title(s): return [{"plain_text": s}]
+
+
+def test_list_exams_reads_rows_and_adds_link_column(monkeypatch):
+    calls = []
+    props = {"시험": {"type": "title"}, "시험일": {"type": "date"}, "접수 기간": {"type": "date"}}
+
+    def call(token, method, path, body=None):
+        calls.append((method, path, body))
+        if path == "/search":
+            return {"results": [{"object": "data_source", "id": "ds1", "title": _title("시험"), "properties": props},
+                                {"object": "data_source", "id": "ds2", "title": _title("시험"), "properties": {"이름": {"type": "title"}}},
+                                {"object": "data_source", "id": "ds3", "title": _title("할 일 · Career Copilot")}]}
+        if path == "/data_sources/ds1/query":
+            return {"results": [
+                {"id": "p1", "url": "https://notion/p1", "properties": {
+                    "시험": {"title": _title(" 정보처리기사  ")}, "종류": {"select": {"name": "자격증"}},
+                    "접수 기간": {"date": {"start": "2026-11-20", "end": "2026-11-23"}}, "시험일": {"date": {"start": "2026-12-06"}},
+                    "결과 발표": {"date": None}, "링크": {"url": "https://www.q-net.or.kr"}}},
+                {"id": "p2", "properties": {"시험": {"title": []}}}]}  # 제목 없는 줄은 뺀다
+        return {}
+
+    monkeypatch.setattr(EX.todo, "_call", call)
+    items = EX.list_exams(U, "ntn")["items"]
+    assert items == [{"id": "p1", "title": "정보처리기사", "kind": "자격증", "reg": {"start": "2026-11-20", "end": "2026-11-23"},
+                      "exam": {"start": "2026-12-06", "end": "2026-12-06"}, "result": None, "link": "https://www.q-net.or.kr",
+                      "url": "https://notion/p1"}]
+    assert ("PATCH", "/data_sources/ds1", {"properties": {"링크": {"url": {}}}}) in calls  # 예전 DB에 링크 칸 추가
+    assert not any(p.startswith("/data_sources/ds2") for _, p, _ in calls)  # 시험일 칸 없는 다른 '시험' DB는 무시
+
+
+ITEM = {"qualification": "정보처리기사", "year": 2026, "round": 3, "phase": "실기",
+        "reg_regular": {"start": "2026-09-22", "end": "2026-09-25"}, "reg_additional": None, "reg_period_unsplit": None,
+        "exam": {"start": "2026-11-01", "end": "2026-11-21"}, "pass_announce": {"start": "2026-12-12", "end": "2026-12-12"}}
+
+
+def test_diff_reports_date_changes_and_new_rounds_only():
+    moved = {**ITEM, "exam": {"start": "2026-11-08", "end": "2026-11-21"}}
+    new_round = {**ITEM, "round": 4, "exam": {"start": "2027-03-01", "end": "2027-03-01"}}
+    assert EX.diff([ITEM], [ITEM]) == []
+    assert EX.diff([ITEM], [moved]) == ["정보처리기사 2026년 3회 실기 시험일: 11/01~11/21 → 11/08~11/21"]
+    assert EX.diff([ITEM], [ITEM, new_round]) == ["정보처리기사 2026년 4회 실기 새 일정 공지: 시험일 03/01"]
+    assert EX.diff([ITEM, new_round], [ITEM]) == []  # 빠진 회차는 알리지 않음
+
+
+class WatchDB:
+    def __init__(self): self.rows = {}
+    def __call__(self, method, path, json=None, **kw):
+        from urllib.parse import unquote
+        if method == "GET":
+            name = unquote(path.split("name=eq.")[1].split("&")[0])
+            return [dict(self.rows[name])] if name in self.rows else []
+        if method == "POST":
+            self.rows[json["name"]] = dict(json)
+            return [json]
+
+
+@pytest.fixture
+def watch(monkeypatch):
+    db = WatchDB()
+    monkeypatch.setattr(nc, "_db", db)
+    return db
+
+
+def test_check_baseline_then_once_a_day(watch, monkeypatch):
+    seen = []
+    official = {"v": [ITEM]}
+    monkeypatch.setattr(EX, "official", lambda name, today: seen.append(today) or official["v"])
+    d1, d2 = date(2026, 11, 14), date(2026, 11, 15)
+    assert EX.check(" 정보처리기사 ", d1) == []  # 첫 조회: 기준만 저장
+    assert watch.rows["정보처리기사"]["snapshot"] == [ITEM]
+    official["v"] = [{**ITEM, "pass_announce": {"start": "2026-12-19", "end": "2026-12-19"}}]
+    assert EX.check("정보처리기사", d1) == [] and len(seen) == 1  # 같은 날은 다시 조회하지 않음
+    changes = EX.check("정보처리기사", d2)
+    assert changes == ["정보처리기사 2026년 3회 실기 합격 발표: 12/12 → 12/19"] and len(seen) == 2
+    assert EX.check("정보처리기사", d2) == changes and len(seen) == 2  # 같은 날 다른 사용자도 같은 변경을 받음
+    assert EX.check("정보처리기사", date(2026, 11, 16)) == []
+
+
+def test_check_not_covered_and_api_error(watch, monkeypatch):
+    monkeypatch.setattr(EX, "official", lambda name, today: None)
+    assert EX.check("TOEIC", date(2026, 11, 14)) == [] and watch.rows["TOEIC"]["snapshot"] is None
+    monkeypatch.setattr(EX, "official", lambda name, today: (_ for _ in ()).throw(RuntimeError("API 오류")))
+    with pytest.raises(RuntimeError):
+        EX.check("정보처리기사", date(2026, 11, 14))
+    assert "정보처리기사" not in watch.rows  # 실패한 날은 확인한 것으로 남기지 않아 다음에 다시 조회
+
+
+def test_official_uses_this_and_next_year(monkeypatch):
+    from app import main
+    from app.main import ExamItem, ExamResponse
+    asked = []
+
+    def fake(name, year):
+        asked.append(year)
+        if year == 2027:
+            return ExamResponse(status="no_result", reason="x", query={}, fetched_at="t")
+        return ExamResponse(status="ok", reason="x", query={}, fetched_at="t", items=[ExamItem(**{**ITEM, "status": "접수 마감"})])
+
+    monkeypatch.setattr(main, "_exam_schedule", fake)
+    assert EX.official("정보처리기사", date(2026, 11, 14)) == [ITEM] and asked == [2026, 2027]  # status 같은 매일 바뀌는 칸은 저장 안 함
+    monkeypatch.setattr(main, "_exam_schedule", lambda n, y: ExamResponse(status="no_result", reason="x", query={}, fetched_at="t"))
+    assert EX.official("TOEIC", date(2026, 11, 14)) is None

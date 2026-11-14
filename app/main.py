@@ -1102,6 +1102,13 @@ def home_todo_add(body: TodoIn, user=Depends(_login_user)):
     return _todo_call(user, nt_todo.add_todo, body.title, body.date)
 
 
+@app.get("/home/exams", include_in_schema=False)
+def home_exams(user=Depends(_login_user)):
+    """캘린더용: 사용자 노션 '시험' 데이터베이스의 접수 기간·시험일·결과 발표 (적힌 값 그대로)."""
+    from app import exams
+    return _todo_call(user, exams.list_exams)
+
+
 @app.patch("/home/todos/{row_id}", include_in_schema=False)
 def home_todo_done(row_id: str, body: TodoDone, user=Depends(_login_user)):
     from app import notion_todos as nt_todo

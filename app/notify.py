@@ -161,27 +161,75 @@ def delete_reminder(user: User, rid: int) -> None:
 
 
 # ---------- 매일 아침 리포트 ----------
+NEWS_TOTAL, NEWS_KEYWORDS = 3, 3  # 뉴스는 모두 합쳐 3건, 앞의 키워드 3개에서 번갈아 고른다
+
+
 def morning_report(user_id: str, today: date) -> str:
-    """오늘~3일 안 할 일(노션), 오늘 알림, 관심 분야 새 뉴스 3건. 실패한 칸은 건너뛴다."""
+    """날씨·추천 플레이리스트, 3일 안 할 일(노션)·오늘 알림, 등록한 시험의 공식 일정 변경, 관심 키워드 뉴스 3건.
+    칸마다 따로 실패를 처리해서 한 칸이 안 돼도 나머지는 보낸다."""
+    from app import exams as EX
     from app import news as NEWS
     from app import notion_todos as todo
+    from app import weather as W
     user = User(user_id, "", None)
     lines = [f"좋은 아침이에요. {today.month}월 {today.day}일 리포트예요."]
+
     try:
-        items = todo.list_todos(user, nc.token_for(user)).get("items", [])
-        soon = [t for t in items if not t["done"] and t.get("date") and today.isoformat() <= t["date"] <= (today + timedelta(days=3)).isoformat()]
-        lines.append("\n📋 3일 안 할 일" + ("".join(f"\n· {t['date'][5:].replace('-', '/')} {t['title']}" for t in soon[:8]) or "\n· 없어요"))
+        rows = nc._db("GET", f"user_settings?user_id=eq.{user_id}&select=region") or []
+        w = W.today_weather(rows[0]["region"] if rows else None)
+        lines.append(f"\n🌤 날씨 ({w['region']}): {w['desc']}, {w['min']}~{w['max']}°C, 강수 확률 {w['rain']}%")
+        lines.append(f"🎧 추천 플레이리스트: {w['mood']}" + "".join(f"\n· {n}: {u}" for n, u in W.playlist_links(w["mood"])))
     except Exception:
-        lines.append("\n📋 할 일: 노션에서 불러오지 못했어요")
+        lines.append("\n🌤 날씨: 불러오지 못했어요")
+
+    try:
+        token = nc.token_for(user)
+    except Exception:
+        token = None
+    if token is None:
+        lines.append("\n📋 할 일: 노션이 연결되지 않았어요")
+    else:
+        try:
+            items = todo.list_todos(user, token).get("items", [])
+            soon = [t for t in items if not t["done"] and t.get("date") and today.isoformat() <= t["date"] <= (today + timedelta(days=3)).isoformat()]
+            lines.append("\n📋 해야 할 일 (3일 안)" + ("".join(f"\n· {t['date'][5:].replace('-', '/')} {t['title']}" for t in soon[:8]) or "\n· 없어요"))
+        except Exception:
+            lines.append("\n📋 할 일: 노션에서 불러오지 못했어요")
     rem = nc._db("GET", f"{REMINDERS}?user_id=eq.{user_id}&sent_at=is.null&remind_at=lt.{(today + timedelta(days=1)).isoformat()}T00:00:00%2B09:00"
                         f"&select=title,remind_at&order=remind_at.asc") or []
     if rem:
         lines.append("\n⏰ 오늘 알림" + "".join(f"\n· {datetime.fromisoformat(r['remind_at']).astimezone(KST):%H:%M} {r['title']}" for r in rem[:8]))
+
+    if token is not None:
+        try:
+            names = list(dict.fromkeys(e["title"] for e in EX.list_exams(user, token)["items"]))[:EX.MAX_EXAMS]
+            out = []
+            for n in names:
+                try:
+                    out += [f"\n· {c}" for c in EX.check(n, today)]
+                except Exception:
+                    out.append(f"\n· {n}: 공식 일정을 확인하지 못했어요")
+            body = "".join(out) or ("\n· 바뀐 점 없어요" if names else "\n· 노션 '시험' 데이터베이스에 등록된 시험이 없어요")
+            lines.append("\n📝 등록한 시험 일정 변경" + body)
+        except Exception:
+            lines.append("\n📝 시험 일정: 노션에서 불러오지 못했어요")
+
     try:
-        kws = nc._db("GET", f"user_keywords?user_id=eq.{user_id}&select=keyword&order=created_at.asc&limit=1") or []
-        kw = kws[0]["keyword"] if kws else "취업"
-        news, _ = NEWS.search_all(kw, 1)
-        lines.append(f"\n📰 '{kw}' 새 뉴스" + ("".join(f"\n· {n['title']}\n  {n['url']}" for n in news[:3]) or "\n· 어제 이후 새 기사가 없어요"))
+        kws = [r["keyword"] for r in nc._db("GET", f"user_keywords?user_id=eq.{user_id}&select=keyword&order=created_at.asc&limit={NEWS_KEYWORDS}") or []] or ["취업"]
+        pools = []
+        for kw in kws:
+            try:
+                pools.append(list(NEWS.search_all(kw, 1)[0]))
+            except Exception:
+                pass
+        picked, seen = [], set()
+        while len(picked) < NEWS_TOTAL and any(pools):
+            for pool in pools:  # 키워드를 번갈아 하나씩
+                while pool and pool[0]["url"] in seen:
+                    pool.pop(0)
+                if pool and len(picked) < NEWS_TOTAL:
+                    n = pool.pop(0); seen.add(n["url"]); picked.append(n)
+        lines.append(f"\n📰 관심 키워드 뉴스 ({', '.join(kws)})" + ("".join(f"\n· {n['title']}\n  {n['url']}" for n in picked) or "\n· 어제 이후 새 기사가 없어요"))
     except Exception:
         pass
     return "\n".join(lines)

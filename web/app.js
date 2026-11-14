@@ -158,7 +158,7 @@
   }
 
   // ---------- 일정 캘린더 + 할 일 (사용자 노션의 할 일 데이터베이스) ----------
-  let todos = [], calMonth = new Date(), picked = "";
+  let todos = [], exams = [], calMonth = new Date(), picked = "";
   calMonth.setDate(1);
   const iso = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   const todayIso = () => iso(new Date());
@@ -169,6 +169,7 @@
     const start = new Date(y, m, 1 - new Date(y, m, 1).getDay());
     const byDate = {};
     todos.forEach((t) => { if (t.date) (byDate[t.date] = byDate[t.date] || []).push(t); });
+    examEvents().forEach((e) => (byDate[e.date] = byDate[e.date] || []).unshift(e)); // 시험 일정을 할 일보다 위에
     const cells = ["일", "월", "화", "수", "목", "금", "토"].map((d) => {
       const e = document.createElement("div"); e.className = "cal-dow"; e.textContent = d; return e;
     });
@@ -178,10 +179,10 @@
       const b = document.createElement("button");
       b.type = "button";
       b.className = "cal-day" + (d.getMonth() !== m ? " out" : "") + (key === todayIso() ? " today" : "") + (key === picked ? " picked" : "");
-      b.setAttribute("aria-label", `${d.getMonth() + 1}월 ${d.getDate()}일, 할 일 ${items.length}개`);
+      b.setAttribute("aria-label", `${d.getMonth() + 1}월 ${d.getDate()}일, 일정 ${items.length}개`);
       const n = document.createElement("span"); n.className = "cal-num"; n.textContent = d.getDate(); b.appendChild(n);
       items.slice(0, 2).forEach((t) => {
-        const ev = document.createElement("span"); ev.className = "cal-ev" + (t.done ? " done" : ""); ev.textContent = t.title; b.appendChild(ev);
+        const ev = document.createElement("span"); ev.className = "cal-ev" + (t.exam ? " exam" : "") + (t.done ? " done" : ""); ev.textContent = t.title; b.appendChild(ev);
       });
       if (items.length > 2) { const more = document.createElement("span"); more.className = "cal-ev"; more.textContent = `+${items.length - 2}`; b.appendChild(more); }
       b.onclick = () => {
@@ -192,6 +193,21 @@
     }
     if (rowsNeeded(start, y, m) < 6) cells.splice(7 + 35); // 5주로 끝나는 달은 마지막 줄을 뺀다
     $("cal").replaceChildren(...cells);
+  }
+  // 노션 '시험' 데이터베이스: 접수 시작·마감, 시험일, 결과 발표를 날짜별 이벤트로
+  function examEvents() {
+    const out = [];
+    const add = (date, title) => { if (date) out.push({ date, title, exam: true }); };
+    exams.forEach((x) => {
+      if (x.reg) { add(x.reg.start, `${x.title} 접수 시작`); if (x.reg.end !== x.reg.start) add(x.reg.end, `${x.title} 접수 마감`); }
+      if (x.exam) add(x.exam.start, `${x.title} 시험`);
+      if (x.result) add(x.result.start, `${x.title} 발표`);
+    });
+    return out;
+  }
+  async function loadExams() {
+    try { exams = (await api("/home/exams")).items; } catch (err) { exams = []; } // 시험 DB가 없거나 못 읽으면 할 일만
+    drawCalendar();
   }
   function rowsNeeded(start, y, m) {
     const last = new Date(y, m + 1, 0);
@@ -399,7 +415,7 @@
       $("statusText").textContent = c.connected ? "노션 연결됨" : "노션 연결 안 됨";
       $("todoNeedNotion").hidden = c.connected;
       $("todoForm").hidden = !c.connected;
-      if (c.connected) loadTodos(); else { todos = []; drawTodos(); }
+      if (c.connected) { loadTodos(); loadExams(); } else { todos = []; exams = []; drawTodos(); }
       $("notionConnect").hidden = c.connected;
       $("notionDisconnect").hidden = !c.connected;
     } catch (err) {
