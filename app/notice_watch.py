@@ -127,6 +127,10 @@ def notice_board(base_url: str, html: str) -> str | None:
     return None
 
 
+FIRST_PAGE = "공지 게시판을 찾지 못했어요. 게시판 주소를 직접 넣어 주세요"
+_FIRST_PAGE_PATH = re.compile(r"/?((index|main|default|home)(\.\w+)?)?/?", re.I)
+
+
 def read(url: str) -> list[dict]:
     final, html = fetch(url)
     board = notice_board(final, html)
@@ -135,6 +139,8 @@ def read(url: str) -> list[dict]:
             final, html = fetch(board)
         except Unwatchable:
             pass  # 게시판을 못 열면 등록한 페이지 그대로
+    elif _FIRST_PAGE_PATH.fullmatch(urlsplit(final).path):
+        raise Unwatchable(FIRST_PAGE)  # 첫 화면의 링크는 채용 광고 등이 섞여 공지로 볼 수 없다
     found = notices(final, html)
     if len(found) < MIN_NOTICES:
         raise Unwatchable("공지 목록을 찾지 못했어요 (자바스크립트로 그리는 페이지일 수 있어요)")

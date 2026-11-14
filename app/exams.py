@@ -7,12 +7,14 @@
 """
 from __future__ import annotations
 
-from datetime import date
-from urllib.parse import quote
+import re
+from datetime import date, datetime
+from urllib.parse import quote, urlsplit
 
 from app import notion_connect as nc
 from app import notion_templates as nt
 from app import notion_todos as todo
+from app.sources import KST
 from app.users import User
 
 TITLE, KIND, REG, EXAM, RESULT, LINK = "시험", "종류", "접수 기간", "시험일", "결과 발표", "링크"
@@ -158,3 +160,36 @@ def with_watch(items: list[dict], today: date) -> list[dict]:
             st = {"watchable": known["watchable"], "reason": known["reason"]} if known else NW.status(x["link"], today)
             x["watch"] = {"how": "page"} if st["watchable"] else {"how": "unwatchable", "reason": st["reason"]}
     return items
+
+
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def add_exam(user: User, token: str, title: str, exam_date: str | None, link: str | None) -> dict:
+    """웹에서 시험 등록: 노션 '시험' 데이터베이스에 한 줄. 데이터베이스가 없으면 템플릿으로 만든다.
+    링크가 있으면 바로 감시 방법을 판정해 같이 돌려준다 (자동 감시 불가면 이유와 함께)."""
+    from app.users import UserError
+    title = " ".join((title or "").split())
+    link = (link or "").strip() or None
+    if not 1 <= len(title) <= 100:
+        raise UserError(400, "시험 이름은 1~100자로 적어 주세요")
+    if exam_date and not _DATE.match(exam_date):
+        raise UserError(400, "시험일은 YYYY-MM-DD 형식이어야 해요")
+    if link and (urlsplit(link).scheme not in ("http", "https") or not urlsplit(link).hostname or len(link) > 2000):
+        raise UserError(400, "링크는 http:// 또는 https:// 로 시작하는 주소여야 해요")
+    sources = _sources(token)
+    created_in = None
+    if sources:
+        ds = sources[0]
+    else:
+        parent = todo._parent_page(token)
+        made = nt.create(token, "exam-schedule", {}, parent["id"])  # 첫 시험 입력을 비우면 빈 줄은 만들지 않는다
+        ds, created_in = made["databases"]["exams"]["data_source_id"], parent["title"]
+    props = {TITLE: {"title": [{"type": "text", "text": {"content": title}}]}, "상태": {"select": {"name": "예정"}}}
+    if exam_date:
+        props[EXAM] = {"date": {"start": exam_date}}
+    if link:
+        props[LINK] = {"url": link}
+    page = todo._call(token, "POST", "/pages", {"parent": {"type": "data_source_id", "data_source_id": ds}, "properties": props})
+    item = with_watch([_row(page)], datetime.now(KST).date())[0]
+    return {"item": item, **({"created_in": created_in} if created_in else {})}

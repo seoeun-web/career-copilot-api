@@ -214,6 +214,28 @@
     note.hidden = !bad.length;
     note.textContent = bad.length ? "자동 감시 불가: " + bad.map((x) => `${x.title} (${x.watch.reason})`).join(", ") + ". 일정 변경은 직접 확인해 주세요." : "";
   }
+  $("examForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = $("examMsg");
+    msg.className = "form-msg"; msg.textContent = "노션에 저장하는 중…";
+    $("examAdd").disabled = true;
+    try {
+      const r = await api("/home/exams", { method: "POST", body: JSON.stringify({
+        title: $("examTitle").value, exam_date: $("examDate").value || null, link: $("examLink").value.trim() || null }) });
+      exams.push(r.item);
+      drawCalendar();
+      const w = r.item.watch || {};
+      const how = { api: "공식 일정 변경을 매일 확인해요.", page: "공지 게시판의 새 글을 매일 확인해요.",
+        none: "링크가 없어 공지는 확인하지 않아요.", pending: "공지 감시 여부는 잠시 뒤에 확인해요." }[w.how];
+      const saved = r.created_in ? `노션 '${r.created_in}' 페이지에 시험 데이터베이스를 만들고 저장했어요.` : "노션에 저장했어요.";
+      if (w.how === "unwatchable") { msg.className = "form-msg err"; msg.textContent = `${saved} ${w.reason}`; }
+      else { msg.textContent = `${saved} ${how || ""}`; $("examForm").reset(); }
+    } catch (err) {
+      msg.className = "form-msg err"; msg.textContent = "저장하지 못했어요: " + err.message;
+    } finally {
+      $("examAdd").disabled = false;
+    }
+  };
   function rowsNeeded(start, y, m) {
     const last = new Date(y, m + 1, 0);
     return Math.ceil(((last - start) / 86400000 + 1) / 7);
@@ -420,6 +442,7 @@
       $("statusText").textContent = c.connected ? "노션 연결됨" : "노션 연결 안 됨";
       $("todoNeedNotion").hidden = c.connected;
       $("todoForm").hidden = !c.connected;
+      $("examForm").hidden = !c.connected;
       if (c.connected) { loadTodos(); loadExams(); } else { todos = []; exams = []; drawTodos(); }
       $("notionConnect").hidden = c.connected;
       $("notionDisconnect").hidden = !c.connected;

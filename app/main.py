@@ -1102,6 +1102,18 @@ def home_todo_add(body: TodoIn, user=Depends(_login_user)):
     return _todo_call(user, nt_todo.add_todo, body.title, body.date)
 
 
+class ExamIn(BaseModel):
+    title: str = Field(min_length=1, max_length=100)
+    exam_date: str | None = Field(None, description="YYYY-MM-DD")
+    link: str | None = Field(None, max_length=2000, description="공지사항 게시판 주소 (http/https)")
+
+
+@app.post("/home/exams", include_in_schema=False)
+def home_exam_add(body: ExamIn, user=Depends(_login_user)):
+    from app import exams
+    return _todo_call(user, exams.add_exam, body.title, body.exam_date, body.link)
+
+
 @app.get("/home/exams", include_in_schema=False)
 def home_exams(user=Depends(_login_user)):
     """캘린더용: 사용자 노션 '시험' 데이터베이스의 접수 기간·시험일·결과 발표 (적힌 값 그대로)."""

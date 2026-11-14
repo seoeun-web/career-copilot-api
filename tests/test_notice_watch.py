@@ -26,7 +26,7 @@ def test_notices_extracts_board_links_only():
 def test_read_marks_js_page_unwatchable(monkeypatch):
     monkeypatch.setattr(NW, "fetch", lambda url: (url, "<html><body><div id='app'></div><script src='/app.js'></script></body></html>"))
     with pytest.raises(NW.Unwatchable, match="자바스크립트"):
-        NW.read("https://spa.example.org/")
+        NW.read("https://spa.example.org/notice")  # 첫 화면이 아닌 주소 (첫 화면은 FIRST_PAGE 이유가 먼저)
 
 
 @pytest.mark.parametrize("url, why", [("ftp://x.example.org/", "http/https"), ("http://127.0.0.1:8000/", "내부망"),
@@ -103,3 +103,48 @@ def test_with_watch_labels(db, monkeypatch):
     out = {x["title"]: x["watch"] for x in EX.with_watch(items, date(2026, 11, 14))}
     assert out == {"정보처리기사": {"how": "api"}, "TOEIC": {"how": "page"}, "학교 시험": {"how": "none"},
                    "OPIc": {"how": "unwatchable", "reason": "공지 목록을 찾지 못했어요"}}
+
+
+@pytest.mark.parametrize("final", ["https://exam.example.org/", "https://exam.example.org", "https://exam.example.org/index.do",
+                                   "https://exam.example.org/main.jsp"])
+def test_first_page_without_board_is_unwatchable(monkeypatch, final):
+    monkeypatch.setattr(NW, "fetch", lambda url: (final, BOARD))  # 링크는 많지만 메뉴에 '공지사항'이 없는 첫 화면
+    with pytest.raises(NW.Unwatchable, match="공지 게시판을 찾지 못했어요. 게시판 주소를 직접 넣어 주세요"):
+        NW.read(final)
+
+
+def test_board_page_and_first_page_with_board_menu(monkeypatch):
+    monkeypatch.setattr(NW, "fetch", lambda url: (url, BOARD))
+    assert len(NW.read("https://exam.example.org/board/list")) == 3  # 게시판 주소는 그대로 읽는다
+    home = '<nav><a href="/bbs/notice">공지사항</a></nav>'
+    monkeypatch.setattr(NW, "fetch", lambda url: (url, home if url.endswith(".org/") else BOARD))
+    assert len(NW.read("https://exam.example.org/")) == 3  # 첫 화면이면 메뉴의 공지사항 게시판으로
+
+
+def test_add_exam(db, monkeypatch):
+    from app import notion_templates as nt
+    from app.users import UserError
+    posted, created = [], []
+    monkeypatch.setattr(EX, "_sources", lambda token: [])
+    monkeypatch.setattr(EX.todo, "_parent_page", lambda token: {"id": "parent", "title": "내 공간"})
+    monkeypatch.setattr(nt, "create", lambda token, tid, inputs, parent: created.append((tid, inputs, parent)) or
+                        {"databases": {"exams": {"data_source_id": "ds-new"}}})
+
+    def call(token, method, path, body=None):
+        posted.append(body)
+        return {"id": "p1", "url": "https://notion/p1", "properties": {k: v for k, v in body["properties"].items()}}
+
+    monkeypatch.setattr(EX.todo, "_call", call)
+    monkeypatch.setattr(NW, "read", lambda url: (_ for _ in ()).throw(NW.Unwatchable(NW.FIRST_PAGE)))
+    r = EX.add_exam(None, "ntn", " TOEIC ", "2026-12-13", "https://exam.example.org/")
+    assert created == [("exam-schedule", {}, "parent")] and r["created_in"] == "내 공간"
+    assert posted[0]["parent"] == {"type": "data_source_id", "data_source_id": "ds-new"}
+    assert posted[0]["properties"]["링크"] == {"url": "https://exam.example.org/"}
+    assert r["item"]["title"] == "TOEIC" and r["item"]["exam"] == {"start": "2026-12-13", "end": "2026-12-13"}
+    assert r["item"]["watch"] == {"how": "unwatchable", "reason": NW.FIRST_PAGE}
+    monkeypatch.setattr(EX, "_sources", lambda token: ["ds-old"])
+    r = EX.add_exam(None, "ntn", "학교 시험", None, None)
+    assert "created_in" not in r and posted[-1]["parent"]["data_source_id"] == "ds-old" and r["item"]["watch"] == {"how": "none"}
+    for bad in (("", None, None), ("x", "2026/12/13", None), ("x", None, "ftp://e.org"), ("x", None, "javascript:alert(1)")):
+        with pytest.raises(UserError):
+            EX.add_exam(None, "ntn", *bad)
