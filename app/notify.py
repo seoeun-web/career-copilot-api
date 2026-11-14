@@ -169,6 +169,7 @@ def morning_report(user_id: str, today: date) -> str:
     칸마다 따로 실패를 처리해서 한 칸이 안 돼도 나머지는 보낸다."""
     from app import exams as EX
     from app import news as NEWS
+    from app import notice_watch as NW
     from app import notion_todos as todo
     from app import weather as W
     user = User(user_id, "", None)
@@ -202,13 +203,21 @@ def morning_report(user_id: str, today: date) -> str:
 
     if token is not None:
         try:
-            names = list(dict.fromkeys(e["title"] for e in EX.list_exams(user, token)["items"]))[:EX.MAX_EXAMS]
+            links = {}
+            for e in EX.list_exams(user, token)["items"]:
+                links.setdefault(e["title"], e.get("link"))
+            names = list(links)[:EX.MAX_EXAMS]
             out = []
             for n in names:
                 try:
                     out += [f"\n· {c}" for c in EX.check(n, today)]
+                    if links[n] and not EX.covered(n):  # 공식 API가 다루지 않는 시험: 등록 링크의 공지 목록
+                        r = NW.check(links[n], today)
+                        if not r["watchable"]:
+                            out.append(f"\n· {n}: 자동 감시 불가 — {r['reason']}")
+                        out += [f"\n· {n} 새 공지: {x['title']}\n  {x['url']}" for x in r["new"][:5]]
                 except Exception:
-                    out.append(f"\n· {n}: 공식 일정을 확인하지 못했어요")
+                    out.append(f"\n· {n}: 일정·공지를 확인하지 못했어요")
             body = "".join(out) or ("\n· 바뀐 점 없어요" if names else "\n· 노션 '시험' 데이터베이스에 등록된 시험이 없어요")
             lines.append("\n📝 등록한 시험 일정 변경" + body)
         except Exception:
@@ -222,6 +231,8 @@ def morning_report(user_id: str, today: date) -> str:
                 pools.append(list(NEWS.search_all(kw, 1)[0]))
             except Exception:
                 pass
+        if not pools:
+            raise RuntimeError("모든 키워드 검색 실패")  # '새 기사 없음'과 구분
         picked, seen = [], set()
         while len(picked) < NEWS_TOTAL and any(pools):
             for pool in pools:  # 키워드를 번갈아 하나씩
@@ -231,7 +242,7 @@ def morning_report(user_id: str, today: date) -> str:
                     n = pool.pop(0); seen.add(n["url"]); picked.append(n)
         lines.append(f"\n📰 관심 키워드 뉴스 ({', '.join(kws)})" + ("".join(f"\n· {n['title']}\n  {n['url']}" for n in picked) or "\n· 어제 이후 새 기사가 없어요"))
     except Exception:
-        pass
+        lines.append("\n📰 뉴스: 불러오지 못했어요")
     return "\n".join(lines)
 
 

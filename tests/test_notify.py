@@ -156,13 +156,19 @@ def test_morning_report_text(env, monkeypatch):
     from app import weather as W
     monkeypatch.setattr(W, "today_weather", lambda region: {"region": region, "desc": "비", "mood": "비 오는 날 재즈 플레이리스트",
                                                              "min": 9, "max": 14, "rain": 80})
-    monkeypatch.setattr(EX, "list_exams", lambda u, t: {"items": [{"title": "정보처리기사"}, {"title": "정보처리기사"}, {"title": "TOEIC"}]})
+    monkeypatch.setattr(EX, "list_exams", lambda u, t: {"items": [{"title": "정보처리기사", "link": None}, {"title": "정보처리기사", "link": None},
+                                                                {"title": "TOEIC", "link": "https://toeic.example"}, {"title": "OPIc", "link": "https://spa.example"}]})
+    monkeypatch.setattr(EX, "covered", lambda n: n == "정보처리기사")
+    from app import notice_watch as NW
+    monkeypatch.setattr(NW, "check", lambda url, today: {"watchable": True, "reason": None, "new": [{"title": "제584회 접수 안내", "url": "https://toeic.example/n/9"}]}
+                        if "toeic" in url else {"watchable": False, "reason": "공지 목록을 찾지 못했어요", "new": []})
     checked = []
     monkeypatch.setattr(EX, "check", lambda n, today: checked.append(n) or (["정보처리기사 2026년 3회 실기 시험일: 11/01 → 11/08"] if n == "정보처리기사" else []))
     text = notify.morning_report(UID, datetime(2026, 11, 13).date())
     assert "11월 13일" in text and "11/14 자소서" in text and "끝난 일" not in text and "먼 일" not in text
     assert "날씨 (부산): 비, 9~14°C, 강수 확률 80%" in text and "music.youtube.com/search?q=" in text
-    assert "시험일: 11/01 → 11/08" in text and checked == ["정보처리기사", "TOEIC"]  # 같은 이름은 한 번만
+    assert "시험일: 11/01 → 11/08" in text and checked == ["정보처리기사", "TOEIC", "OPIc"]  # 같은 이름은 한 번만
+    assert "TOEIC 새 공지: 제584회 접수 안내\n  https://toeic.example/n/9" in text and "OPIc: 자동 감시 불가 — 공지 목록을 찾지 못했어요" in text
     assert text.index("날씨") < text.index("해야 할 일") < text.index("시험 일정 변경") < text.index("관심 키워드 뉴스")
     # 뉴스: 합쳐서 3건, 키워드를 번갈아, 같은 기사는 한 번
     assert "(데이터 분석, AI)" in text and [u for u in ("d0", "a0", "d1", "d2") if f"https://n/{u}\n" in text + "\n"] == ["d0", "a0", "d1"]
@@ -176,3 +182,5 @@ def test_morning_report_survives_failures(env, monkeypatch):
     monkeypatch.setattr(NEWS, "search_all", lambda kw, days: ([], "now"))
     text = notify.morning_report(UID, datetime(2026, 11, 13).date())
     assert "날씨: 불러오지 못했어요" in text and "노션이 연결되지 않았어요" in text and "(취업)" in text
+    monkeypatch.setattr(NEWS, "search_all", lambda kw, days: (_ for _ in ()).throw(RuntimeError("no key")))
+    assert "뉴스: 불러오지 못했어요" in notify.morning_report(UID, datetime(2026, 11, 13).date())

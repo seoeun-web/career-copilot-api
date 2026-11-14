@@ -127,3 +127,34 @@ def check(name: str, today: date) -> list[str]:
         "name": name, "snapshot": new, "checked_on": t, "changes": changes,
         "changed_on": t if changes else (row or {}).get("changed_on")})
     return changes
+
+
+def covered(name: str) -> bool:
+    """공식 API로 감시 중인 시험인가 (check()가 저장한 스냅숏이 있으면)."""
+    name = " ".join(name.split())[:100]
+    rows = nc._db("GET", f"{WATCH}?name=eq.{quote(name, safe='')}&select=snapshot") or []
+    return bool(rows) and rows[0]["snapshot"] is not None
+
+
+MAX_NEW_PAGES = 3  # 화면 한 번 열 때 처음 판정하는 링크 수 (페이지를 직접 읽느라 느려지지 않게)
+
+
+def with_watch(items: list[dict], today: date) -> list[dict]:
+    """캘린더 응답에 감시 방법을 붙인다: api(공식 일정) / page(공지 목록) / unwatchable(+이유) / none(링크 없음).
+    처음 보는 링크는 여기서 바로 읽어 판정한다 (등록 시점 표시)."""
+    from app import notice_watch as NW
+    budget = MAX_NEW_PAGES
+    for x in items:
+        if covered(x["title"]):
+            x["watch"] = {"how": "api"}
+        elif not x.get("link"):
+            x["watch"] = {"how": "none"}
+        else:
+            known = NW._row(x["link"])
+            if known is None and budget <= 0:
+                x["watch"] = {"how": "pending"}
+                continue
+            budget -= known is None
+            st = {"watchable": known["watchable"], "reason": known["reason"]} if known else NW.status(x["link"], today)
+            x["watch"] = {"how": "page"} if st["watchable"] else {"how": "unwatchable", "reason": st["reason"]}
+    return items

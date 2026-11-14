@@ -208,6 +208,11 @@
   async function loadExams() {
     try { exams = (await api("/home/exams")).items; } catch (err) { exams = []; } // 시험 DB가 없거나 못 읽으면 할 일만
     drawCalendar();
+    // 등록한 시험 중 자동으로 감시할 수 없는 것 (공식 API 없음 + 공지 목록을 못 읽는 링크)
+    const bad = exams.filter((x) => x.watch && x.watch.how === "unwatchable");
+    const note = $("examWatchNote");
+    note.hidden = !bad.length;
+    note.textContent = bad.length ? "자동 감시 불가: " + bad.map((x) => `${x.title} (${x.watch.reason})`).join(", ") + ". 일정 변경은 직접 확인해 주세요." : "";
   }
   function rowsNeeded(start, y, m) {
     const last = new Date(y, m + 1, 0);

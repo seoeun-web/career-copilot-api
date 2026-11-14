@@ -1106,7 +1106,8 @@ def home_todo_add(body: TodoIn, user=Depends(_login_user)):
 def home_exams(user=Depends(_login_user)):
     """캘린더용: 사용자 노션 '시험' 데이터베이스의 접수 기간·시험일·결과 발표 (적힌 값 그대로)."""
     from app import exams
-    return _todo_call(user, exams.list_exams)
+    r = _todo_call(user, exams.list_exams)
+    return {"items": _notion(exams.with_watch, r["items"], datetime.now(src.KST).date())}
 
 
 @app.patch("/home/todos/{row_id}", include_in_schema=False)
