@@ -133,10 +133,10 @@ def test_list_records_finds_schedule_db_by_columns(monkeypatch):
 
     monkeypatch.setattr(EX.todo, "_call", call)
     got = [(x["id"], x["date"], x["category"], x["exam"]) for x in EX.list_records(U, "ntn")["items"]]
-    assert got == [("r1", {"start": "2026-11-18", "end": "2026-11-26"}, "시험 접수", True),
-                   ("r2", {"start": "2027-01-09", "end": "2027-01-09"}, "시험", True),
+    assert got == [("r1", {"start": "2026-11-18", "end": "2026-11-26"}, "시험 접수", True),  # 날짜순
                    ("r3", {"start": "2026-11-20", "end": "2026-11-20"}, "학습", False),
-                   ("r4", {"start": "2026-11-21", "end": "2026-11-21"}, None, False)]
+                   ("r4", {"start": "2026-11-21", "end": "2026-11-21"}, None, False),
+                   ("r2", {"start": "2027-01-09", "end": "2027-01-09"}, "시험", True)]
 
 
 def test_add_record_creates_db_when_missing_then_writes(monkeypatch):
@@ -206,3 +206,54 @@ def test_schedule_tool_route(monkeypatch):
     r = c.post("/notion/schedule", json=body, headers={"X-API-Key": "k"})
     assert r.status_code == 200 and r.json() == {"status": "invalid", "reason": "구분은 …"}
     assert "notion_schedule_save" in str(c.get("/openapi.json").json()["paths"]["/notion/schedule"])
+
+
+SCHED = {"제목": {"type": "title"}, "날짜": {"type": "date"}, "구분": {"type": "select"}}
+RID = "a" * 32
+
+
+def _sched_call(pages, writes, parent="dsR"):
+    def call(token, method, path, body=None):
+        if path == "/search":
+            return {"results": [{"object": "data_source", "id": "dsR", "properties": SCHED}]}
+        if path == "/data_sources/dsR/query":
+            return {"results": pages}
+        if method == "GET" and path == f"/pages/{RID}":
+            return {"id": RID, "parent": {"data_source_id": parent}, "properties": {
+                "제목": {"title": _title("기출 풀기")}, "날짜": {"date": {"start": "2026-11-20", "end": "2026-11-22"}},
+                "메모": {"rich_text": _title("1회차")}}}
+        if method == "PATCH":
+            writes.append(body)
+            return {"url": "https://notion/r"}
+        raise AssertionError(path)
+    return call
+
+
+def test_schedule_for_agent_sorted_with_dday(monkeypatch):
+    row = lambda i, t, s: {"id": i, "url": "u", "properties": {"제목": {"title": _title(t)}, "날짜": {"date": {"start": s}},  # noqa: E731
+                                                               "구분": {"select": {"name": "할 일"}}, "메모": {"rich_text": []}}}
+    monkeypatch.setattr(EX.todo, "_call", _sched_call([row("b", "나중", "2026-11-20"), row("a", "지난", "2026-11-10")], []))
+    r = EX.schedule_for_agent(U, "ntn", date(2026, 11, 16))
+    assert r["기준일"] == "2026-11-16" and r["총건수"] == 2
+    assert [(x["record_id"], x["weekday"], x["d_day"], x["memo"]) for x in r["items"]] == [("a", "화", "D+6", None), ("b", "금", "D-4", None)]
+
+
+def test_edit_record_update_delete_and_ownership(monkeypatch):
+    writes = []
+    monkeypatch.setattr(EX.todo, "_call", _sched_call([], writes))
+    r = EX.edit_record(U, "ntn", "update", RID, memo="응시료 결제함", memo_mode="append", start="2026-11-21")
+    assert r["updated"] == ["날짜", "메모"]
+    props = writes[-1]["properties"]
+    assert props["메모"]["rich_text"][0]["text"]["content"] == "1회차\n응시료 결제함"
+    assert props["날짜"]["date"] == {"start": "2026-11-21"}  # 시작일만 말하면 하루짜리로
+    assert EX.edit_record(U, "ntn", "delete", RID) == {"deleted": True, "title": "기출 풀기"} and writes[-1] == {"in_trash": True}
+    for bad in ({"action": "move"}, {"action": "update"}, {"action": "update", "category": "기타"}, {"action": "update", "end": "2026-11-01"}):
+        with pytest.raises(EX.UserError):
+            EX.edit_record(U, "ntn", record_id=RID, **bad)
+    n = len(writes)
+    monkeypatch.setattr(EX.todo, "_call", _sched_call([], writes, parent="other-db"))  # 일정 DB가 아닌 페이지
+    with pytest.raises(EX.UserError) as e:
+        EX.edit_record(U, "ntn", "delete", RID)
+    assert e.value.status == 404 and len(writes) == n
+    with pytest.raises(EX.UserError):
+        EX.edit_record(U, "ntn", "delete", "../pages")

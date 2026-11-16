@@ -1279,16 +1279,51 @@ def notion_schedule_save(body: ScheduleIn):
     """저장 전에 사용자 승인을 받을 것. 일정을 저장할 때는 이 도구를 쓴다 (사용자 본인의 노션에 저장).
     duplicate=true면 같은 제목·날짜가 이미 있어 다시 저장하지 않았다는 뜻. created_in이 있으면 그 페이지에 DB를 새로 만들었다고 알릴 것."""
     from app import exams
+    return _schedule_call(body.agent_token, exams.add_record, body.title, body.start, body.end, body.category, body.memo, body.source)
+
+
+def _schedule_call(agent_token: str, fn, *args) -> dict:
+    """일정 도구 공통: agent_token → (사용자, 노션 토큰), 입력·노션 오류는 status로 돌려 LLM이 설명하게 한다."""
     from app.users import UserError
-    user, token, fail = _agent_notion(body.agent_token)
+    user, token, fail = _agent_notion(agent_token)
     if fail:
         return fail
     try:
-        return {"status": "ok", "reason": "", **exams.add_record(user, token, body.title, body.start, body.end, body.category,
-                                                                  body.memo, body.source)}
+        return {"status": "ok", "reason": "", **fn(user, token, *args)}
     except UserError as e:
         status = {400: "invalid", 404: "no_access", 409: "no_access"}.get(e.status, "notion_error")
         return {"status": status, "reason": e.message}
+
+
+@app.get("/notion/schedule", dependencies=[Depends(require_key)], operation_id="notion_schedule_list",
+         summary="사용자 노션 '일정' 목록 (날짜 오름차순, 요일·D-day 포함)")
+def notion_schedule_list(agent_token: str = Query(..., description=AGENT_TOKEN_DESC)):
+    """저장된 일정을 물을 때, 그리고 수정·삭제 전에 대상을 찾을 때 호출. 결과의 record_id만 notion_schedule_edit에 쓴다.
+    순서·요일·D-day는 결과 값을 그대로 쓴다."""
+    from app import exams
+    return _schedule_call(agent_token, exams.schedule_for_agent, datetime.now(src.KST).date())
+
+
+class ScheduleEditIn(BaseModel):
+    agent_token: str = Field(description=AGENT_TOKEN_DESC)
+    action: str = Field(description="update | delete")
+    record_id: str = Field(description="notion_schedule_list 결과의 record_id (추측하지 말 것)")
+    title: str | None = Field(None, description="update: 새 제목. 안 바꾸면 비움")
+    start: str | None = Field(None, description="update: 새 시작일 YYYY-MM-DD. 사용자가 날짜를 직접 말한 경우에만")
+    end: str | None = Field(None, description="update: 새 끝 날짜 YYYY-MM-DD (기간일 때)")
+    category: str | None = Field(None, description="update: 할 일 | 시험 접수 | 시험 | 성적 발표")
+    memo: str | None = Field(None, description="update: 새 메모")
+    memo_mode: str = Field("replace", description="replace | append (기존 메모 뒤에 붙이기)")
+    source: str | None = Field(None, description="update: 출처 링크 (http/https)")
+
+
+@app.post("/notion/schedule/edit", dependencies=[Depends(require_key)], operation_id="notion_schedule_edit",
+          summary="사용자 노션 '일정' 한 건 수정(update) 또는 삭제(delete, 노션 휴지통·30일 복구)")
+def notion_schedule_edit(body: ScheduleEditIn):
+    """수정·삭제 전에 대상과 바뀔 내용을 보여 주고 사용자 동의를 받을 것. 준 칸만 바뀐다."""
+    from app import exams
+    return _schedule_call(body.agent_token, exams.edit_record, body.action, body.record_id, body.title, body.start, body.end,
+                          body.category, body.memo, body.memo_mode, body.source)
 
 
 # ======================= OpenAPI: Dify 가져오기 호환 =======================

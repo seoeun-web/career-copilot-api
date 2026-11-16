@@ -106,8 +106,83 @@ def list_records(user: User, token: str) -> dict:
             if when and title:
                 cat = ((p.get(R_CAT) or {}).get("select") or {}).get("name")
                 items.append({"id": page["id"], "title": title, "date": when, "category": cat,
-                              "exam": cat in EXAM_CATEGORIES, "url": page.get("url")})
+                              "exam": cat in EXAM_CATEGORIES, "url": page.get("url"),
+                              "memo": nt._plain((p.get(R_MEMO) or {}).get("rich_text")) or None,
+                              "source": (p.get(R_SOURCE) or {}).get("url")})
+    items.sort(key=lambda x: x["date"]["start"])  # 일정 DB가 여러 개여도 날짜순
     return {"items": items}
+
+
+WEEKDAY_KO = "월화수목금토일"
+
+
+def schedule_for_agent(user: User, token: str, today: date) -> dict:
+    """에이전트용 일정 목록: 날짜 오름차순, 요일·D-day는 서버가 계산 (LLM이 계산하지 않게)."""
+    out = []
+    for it in list_records(user, token)["items"]:
+        d = date.fromisoformat(it["date"]["start"])
+        n = (d - today).days
+        out.append({"record_id": it["id"], "title": it["title"], "date": it["date"], "weekday": WEEKDAY_KO[d.weekday()],
+                    "d_day": "D-day" if n == 0 else (f"D-{n}" if n > 0 else f"D+{-n}"), "category": it["category"],
+                    "memo": it["memo"], "source": it["source"], "url": it["url"]})
+    return {"기준일": today.isoformat(), "총건수": len(out), "items": out}
+
+
+def _own_record(token: str, record_id: str) -> dict:
+    """record_id가 이 사용자의 일정 DB 행일 때만 그 페이지 (다른 DB·남의 페이지는 404)."""
+    if not re.fullmatch(r"[0-9a-fA-F-]{32,36}", record_id or ""):
+        raise UserError(404, "일정을 찾을 수 없습니다")
+    page = todo._call(token, "GET", f"/pages/{record_id}")
+    parent = (page.get("parent") or {}).get("data_source_id", "").replace("-", "")
+    if page.get("in_trash") or parent not in {s.replace("-", "") for s in _record_sources(token)}:
+        raise UserError(404, "일정을 찾을 수 없습니다")
+    return page
+
+
+def edit_record(user: User, token: str, action: str, record_id: str, title: str | None = None, start: str | None = None,
+                end: str | None = None, category: str | None = None, memo: str | None = None, memo_mode: str = "replace",
+                source: str | None = None) -> dict:
+    """action=update: 준 칸만 바꾼다 (memo_mode=append면 기존 메모 뒤에 붙임). action=delete: 노션 휴지통으로 (30일 복구 가능)."""
+    if action not in ("update", "delete"):
+        raise UserError(400, "action은 update 또는 delete여야 합니다")
+    page = _own_record(token, record_id)
+    old = page.get("properties") or {}
+    if action == "delete":
+        todo._call(token, "PATCH", f"/pages/{record_id}", {"in_trash": True})
+        return {"deleted": True, "title": nt._plain((old.get(R_TITLE) or {}).get("title"))}
+    props = {}
+    if title is not None:
+        title = " ".join(title.split())
+        if not 1 <= len(title) <= 200:
+            raise UserError(400, "제목은 1~200자여야 합니다")
+        props[R_TITLE] = {"title": [{"type": "text", "text": {"content": title}}]}
+    if start is not None or end is not None:
+        cur = _period(old.get(R_DATE)) or {}
+        s, e = start or cur.get("start"), end if end is not None else (cur.get("end") if not start else None)
+        if not _DATE_ONLY.match(s or "") or (e and (not _DATE_ONLY.match(e) or e < s)):
+            raise UserError(400, "날짜는 YYYY-MM-DD이고, 끝 날짜는 시작 날짜보다 앞설 수 없습니다")
+        props[R_DATE] = {"date": {"start": s, **({"end": e} if e and e != s else {})}}
+    if category is not None:
+        if category not in RECORD_CATEGORIES:
+            raise UserError(400, f"구분은 {', '.join(RECORD_CATEGORIES)} 중 하나여야 합니다")
+        props[R_CAT] = {"select": {"name": category}}
+    if memo is not None:
+        memo = memo.strip()
+        if memo_mode == "append":
+            prev = nt._plain((old.get(R_MEMO) or {}).get("rich_text"))
+            memo = f"{prev}\n{memo}".strip() if prev else memo
+        if len(memo) > 2000:
+            raise UserError(400, "메모는 2000자 이내여야 합니다")
+        props[R_MEMO] = {"rich_text": [{"type": "text", "text": {"content": memo}}] if memo else []}
+    if source is not None:
+        source = source.strip()
+        if source and urlsplit(source).scheme not in ("http", "https"):
+            raise UserError(400, "출처링크는 http(s) 주소여야 합니다")
+        props[R_SOURCE] = {"url": source or None}
+    if not props:
+        raise UserError(400, "바꿀 값이 없습니다")
+    page = todo._call(token, "PATCH", f"/pages/{record_id}", {"properties": props})
+    return {"updated": sorted(props), "url": page.get("url")}
 
 
 def _create_record_db(token: str) -> tuple[str, str]:
