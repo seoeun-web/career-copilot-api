@@ -137,3 +137,72 @@ def test_list_records_finds_schedule_db_by_columns(monkeypatch):
                    ("r2", {"start": "2027-01-09", "end": "2027-01-09"}, "시험", True),
                    ("r3", {"start": "2026-11-20", "end": "2026-11-20"}, "학습", False),
                    ("r4", {"start": "2026-11-21", "end": "2026-11-21"}, None, False)]
+
+
+def test_add_record_creates_db_when_missing_then_writes(monkeypatch):
+    calls = []
+
+    def call(token, method, path, body=None):
+        calls.append((method, path, body))
+        if path == "/search" and body["filter"]["value"] == "data_source":
+            return {"results": []}  # 일정 DB 없음
+        if path == "/search":
+            return {"results": [{"id": "pg", "parent": {"type": "workspace"}, "properties": {"t": {"type": "title", "title": _title("내 공간")}}}]}
+        if path == "/databases":
+            return {"id": "db", "data_sources": [{"id": "dsN"}]}
+        if path == "/data_sources/dsN":
+            return {"properties": {"날짜": {"id": "d1"}}}
+        if path == "/pages":
+            return {"id": "p", "url": "https://notion/p"}
+        return {}
+
+    monkeypatch.setattr(EX.todo, "_call", call)
+    r = EX.add_record(U, "ntn", " 정보처리기사  필기 ", "2026-12-01", "2026-12-03", "시험 접수", source="https://www.q-net.or.kr")
+    assert r == {"saved": True, "url": "https://notion/p", "category": "시험 접수", "calendar": "exam", "created_in": "내 공간"}
+    made = next(b for m, p, b in calls if p == "/databases")
+    assert [o["name"] for o in made["initial_data_source"]["properties"]["구분"]["select"]["options"]] == ["할 일", "시험 접수", "시험", "성적 발표"]
+    assert any(p == "/views" for _, p, _ in calls)
+    page = next(b for m, p, b in calls if p == "/pages")["properties"]
+    assert page["제목"]["title"][0]["text"]["content"] == "정보처리기사 필기"
+    assert page["날짜"]["date"] == {"start": "2026-12-01", "end": "2026-12-03"} and page["구분"]["select"]["name"] == "시험 접수"
+
+
+def test_add_record_uses_existing_db_and_skips_duplicates(monkeypatch):
+    sched = {"제목": {"type": "title"}, "날짜": {"type": "date"}, "구분": {"type": "select"}}
+    dup = {"v": []}
+    wrote = []
+
+    def call(token, method, path, body=None):
+        if path == "/search":
+            return {"results": [{"object": "data_source", "id": "dsR", "properties": sched}]}
+        if path == "/data_sources/dsR/query":
+            return {"results": dup["v"]}
+        if path == "/pages":
+            wrote.append(body)
+            return {"url": "https://notion/new"}
+        raise AssertionError(path)  # DB를 새로 만들지 않는다
+
+    monkeypatch.setattr(EX.todo, "_call", call)
+    assert EX.add_record(U, "ntn", "기출 풀기", "2026-11-20", None, "할 일")["calendar"] == "todo"
+    assert wrote[0]["properties"]["날짜"]["date"] == {"start": "2026-11-20"}
+    dup["v"] = [{"url": "https://notion/old"}]
+    assert EX.add_record(U, "ntn", "기출 풀기", "2026-11-20", None, "할 일") == {"saved": False, "duplicate": True, "url": "https://notion/old"}
+    assert len(wrote) == 1
+    for bad in (("", "2026-11-20", None, "할 일"), ("x", "11월 20일", None, "할 일"), ("x", "2026-11-20", "2026-11-19", "할 일"),
+                ("x", "2026-11-20", None, "기타")):
+        with pytest.raises(EX.UserError):
+            EX.add_record(U, "ntn", *bad)
+
+
+def test_schedule_tool_route(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main
+    from app import users
+    monkeypatch.setenv("SERVER_API_KEY", "k")
+    monkeypatch.setattr(main, "_agent_notion", lambda t: (U, "ntn", None))
+    monkeypatch.setattr(EX, "add_record", lambda *a: (_ for _ in ()).throw(users.UserError(400, "구분은 …")))
+    c = TestClient(main.app)
+    body = {"agent_token": "t", "title": "x", "start": "2026-11-20", "category": "기타"}
+    r = c.post("/notion/schedule", json=body, headers={"X-API-Key": "k"})
+    assert r.status_code == 200 and r.json() == {"status": "invalid", "reason": "구분은 …"}
+    assert "notion_schedule_save" in str(c.get("/openapi.json").json()["paths"]["/notion/schedule"])

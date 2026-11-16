@@ -1263,6 +1263,34 @@ def notion_edit(body: NotionEditIn):
                         text=body.text, checked=body.checked, values=body.values or None)
 
 
+class ScheduleIn(BaseModel):
+    agent_token: str = Field(description=AGENT_TOKEN_DESC)
+    title: str = Field(description="일정 제목 (예: '정보처리기사 필기 접수', '기출 1회 풀기')")
+    start: str = Field(description="YYYY-MM-DD (도구 결과에 있는 날짜만, 지어내지 말 것)")
+    end: str | None = Field(None, description="기간이면 끝 날짜 YYYY-MM-DD, 하루면 비움")
+    category: str = Field(description="할 일 | 시험 접수 | 시험 | 성적 발표. 시험 관련 날짜는 셋 중 하나, 그 밖(공부·준비·제출 등)은 할 일")
+    memo: str | None = Field(None, description="메모 (2000자 이내)")
+    source: str | None = Field(None, description="출처 링크 (http/https). 공식 일정이면 반드시 넣을 것")
+
+
+@app.post("/notion/schedule", dependencies=[Depends(require_key)], operation_id="notion_schedule_save",
+          summary="사용자 노션 '일정'에 할 일·시험 일정 저장 (데이터베이스가 없으면 만든다). 홈페이지 달력에 표시됨")
+def notion_schedule_save(body: ScheduleIn):
+    """저장 전에 사용자 승인을 받을 것. 일정을 저장할 때는 이 도구를 쓴다 (사용자 본인의 노션에 저장).
+    duplicate=true면 같은 제목·날짜가 이미 있어 다시 저장하지 않았다는 뜻. created_in이 있으면 그 페이지에 DB를 새로 만들었다고 알릴 것."""
+    from app import exams
+    from app.users import UserError
+    user, token, fail = _agent_notion(body.agent_token)
+    if fail:
+        return fail
+    try:
+        return {"status": "ok", "reason": "", **exams.add_record(user, token, body.title, body.start, body.end, body.category,
+                                                                  body.memo, body.source)}
+    except UserError as e:
+        status = {400: "invalid", 404: "no_access", 409: "no_access"}.get(e.status, "notion_error")
+        return {"status": status, "reason": e.message}
+
+
 # ======================= OpenAPI: Dify 가져오기 호환 =======================
 def _dify_openapi():
     """선택 파라미터의 anyOf [X, null]을 type: X 하나로 펴서 Dify가 파라미터 타입을 읽을 수 있게 한다."""

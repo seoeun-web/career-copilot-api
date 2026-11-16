@@ -15,7 +15,7 @@ from app import notion_connect as nc
 from app import notion_templates as nt
 from app import notion_todos as todo
 from app.sources import KST
-from app.users import User
+from app.users import User, UserError
 
 TITLE, KIND, REG, EXAM, RESULT, LINK = "시험", "종류", "접수 기간", "시험일", "결과 발표", "링크"
 DB_TITLE = "시험"
@@ -69,11 +69,14 @@ def list_exams(user: User, token: str) -> dict:
     return {"items": items}
 
 
-# ---------- 노션 '일정' 데이터베이스 (에이전트 save_record가 쓰는 곳) ----------
+# ---------- 노션 '일정' 데이터베이스 (사용자마다, 에이전트가 저장) ----------
 # 제목이 비어 있을 수 있어 이름이 아니라 칸 구성(제목=title, 날짜=date, 구분=select)으로 찾는다.
-# 구분이 시험 접수·시험·성적 발표면 캘린더에 시험 일정으로, 나머지(학습·기타 …)는 할 일로 보인다.
-R_TITLE, R_DATE, R_CAT = "제목", "날짜", "구분"
+# 구분이 시험 접수·시험·성적 발표면 캘린더에 시험 일정으로, 나머지(할 일·학습·기타 …)는 할 일로 보인다.
+R_TITLE, R_DATE, R_CAT, R_MEMO, R_SOURCE = "제목", "날짜", "구분", "메모", "출처링크"
 EXAM_CATEGORIES = ("시험 접수", "시험", "성적 발표")
+RECORD_CATEGORIES = ("할 일",) + EXAM_CATEGORIES  # 에이전트가 저장할 때 고르는 구분
+RECORD_DB_TITLE = "일정 · Career Copilot"
+_DATE_ONLY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def _record_sources(token: str) -> list[str]:
@@ -105,6 +108,61 @@ def list_records(user: User, token: str) -> dict:
                 items.append({"id": page["id"], "title": title, "date": when, "category": cat,
                               "exam": cat in EXAM_CATEGORIES, "url": page.get("url")})
     return {"items": items}
+
+
+def _create_record_db(token: str) -> tuple[str, str]:
+    """(data_source_id, 만든 위치 페이지 제목). 허용된 최상위 페이지 안에 인라인 DB + 캘린더 보기."""
+    parent = todo._parent_page(token)
+    colors = {"할 일": "blue", "시험 접수": "orange", "시험": "red", "성적 발표": "green"}
+    db = todo._call(token, "POST", "/databases", {
+        "parent": {"type": "page_id", "page_id": parent["id"]}, "is_inline": True,
+        "title": [{"type": "text", "text": {"content": RECORD_DB_TITLE}}],
+        "initial_data_source": {"properties": {
+            R_TITLE: {"title": {}}, R_DATE: {"date": {}},
+            R_CAT: {"select": {"options": [{"name": c, "color": colors[c]} for c in RECORD_CATEGORIES]}},
+            R_MEMO: {"rich_text": {}}, R_SOURCE: {"url": {}}}}})
+    ds = db["data_sources"][0]["id"]
+    try:  # 캘린더 보기 (안 되면 표 보기만 있어도 노션 캘린더 앱에서는 날짜로 보인다)
+        props = todo._call(token, "GET", f"/data_sources/{ds}")["properties"]
+        todo._call(token, "POST", "/views", {"database_id": db["id"], "data_source_id": ds, "name": "캘린더", "type": "calendar",
+                                             "configuration": {"type": "calendar", "date_property_id": props[R_DATE]["id"]}})
+    except (UserError, KeyError):
+        pass
+    return ds, parent["title"]
+
+
+def add_record(user: User, token: str, title: str, start: str, end: str | None, category: str,
+               memo: str | None = None, source: str | None = None) -> dict:
+    """사용자 노션 '일정' DB에 한 줄. DB가 없으면 만든다. 같은 제목·시작일이 이미 있으면 다시 쓰지 않는다."""
+    title, memo, source = " ".join((title or "").split()), (memo or "").strip(), (source or "").strip()
+    if not 1 <= len(title) <= 200:
+        raise UserError(400, "제목은 1~200자여야 합니다")
+    if not _DATE_ONLY.match(start or "") or (end and (not _DATE_ONLY.match(end) or end < start)):
+        raise UserError(400, "날짜는 YYYY-MM-DD이고, 끝 날짜는 시작 날짜보다 앞설 수 없습니다")
+    if category not in RECORD_CATEGORIES:
+        raise UserError(400, f"구분은 {', '.join(RECORD_CATEGORIES)} 중 하나여야 합니다")
+    if len(memo) > 2000 or (source and urlsplit(source).scheme not in ("http", "https")):
+        raise UserError(400, "메모는 2000자 이내, 출처링크는 http(s) 주소여야 합니다")
+    sources = _record_sources(token)
+    created_in = None
+    if sources:
+        ds = sources[0]
+        same = todo._call(token, "POST", f"/data_sources/{ds}/query", {"page_size": 10, "filter": {"and": [
+            {"property": R_TITLE, "title": {"equals": title}}, {"property": R_DATE, "date": {"equals": start}}]}})
+        if same.get("results"):
+            return {"saved": False, "duplicate": True, "url": same["results"][0].get("url")}
+    else:
+        ds, created_in = _create_record_db(token)
+    props = {R_TITLE: {"title": [{"type": "text", "text": {"content": title}}]},
+             R_DATE: {"date": {"start": start, **({"end": end} if end and end != start else {})}},
+             R_CAT: {"select": {"name": category}}}  # 예전 DB에 없는 구분(할 일·시험)은 노션이 선택지를 만든다
+    if memo:
+        props[R_MEMO] = {"rich_text": [{"type": "text", "text": {"content": memo}}]}
+    if source:
+        props[R_SOURCE] = {"url": source}
+    page = todo._call(token, "POST", "/pages", {"parent": {"type": "data_source_id", "data_source_id": ds}, "properties": props})
+    return {"saved": True, "url": page.get("url"), "category": category, "calendar": "exam" if category in EXAM_CATEGORIES else "todo",
+            **({"created_in": created_in} if created_in else {})}
 
 
 # ---------- 공식 일정 변경 (1단계) ----------
