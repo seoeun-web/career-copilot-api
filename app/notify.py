@@ -191,12 +191,29 @@ def morning_report(user_id: str, today: date) -> str:
     if token is None:
         lines.append("\n📋 할 일: 노션이 연결되지 않았어요")
     else:
+        # 할 일 DB(웹에서 적은 것) + 일정 DB의 할 일(에이전트가 저장, 구분이 시험 쪽이 아닌 것). 한쪽이 실패해도 다른 쪽은 보낸다.
+        lo, hi = today.isoformat(), (today + timedelta(days=3)).isoformat()
+        soon, failed = {}, 0
         try:
-            items = todo.list_todos(user, token).get("items", [])
-            soon = [t for t in items if not t["done"] and t.get("date") and today.isoformat() <= t["date"] <= (today + timedelta(days=3)).isoformat()]
-            lines.append("\n📋 해야 할 일 (3일 안)" + ("".join(f"\n· {t['date'][5:].replace('-', '/')} {t['title']}" for t in soon[:8]) or "\n· 없어요"))
+            for t in todo.list_todos(user, token).get("items", []):
+                if not t["done"] and t.get("date") and lo <= t["date"] <= hi:
+                    soon.setdefault((t["date"], t["title"]), t["date"][5:].replace("-", "/"))
         except Exception:
+            failed += 1
+        try:
+            for r in EX.list_records(user, token)["items"]:
+                s, e = r["date"]["start"], r["date"]["end"]
+                if not r["exam"] and s <= hi and e >= lo:  # 기간 일정은 3일 창과 겹치면
+                    when = s[5:].replace("-", "/") + (f"~{e[5:].replace('-', '/')}" if e != s else "")
+                    soon.setdefault((max(s, lo), r["title"]), when)
+        except Exception:
+            failed += 1
+        if failed == 2:
             lines.append("\n📋 할 일: 노션에서 불러오지 못했어요")
+        else:
+            rows = [f"\n· {when} {title}" for (_, title), when in sorted(soon.items())[:8]]
+            lines.append("\n📋 해야 할 일 (3일 안)" + ("".join(rows) or "\n· 없어요")
+                         + ("\n· (일부를 노션에서 불러오지 못했어요)" if failed else ""))
     rem = nc._db("GET", f"{REMINDERS}?user_id=eq.{user_id}&sent_at=is.null&remind_at=lt.{(today + timedelta(days=1)).isoformat()}T00:00:00%2B09:00"
                         f"&select=title,remind_at&order=remind_at.asc") or []
     if rem:

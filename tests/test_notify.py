@@ -164,8 +164,17 @@ def test_morning_report_text(env, monkeypatch):
                         if "toeic" in url else {"watchable": False, "reason": "공지 목록을 찾지 못했어요", "new": []})
     checked = []
     monkeypatch.setattr(EX, "check", lambda n, today: checked.append(n) or (["정보처리기사 2026년 3회 실기 시험일: 11/01 → 11/08"] if n == "정보처리기사" else []))
+    rec = lambda t, s, e, exam: {"title": t, "date": {"start": s, "end": e}, "exam": exam}  # noqa: E731
+    monkeypatch.setattr(EX, "list_records", lambda u, t: {"items": [
+        rec("기출 풀기", "2026-11-15", "2026-11-15", False), rec("포트폴리오", "2026-11-10", "2026-11-14", False),
+        rec("TOEIC 접수", "2026-11-14", "2026-11-14", True), rec("자소서", "2026-11-14", "2026-11-14", False),
+        rec("다음 달 일", "2026-12-20", "2026-12-20", False)]})
     text = notify.morning_report(UID, datetime(2026, 11, 13).date())
     assert "11월 13일" in text and "11/14 자소서" in text and "끝난 일" not in text and "먼 일" not in text
+    # 일정 DB의 할 일: 3일 창과 겹치는 것만, 시험 구분은 빼고, 같은 날 같은 제목은 한 번, 날짜순
+    todo_part = text[text.index("해야 할 일"):text.index("시험 일정 변경")]
+    assert todo_part.index("11/10~11/14 포트폴리오") < todo_part.index("11/14 자소서") < todo_part.index("11/15 기출 풀기")
+    assert todo_part.count("자소서") == 1 and "TOEIC 접수" not in todo_part and "다음 달 일" not in todo_part and "일부를" not in todo_part
     assert "날씨 (부산): 비, 9~14°C, 강수 확률 80%" in text and "music.youtube.com/search?q=" in text
     assert "시험일: 11/01 → 11/08" in text and checked == ["정보처리기사", "TOEIC", "OPIc"]  # 같은 이름은 한 번만
     assert "TOEIC 새 공지: 제584회 접수 안내\n  https://toeic.example/n/9" in text and "OPIc: 자동 감시 불가 — 공지 목록을 찾지 못했어요" in text
@@ -216,3 +225,18 @@ def test_morning_report_survives_failures(env, monkeypatch):
     assert "날씨: 불러오지 못했어요" in text and "노션이 연결되지 않았어요" in text and "(취업)" in text
     monkeypatch.setattr(NEWS, "search_all", lambda kw, days: (_ for _ in ()).throw(RuntimeError("no key")))
     assert "뉴스: 불러오지 못했어요" in notify.morning_report(UID, datetime(2026, 11, 13).date())
+
+
+def test_morning_todos_survive_one_source_failing(env, monkeypatch):
+    from app import exams as EX
+    from app import news as NEWS
+    from app import notion_todos as todo
+    monkeypatch.setattr(nc, "token_for", lambda u: "ntn")
+    monkeypatch.setattr(NEWS, "search_all", lambda kw, days: ([], "now"))
+    monkeypatch.setattr(EX, "list_exams", lambda u, t: {"items": []})
+    monkeypatch.setattr(todo, "list_todos", lambda u, t: (_ for _ in ()).throw(RuntimeError("down")))
+    monkeypatch.setattr(EX, "list_records", lambda u, t: {"items": [{"title": "기출", "date": {"start": "2026-11-13", "end": "2026-11-13"}, "exam": False}]})
+    text = notify.morning_report(UID, datetime(2026, 11, 13).date())
+    assert "11/13 기출" in text and "일부를 노션에서 불러오지 못했어요" in text
+    monkeypatch.setattr(EX, "list_records", lambda u, t: (_ for _ in ()).throw(RuntimeError("down")))
+    assert "할 일: 노션에서 불러오지 못했어요" in notify.morning_report(UID, datetime(2026, 11, 13).date())
