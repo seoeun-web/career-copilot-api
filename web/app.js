@@ -158,7 +158,7 @@
   }
 
   // ---------- 일정 캘린더 + 할 일 (사용자 노션의 할 일 데이터베이스) ----------
-  let todos = [], exams = [], calMonth = new Date(), picked = "";
+  let todos = [], exams = [], records = [], calMonth = new Date(), picked = "";
   calMonth.setDate(1);
   const iso = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   const todayIso = () => iso(new Date());
@@ -169,6 +169,7 @@
     const start = new Date(y, m, 1 - new Date(y, m, 1).getDay());
     const byDate = {};
     todos.forEach((t) => { if (t.date) (byDate[t.date] = byDate[t.date] || []).push(t); });
+    recordEvents().forEach((e) => { const l = (byDate[e.date] = byDate[e.date] || []); if (e.exam) l.unshift(e); else l.push(e); });
     examEvents().forEach((e) => (byDate[e.date] = byDate[e.date] || []).unshift(e)); // 시험 일정을 할 일보다 위에
     const cells = ["일", "월", "화", "수", "목", "금", "토"].map((d) => {
       const e = document.createElement("div"); e.className = "cal-dow"; e.textContent = d; return e;
@@ -204,6 +205,19 @@
       if (x.result) add(x.result.start, `${x.title} 발표`);
     });
     return out;
+  }
+  // 노션 '일정' 데이터베이스 (에이전트가 저장한 일정): 시험 접수·시험·성적 발표는 시험 색, 나머지는 할 일 색
+  function recordEvents() {
+    const out = [];
+    records.forEach((r) => {
+      out.push({ date: r.date.start, title: r.title, exam: r.exam });
+      if (r.date.end !== r.date.start) out.push({ date: r.date.end, title: `${r.title} ${r.category === "시험 접수" ? "마감" : "끝"}`, exam: r.exam });
+    });
+    return out;
+  }
+  async function loadRecords() {
+    try { records = (await api("/home/records")).items; } catch (err) { records = []; } // 일정 DB를 허용하지 않았으면 나머지만
+    drawCalendar();
   }
   async function loadExams() {
     try { exams = (await api("/home/exams")).items; } catch (err) { exams = []; } // 시험 DB가 없거나 못 읽으면 할 일만
@@ -442,8 +456,8 @@
       $("statusText").textContent = c.connected ? "노션 연결됨" : "노션 연결 안 됨";
       $("todoNeedNotion").hidden = c.connected;
       $("todoForm").hidden = !c.connected;
-      $("examForm").hidden = !c.connected;
-      if (c.connected) { loadTodos(); loadExams(); } else { todos = []; exams = []; drawTodos(); }
+      $("examBlock").hidden = !c.connected; // 미연결이면 할 일 칸의 연결 안내만 (한 줄 전체 폭)
+      if (c.connected) { loadTodos(); loadExams(); loadRecords(); } else { todos = []; exams = []; records = []; drawTodos(); }
       $("notionConnect").hidden = c.connected;
       $("notionDisconnect").hidden = !c.connected;
     } catch (err) {
@@ -550,6 +564,7 @@
       b.replaceChildren(window.renderMarkdown ? renderMarkdown(r.answer || "(빈 답변)") : document.createTextNode(r.answer || "(빈 답변)"));
       turns.push({ k: "assistant", t: r.answer || "(빈 답변)" });
       remember();
+      if (notionConnected && /저장/.test(r.answer || "")) loadRecords(); // 에이전트가 일정을 저장했으면 캘린더에 바로
     } catch (err) {
       b.className = "bubble error";
       b.textContent = err.message;

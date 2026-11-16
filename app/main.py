@@ -1122,6 +1122,13 @@ def home_exams(user=Depends(_login_user)):
     return {"items": _notion(exams.with_watch, r["items"], datetime.now(src.KST).date())}
 
 
+@app.get("/home/records", include_in_schema=False)
+def home_records(user=Depends(_login_user)):
+    """캘린더용: 에이전트가 저장한 노션 '일정' 데이터베이스 행 (구분이 시험 접수·시험·성적 발표면 exam=true)."""
+    from app import exams
+    return _todo_call(user, exams.list_records)
+
+
 @app.patch("/home/todos/{row_id}", include_in_schema=False)
 def home_todo_done(row_id: str, body: TodoDone, user=Depends(_login_user)):
     from app import notion_todos as nt_todo

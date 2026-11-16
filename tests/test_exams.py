@@ -113,3 +113,27 @@ def test_official_uses_this_and_next_year(monkeypatch):
     assert EX.official("정보처리기사", date(2026, 11, 14)) == [ITEM] and asked == [2026, 2027]  # status 같은 매일 바뀌는 칸은 저장 안 함
     monkeypatch.setattr(main, "_exam_schedule", lambda n, y: ExamResponse(status="no_result", reason="x", query={}, fetched_at="t"))
     assert EX.official("TOEIC", date(2026, 11, 14)) is None
+
+
+def test_list_records_finds_schedule_db_by_columns(monkeypatch):
+    """에이전트가 쓰는 '일정' DB: 제목이 비어 있어도 칸 구성(제목·날짜·구분)으로 찾고, 시험 구분은 exam=True."""
+    sched = {"제목": {"type": "title"}, "날짜": {"type": "date"}, "구분": {"type": "select"}, "메모": {"type": "rich_text"}}
+
+    def call(token, method, path, body=None):
+        if path == "/search":
+            return {"results": [{"object": "data_source", "id": "dsR", "title": [], "properties": sched},
+                                {"object": "data_source", "id": "dsT", "properties": {"할 일": {"type": "title"}, "날짜": {"type": "date"}}},
+                                {"object": "data_source", "id": "dsX", "in_trash": True, "properties": sched}]}
+        assert path == "/data_sources/dsR/query" and body["filter"]["date"] == {"is_not_empty": True}
+        row = lambda i, t, s, e, c: {"id": i, "url": f"https://notion/{i}", "properties": {  # noqa: E731
+            "제목": {"title": _title(t)}, "날짜": {"date": {"start": s, "end": e}}, "구분": {"select": {"name": c} if c else None}}}
+        return {"results": [row("r1", "토익 접수", "2026-11-18", "2026-11-26", "시험 접수"), row("r2", "필기시험", "2027-01-09", None, "시험"),
+                            row("r3", "기출 풀기", "2026-11-20", None, "학습"), row("r4", "구분 없음", "2026-11-21", None, None),
+                            {"id": "r5", "properties": {"제목": {"title": _title("날짜 없음")}, "날짜": {"date": None}}}]}
+
+    monkeypatch.setattr(EX.todo, "_call", call)
+    got = [(x["id"], x["date"], x["category"], x["exam"]) for x in EX.list_records(U, "ntn")["items"]]
+    assert got == [("r1", {"start": "2026-11-18", "end": "2026-11-26"}, "시험 접수", True),
+                   ("r2", {"start": "2027-01-09", "end": "2027-01-09"}, "시험", True),
+                   ("r3", {"start": "2026-11-20", "end": "2026-11-20"}, "학습", False),
+                   ("r4", {"start": "2026-11-21", "end": "2026-11-21"}, None, False)]

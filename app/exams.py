@@ -69,6 +69,44 @@ def list_exams(user: User, token: str) -> dict:
     return {"items": items}
 
 
+# ---------- 노션 '일정' 데이터베이스 (에이전트 save_record가 쓰는 곳) ----------
+# 제목이 비어 있을 수 있어 이름이 아니라 칸 구성(제목=title, 날짜=date, 구분=select)으로 찾는다.
+# 구분이 시험 접수·시험·성적 발표면 캘린더에 시험 일정으로, 나머지(학습·기타 …)는 할 일로 보인다.
+R_TITLE, R_DATE, R_CAT = "제목", "날짜", "구분"
+EXAM_CATEGORIES = ("시험 접수", "시험", "성적 발표")
+
+
+def _record_sources(token: str) -> list[str]:
+    found = todo._call(token, "POST", "/search", {"page_size": 100, "filter": {"property": "object", "value": "data_source"}})
+    out = []
+    for d in found.get("results", []):
+        if d.get("object") != "data_source" or d.get("in_trash"):
+            continue
+        props = d.get("properties") or todo._call(token, "GET", f"/data_sources/{d['id']}").get("properties", {})
+        kinds = {k: (props.get(k) or {}).get("type") for k in (R_TITLE, R_DATE, R_CAT)}
+        if kinds == {R_TITLE: "title", R_DATE: "date", R_CAT: "select"}:
+            out.append(d["id"])
+    return out
+
+
+def list_records(user: User, token: str) -> dict:
+    """캘린더용: 날짜가 있는 일정 행 (적힌 값 그대로). 일정 DB를 노션 연결 때 허용하지 않았으면 빈 목록."""
+    items = []
+    for ds in _record_sources(token):
+        rows = todo._call(token, "POST", f"/data_sources/{ds}/query",
+                          {"page_size": 100, "filter": {"property": R_DATE, "date": {"is_not_empty": True}},
+                           "sorts": [{"property": R_DATE, "direction": "ascending"}]})
+        for page in rows.get("results", []):
+            p = page.get("properties") or {}
+            when = _period(p.get(R_DATE))
+            title = " ".join(nt._plain((p.get(R_TITLE) or {}).get("title")).split())
+            if when and title:
+                cat = ((p.get(R_CAT) or {}).get("select") or {}).get("name")
+                items.append({"id": page["id"], "title": title, "date": when, "category": cat,
+                              "exam": cat in EXAM_CATEGORIES, "url": page.get("url")})
+    return {"items": items}
+
+
 # ---------- 공식 일정 변경 (1단계) ----------
 def _key(it: dict) -> str:
     return f"{it.get('qualification')}|{it.get('year')}|{it.get('round')}|{it.get('phase')}"

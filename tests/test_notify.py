@@ -170,8 +170,40 @@ def test_morning_report_text(env, monkeypatch):
     assert "시험일: 11/01 → 11/08" in text and checked == ["정보처리기사", "TOEIC", "OPIc"]  # 같은 이름은 한 번만
     assert "TOEIC 새 공지: 제584회 접수 안내\n  https://toeic.example/n/9" in text and "OPIc: 자동 감시 불가 — 공지 목록을 찾지 못했어요" in text
     assert text.index("날씨") < text.index("해야 할 일") < text.index("시험 일정 변경") < text.index("관심 키워드 뉴스")
-    # 뉴스: 합쳐서 3건, 키워드를 번갈아, 같은 기사는 한 번
-    assert "(데이터 분석, AI)" in text and [u for u in ("d0", "a0", "d1", "d2") if f"https://n/{u}\n" in text + "\n"] == ["d0", "a0", "d1"]
+    # 뉴스: 키워드마다 3건, 앞 키워드에서 고른 기사는 다시 안 나온다 (AI의 '중복' = d0)
+    assert "(데이터 분석, AI)" in text and [u for u in ("d0", "d1", "d2", "d3", "a0") if f"https://n/{u}\n" in text + "\n"] == ["d0", "d1", "d2", "a0"]
+    assert text.index("[데이터 분석]") < text.index("https://n/d2") < text.index("[AI]") < text.index("https://n/a0")
+    assert "중복" not in text
+
+
+ARTS = [{"title": "데이터 직무 채용 늘어", "url": "https://n/1", "summary": "올해 하반기 데이터 직무 채용이 늘었다. 기업들은…"},
+        {"title": "AI 자격증 신설", "url": "https://n/2", "summary": ""}]
+
+
+def test_one_line_summary_from_dify_or_excerpt(monkeypatch):
+    U2 = users.User(UID, "", None)
+    monkeypatch.delenv("DIFY_API_BASE", raising=False)
+    # Dify 설정이 없으면 발췌 첫 문장 (발췌가 없으면 빈 줄 → 요약 줄을 안 붙인다)
+    assert notify._one_line_summaries(U2, ARTS) == ["올해 하반기 데이터 직무 채용이 늘었다", ""]
+    monkeypatch.setenv("DIFY_API_BASE", "https://dify.example/v1")
+    monkeypatch.setenv("DIFY_API_KEY", "k")
+    monkeypatch.setenv("AGENT_TOKEN_SECRET", "s")
+    sent = []
+
+    class R:
+        def __init__(self, answer): self.answer = answer
+        def raise_for_status(self): pass
+        def json(self): return {"answer": self.answer}
+
+    answer = '요약입니다:\n```json\n["데이터 직무 채용 증가", "AI 자격증이 새로 생김"]\n```'
+    monkeypatch.setattr(notify.httpx, "post", lambda url, **kw: sent.append(kw["json"]) or R(answer))
+    assert notify._one_line_summaries(U2, ARTS) == ["데이터 직무 채용 증가", "AI 자격증이 새로 생김"]
+    assert "도구를 쓰지 말고" in sent[0]["query"] and sent[0]["inputs"]["agent_token"]
+    # 개수가 안 맞거나 JSON이 아니면 발췌로
+    answer = '["하나뿐"]'
+    assert notify._one_line_summaries(U2, ARTS) == ["올해 하반기 데이터 직무 채용이 늘었다", ""]
+    monkeypatch.setattr(notify.httpx, "post", lambda url, **kw: (_ for _ in ()).throw(notify.httpx.ConnectError("down")))
+    assert notify._one_line_summaries(U2, ARTS)[0] == "올해 하반기 데이터 직무 채용이 늘었다"
 
 
 def test_morning_report_survives_failures(env, monkeypatch):

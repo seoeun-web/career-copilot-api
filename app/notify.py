@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import json
 import os
 import struct
 import time
@@ -161,11 +162,11 @@ def delete_reminder(user: User, rid: int) -> None:
 
 
 # ---------- 매일 아침 리포트 ----------
-NEWS_TOTAL, NEWS_KEYWORDS = 3, 3  # 뉴스는 모두 합쳐 3건, 앞의 키워드 3개에서 번갈아 고른다
+NEWS_PER_KEYWORD, NEWS_KEYWORDS = 3, 3  # 앞의 키워드 3개, 키워드마다 3건 (한 줄 요약과 함께)
 
 
 def morning_report(user_id: str, today: date) -> str:
-    """날씨·추천 플레이리스트, 3일 안 할 일(노션)·오늘 알림, 등록한 시험의 공식 일정 변경, 관심 키워드 뉴스 3건.
+    """날씨·추천 플레이리스트, 3일 안 할 일(노션)·오늘 알림, 등록한 시험의 공식 일정 변경, 관심 키워드별 뉴스 3건+한 줄 요약.
     칸마다 따로 실패를 처리해서 한 칸이 안 돼도 나머지는 보낸다."""
     from app import exams as EX
     from app import news as NEWS
@@ -225,25 +226,75 @@ def morning_report(user_id: str, today: date) -> str:
 
     try:
         kws = [r["keyword"] for r in nc._db("GET", f"user_keywords?user_id=eq.{user_id}&select=keyword&order=created_at.asc&limit={NEWS_KEYWORDS}") or []] or ["취업"]
-        pools = []
-        for kw in kws:
+        groups, seen, failed = [], set(), 0
+        for kw in kws:  # 키워드마다 3건, 앞 키워드에서 이미 고른 기사는 건너뛴다
             try:
-                pools.append(list(NEWS.search_all(kw, 1)[0]))
+                pool = NEWS.search_all(kw, 1)[0]
             except Exception:
-                pass
-        if not pools:
+                failed += 1
+                groups.append((kw, None))
+                continue
+            picked = [n for n in pool if n["url"] not in seen][:NEWS_PER_KEYWORD]
+            seen.update(n["url"] for n in picked)
+            groups.append((kw, picked))
+        if failed == len(kws):
             raise RuntimeError("모든 키워드 검색 실패")  # '새 기사 없음'과 구분
-        picked, seen = [], set()
-        while len(picked) < NEWS_TOTAL and any(pools):
-            for pool in pools:  # 키워드를 번갈아 하나씩
-                while pool and pool[0]["url"] in seen:
-                    pool.pop(0)
-                if pool and len(picked) < NEWS_TOTAL:
-                    n = pool.pop(0); seen.add(n["url"]); picked.append(n)
-        lines.append(f"\n📰 관심 키워드 뉴스 ({', '.join(kws)})" + ("".join(f"\n· {n['title']}\n  {n['url']}" for n in picked) or "\n· 어제 이후 새 기사가 없어요"))
+        articles = [n for _, picked in groups for n in picked or []]
+        one_line = _one_line_summaries(user, articles)
+        out, i = [], 0
+        for kw, picked in groups:
+            out.append(f"\n[{kw}]")
+            if picked is None:
+                out.append("\n· 불러오지 못했어요")
+            for n in picked or []:
+                out.append(f"\n· {n['title']}" + (f"\n  ↳ {one_line[i]}" if one_line[i] else "") + f"\n  {n['url']}")
+                i += 1
+            if picked == []:
+                out.append("\n· 어제 이후 새 기사가 없어요")
+        lines.append(f"\n📰 관심 키워드 뉴스 ({', '.join(kws)})" + "".join(out))
     except Exception:
         lines.append("\n📰 뉴스: 불러오지 못했어요")
     return "\n".join(lines)
+
+
+SUMMARY_LINE = 70  # 한 줄 요약 최대 글자 수
+
+
+def _excerpt(n: dict) -> str:
+    """AI 요약이 없을 때: 네이버가 준 기사 발췌의 첫 문장을 한 줄로 (요약이 아니라 발췌)."""
+    s = " ".join((n.get("summary") or "").split())
+    s = s.split(". ")[0]
+    return s if len(s) <= SUMMARY_LINE else s[:SUMMARY_LINE - 1] + "…"
+
+
+def _one_line_summaries(user: User, articles: list[dict]) -> list[str]:
+    """기사마다 한 줄 요약. Dify 에이전트에 제목·발췌만 주고 한 번에 묻는다 (본문을 읽거나 도구를 쓰지 않게).
+    Dify가 없거나(DIFY_API_BASE·KEY), 꺼져 있거나(로컬 Dify + 임시 터널), 답이 형식에 안 맞으면 발췌로 대신한다."""
+    fallback = [_excerpt(n) for n in articles]
+    base, key = os.environ.get("DIFY_API_BASE", "").rstrip("/"), os.environ.get("DIFY_API_KEY", "")
+    if not articles or not base or not key:
+        return fallback
+    from app import users
+    listing = "\n".join(f"{i + 1}. {n['title']} — {n.get('summary') or ''}" for i, n in enumerate(articles))
+    query = ("도구를 쓰지 말고, 아래 뉴스 기사들을 제목과 발췌만 보고 각각 40자 안팎 한국어 한 줄로 요약해. "
+             "발췌에 없는 사실은 넣지 마. 다른 말 없이 JSON 문자열 배열 하나로만 답해 "
+             f"(기사 {len(articles)}개, 순서 그대로).\n\n{listing}")
+    try:
+        r = httpx.post(f"{base}/chat-messages", timeout=60, headers={"Authorization": f"Bearer {key}"},
+                       json={"query": query, "inputs": {"agent_token": users.make_agent_token(user)[0]},
+                             "response_mode": "blocking", "user": user.id})
+        r.raise_for_status()
+        answer = r.json().get("answer", "")
+        got = json.loads(answer[answer.index("["): answer.rindex("]") + 1])
+    except Exception:
+        return fallback
+    if not isinstance(got, list) or len(got) != len(articles) or not all(isinstance(s, str) for s in got):
+        return fallback
+    out = []
+    for s, fb in zip(got, fallback):
+        s = " ".join(s.split())
+        out.append((s if len(s) <= SUMMARY_LINE else s[:SUMMARY_LINE - 1] + "…") or fb)
+    return out
 
 
 # ---------- 1분마다 ----------

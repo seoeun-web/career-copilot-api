@@ -92,7 +92,7 @@
 
     <section class="view" data-view="overview" aria-labelledby="ovTitle" hidden>
       <h1 class="sr-only" id="ovTitle">대시보드</h1>
-      <div class="dash-cols dash-plan">
+      <div class="dash-plan">
         <section class="block" aria-labelledby="calTitle">
           <div class="block-head">
             <h2 id="calTitle">일정 캘린더</h2>
@@ -103,40 +103,48 @@
             </div>
           </div>
           <div class="cal" id="cal"></div>
-          <p class="home-sub cal-hint">날짜를 누르면 그 날짜로 할 일을 적을 수 있어요.</p>
+          <p class="home-sub cal-hint">날짜를 누르면 그 날짜로 할 일을 적을 수 있어요. <span class="cal-key"><span class="cal-ev exam">시험</span> <span class="cal-ev">할 일</span></span></p>
           <p class="home-sub cal-hint" id="examWatchNote" role="status" hidden></p>
-          <form id="examForm" class="exam-form" aria-labelledby="examFormHead">
-            <h3 id="examFormHead" class="exam-form-head">시험 등록</h3>
-            <label for="examTitle">시험 이름</label>
-            <input id="examTitle" maxlength="100" placeholder="예: 정보처리기사" autocomplete="off" required>
-            <label for="examDate">시험일 (선택)</label>
-            <input id="examDate" type="date">
-            <label for="examLink">공지 링크 (선택)</label>
-            <input id="examLink" type="url" maxlength="2000" placeholder="https://www.example.or.kr/notice/list" aria-describedby="examLinkHint" autocomplete="off">
-            <p class="home-sub" id="examLinkHint">사이트 첫 화면보다 공지사항 게시판 주소를 넣으면 더 정확해요</p>
-            <button class="btn sm primary" type="submit" id="examAdd">등록</button>
-            <p id="examMsg" class="form-msg" role="status"></p>
-          </form>
         </section>
-        <section class="block" aria-labelledby="todoHead">
-          <div class="block-head">
-            <h2 id="todoHead">할 일</h2>
-            <a class="link-btn" id="todoDbLink" target="_blank" rel="noopener" hidden>노션에서 보기 ↗</a>
-          </div>
-          <div id="todoNeedNotion" class="todo-empty" hidden>
-            노션을 연결하면 여기 적은 할 일이 내 노션 캘린더에 저장돼요.
-            <button class="btn sm primary" type="button" data-nav="connect">노션 연결하러 가기</button>
-          </div>
-          <form id="todoForm" class="todo-form">
-            <label class="sr-only" for="todoText">할 일</label>
-            <input id="todoText" placeholder="할 일을 적어 주세요" maxlength="200" autocomplete="off" required>
-            <label class="sr-only" for="todoDate">날짜</label>
-            <input id="todoDate" type="date">
-            <label class="sr-only" for="todoRemind">텔레그램 알림 시각 (선택)</label>
-            <input id="todoRemind" type="time" title="텔레그램 알림 시각 (선택)">
-            <button class="btn sm primary" type="submit" id="todoAdd">추가</button>
-          </form>
-          <p id="todoMsg" class="form-msg" role="status"></p>
+        <!-- 할 일 작성 | 시험 등록: 한 줄에 같은 모양으로 (좁은 화면에서는 위아래) -->
+        <div class="dash-forms">
+          <section class="block" aria-labelledby="todoHead">
+            <div class="block-head">
+              <h2 id="todoHead">할 일 작성</h2>
+              <a class="link-btn" id="todoDbLink" target="_blank" rel="noopener" hidden>노션에서 보기 ↗</a>
+            </div>
+            <div id="todoNeedNotion" class="todo-empty" hidden>
+              노션을 연결하면 여기 적은 할 일이 내 노션 캘린더에 저장돼요.
+              <button class="btn sm primary" type="button" data-nav="connect">노션 연결하러 가기</button>
+            </div>
+            <form id="todoForm" class="plan-form todo-form">
+              <label for="todoText">할 일</label>
+              <input id="todoText" placeholder="할 일을 적어 주세요" maxlength="200" autocomplete="off" required>
+              <div class="plan-pair">
+                <span><label for="todoDate">날짜 (선택)</label><input id="todoDate" type="date"></span>
+                <span><label for="todoRemind">텔레그램 알림 (선택)</label><input id="todoRemind" type="time"></span>
+              </div>
+              <button class="btn sm primary" type="submit" id="todoAdd">추가</button>
+              <p id="todoMsg" class="form-msg" role="status"></p>
+            </form>
+          </section>
+          <section class="block" id="examBlock" aria-labelledby="examFormHead">
+            <div class="block-head"><h2 id="examFormHead">시험 등록</h2></div>
+            <form id="examForm" class="plan-form exam-form" aria-labelledby="examFormHead">
+              <label for="examTitle">시험 이름</label>
+              <input id="examTitle" maxlength="100" placeholder="예: 정보처리기사" autocomplete="off" required>
+              <div class="plan-pair">
+                <span><label for="examDate">시험일 (선택)</label><input id="examDate" type="date"></span>
+                <span><label for="examLink">공지 링크 (선택)</label><input id="examLink" type="url" maxlength="2000" placeholder="https://www.example.or.kr/notice" aria-describedby="examLinkHint" autocomplete="off"></span>
+              </div>
+              <button class="btn sm primary" type="submit" id="examAdd">등록</button>
+              <p class="home-sub" id="examLinkHint">공지 링크는 사이트 첫 화면보다 공지사항 게시판 주소가 더 정확해요</p>
+              <p id="examMsg" class="form-msg" role="status"></p>
+            </form>
+          </section>
+        </div>
+        <section class="block" aria-labelledby="todoListHead">
+          <div class="block-head"><h2 id="todoListHead">할 일 목록</h2></div>
           <ul id="todoList" class="todo-list"></ul>
         </section>
       </div>
