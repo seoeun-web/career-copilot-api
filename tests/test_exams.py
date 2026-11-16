@@ -10,6 +10,15 @@ from app.users import User
 U = User("15b25ed1-8291-4963-8cbb-2da3e83c4e03", "", None)
 
 
+@pytest.fixture(autouse=True)
+def stored_ds(monkeypatch):
+    """notion_connections.records_* 대신 메모리: 기억한 일정 DB (data_source_id, database_id)."""
+    box = {"ds": None, "db": None}
+    monkeypatch.setattr(EX, "_stored_ds", lambda user: box["ds"])
+    monkeypatch.setattr(EX, "_store_ds", lambda user, db, ds: box.update(ds=ds, db=db))
+    return box
+
+
 def _title(s): return [{"plain_text": s}]
 
 
@@ -177,6 +186,8 @@ def test_add_record_uses_existing_db_and_skips_duplicates(monkeypatch):
             return {"results": [{"object": "data_source", "id": "dsR", "properties": sched}]}
         if path == "/data_sources/dsR/query":
             return {"results": dup["v"]}
+        if method == "GET" and path == "/data_sources/dsR":  # 기억한 DB가 아직 쓸 수 있는지
+            return {"id": "dsR"}
         if path == "/pages":
             wrote.append(body)
             return {"url": "https://notion/new"}
@@ -218,6 +229,8 @@ def _sched_call(pages, writes, parent="dsR"):
             return {"results": [{"object": "data_source", "id": "dsR", "properties": SCHED}]}
         if path == "/data_sources/dsR/query":
             return {"results": pages}
+        if method == "GET" and path == "/data_sources/dsR":
+            return {"id": "dsR"}
         if method == "GET" and path == f"/pages/{RID}":
             return {"id": RID, "parent": {"data_source_id": parent}, "properties": {
                 "제목": {"title": _title("기출 풀기")}, "날짜": {"date": {"start": "2026-11-20", "end": "2026-11-22"}},
@@ -238,9 +251,10 @@ def test_schedule_for_agent_sorted_with_dday(monkeypatch):
     assert [(x["record_id"], x["weekday"], x["d_day"], x["memo"]) for x in r["items"]] == [("a", "화", "D+6", None), ("b", "금", "D-4", None)]
     assert r["database"] == "found" and "reason" not in r
     monkeypatch.setattr(EX, "_record_sources", lambda token: [])  # DB를 못 찾음 ≠ 비어 있음
+    monkeypatch.setattr(EX, "_record_ds", lambda user, token, create=False: (None, None))
     r = EX.schedule_for_agent(U, "ntn", date(2026, 11, 16))
     assert r["database"] == "not_found" and r["총건수"] == 0 and "찾지 못했습니다" in r["reason"]
-    monkeypatch.setattr(EX, "_record_sources", lambda token: ["dsR"])
+    monkeypatch.setattr(EX, "_record_ds", lambda user, token, create=False: ("dsR", None))
     monkeypatch.setattr(EX.todo, "_call", _sched_call([], []))
     r = EX.schedule_for_agent(U, "ntn", date(2026, 11, 16))
     assert r["database"] == "found" and r["총건수"] == 0 and "reason" not in r
@@ -265,3 +279,33 @@ def test_edit_record_update_delete_and_ownership(monkeypatch):
     assert e.value.status == 404 and len(writes) == n
     with pytest.raises(EX.UserError):
         EX.edit_record(U, "ntn", "delete", "../pages")
+
+
+
+def test_record_db_is_remembered_and_recovered(monkeypatch, stored_ds):
+    """처음 찾은 DB를 기억하고, 그 뒤엔 다른 일정 DB가 보여도 기억한 것만. 지워지면 잊고 다시 찾는다."""
+    state = {"search": [("dsA", "dbA"), ("dsB", "dbB")], "trashed": set(), "searches": 0}
+
+    def call(token, method, path, body=None):
+        if path == "/search":
+            state["searches"] += 1
+            return {"results": [{"object": "data_source", "id": ds, "parent": {"database_id": db}, "properties": SCHED}
+                                for ds, db in state["search"]]}
+        if method == "GET" and path.startswith("/data_sources/"):
+            ds = path.rsplit("/", 1)[1]
+            return {"id": ds, "in_trash": ds in state["trashed"]}
+        if path.endswith("/query"):
+            return {"results": []}
+        raise AssertionError(path)
+
+    monkeypatch.setattr(EX.todo, "_call", call)
+    assert EX._record_ds(U, "ntn") == ("dsA", None) and stored_ds == {"ds": "dsA", "db": "dbA"}
+    state["search"] = [("dsB", "dbB"), ("dsA", "dbA")]  # 검색 순서가 바뀌어도
+    assert EX._record_ds(U, "ntn") == ("dsA", None) and state["searches"] == 1  # 기억한 것, 다시 검색 안 함
+    state["trashed"].add("dsA")
+    state["search"] = [("dsB", "dbB")]
+    assert EX._record_ds(U, "ntn") == ("dsB", None) and stored_ds["ds"] == "dsB"  # 휴지통 → 다시 찾음
+    state["search"] = []
+    state["trashed"].add("dsB")
+    assert EX._record_ds(U, "ntn") == (None, None) and stored_ds["ds"] is None  # 만들지는 않는다 (조회)
+    assert EX.list_records(U, "ntn") == {"items": [], "databases": 0}

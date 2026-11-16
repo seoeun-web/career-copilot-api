@@ -79,7 +79,8 @@ RECORD_DB_TITLE = "일정 · Career Copilot"
 _DATE_ONLY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
-def _record_sources(token: str) -> list[str]:
+def _record_sources(token: str) -> list[tuple[str, str | None]]:
+    """[(data_source_id, database_id)] — 칸 구성이 일정 DB인 것, 검색 순서대로."""
     found = todo._call(token, "POST", "/search", {"page_size": 100, "filter": {"property": "object", "value": "data_source"}})
     out = []
     for d in found.get("results", []):
@@ -88,13 +89,48 @@ def _record_sources(token: str) -> list[str]:
         props = d.get("properties") or todo._call(token, "GET", f"/data_sources/{d['id']}").get("properties", {})
         kinds = {k: (props.get(k) or {}).get("type") for k in (R_TITLE, R_DATE, R_CAT)}
         if kinds == {R_TITLE: "title", R_DATE: "date", R_CAT: "select"}:
-            out.append(d["id"])
+            out.append((d["id"], (d.get("parent") or {}).get("database_id")))
     return out
+
+
+def _stored_ds(user: User) -> str | None:
+    rows = nc._db("GET", f"{nc.TABLE}?user_id=eq.{user.id}&select=records_data_source_id") or []
+    return rows[0].get("records_data_source_id") if rows else None
+
+
+def _store_ds(user: User, db_id: str | None, ds_id: str | None) -> None:
+    nc._db("PATCH", f"{nc.TABLE}?user_id=eq.{user.id}", json={"records_database_id": db_id, "records_data_source_id": ds_id})
+
+
+def _record_ds(user: User, token: str, create: bool = False) -> tuple[str | None, str | None]:
+    """(이 사용자의 일정 DB data_source_id, 새로 만들었으면 만든 위치). 처음 찾았거나 만든 DB를 기억해 그것만 쓴다.
+    기억한 DB가 지워졌거나 휴지통에 있거나 접근이 막혔으면 잊고 다시 찾는다. 못 찾으면 create일 때만 만든다."""
+    ds = _stored_ds(user)
+    if ds:
+        try:
+            d = todo._call(token, "GET", f"/data_sources/{ds}")
+            if not d.get("in_trash") and not d.get("archived"):
+                return ds, None
+        except UserError as e:
+            if e.status != 404:
+                raise
+        _store_ds(user, None, None)
+    found = _record_sources(token)
+    if found:
+        ds, db = found[0]
+        _store_ds(user, db, ds)
+        return ds, None
+    if not create:
+        return None, None
+    ds, db, created_in = _create_record_db(token)
+    _store_ds(user, db, ds)
+    return ds, created_in
 
 
 def list_records(user: User, token: str) -> dict:
     """캘린더용: 날짜가 있는 일정 행 (적힌 값 그대로). 일정 DB를 노션 연결 때 허용하지 않았으면 빈 목록."""
-    items, sources = [], _record_sources(token)
+    ds, _ = _record_ds(user, token)
+    items, sources = [], [ds] if ds else []
     for ds in sources:
         rows = todo._call(token, "POST", f"/data_sources/{ds}/query",
                           {"page_size": 100, "filter": {"property": R_DATE, "date": {"is_not_empty": True}},
@@ -132,13 +168,14 @@ def schedule_for_agent(user: User, token: str, today: date) -> dict:
     return res
 
 
-def _own_record(token: str, record_id: str) -> dict:
-    """record_id가 이 사용자의 일정 DB 행일 때만 그 페이지 (다른 DB·남의 페이지는 404)."""
+def _own_record(user: User, token: str, record_id: str) -> dict:
+    """record_id가 이 사용자가 쓰는(기억한) 일정 DB의 행일 때만 그 페이지 (다른 DB·남의 페이지는 404)."""
     if not re.fullmatch(r"[0-9a-fA-F-]{32,36}", record_id or ""):
         raise UserError(404, "일정을 찾을 수 없습니다")
     page = todo._call(token, "GET", f"/pages/{record_id}")
     parent = (page.get("parent") or {}).get("data_source_id", "").replace("-", "")
-    if page.get("in_trash") or parent not in {s.replace("-", "") for s in _record_sources(token)}:
+    ds, _ = _record_ds(user, token)
+    if page.get("in_trash") or not ds or parent != ds.replace("-", ""):
         raise UserError(404, "일정을 찾을 수 없습니다")
     return page
 
@@ -149,7 +186,7 @@ def edit_record(user: User, token: str, action: str, record_id: str, title: str 
     """action=update: 준 칸만 바꾼다 (memo_mode=append면 기존 메모 뒤에 붙임). action=delete: 노션 휴지통으로 (30일 복구 가능)."""
     if action not in ("update", "delete"):
         raise UserError(400, "action은 update 또는 delete여야 합니다")
-    page = _own_record(token, record_id)
+    page = _own_record(user, token, record_id)
     old = page.get("properties") or {}
     if action == "delete":
         todo._call(token, "PATCH", f"/pages/{record_id}", {"in_trash": True})
@@ -189,8 +226,8 @@ def edit_record(user: User, token: str, action: str, record_id: str, title: str 
     return {"updated": sorted(props), "url": page.get("url")}
 
 
-def _create_record_db(token: str) -> tuple[str, str]:
-    """(data_source_id, 만든 위치 페이지 제목). 허용된 최상위 페이지 안에 인라인 DB + 캘린더 보기."""
+def _create_record_db(token: str) -> tuple[str, str, str]:
+    """(data_source_id, database_id, 만든 위치 페이지 제목). 허용된 최상위 페이지 안에 인라인 DB + 캘린더 보기."""
     parent = todo._parent_page(token)
     colors = {"할 일": "blue", "시험 접수": "orange", "시험": "red", "성적 발표": "green"}
     db = todo._call(token, "POST", "/databases", {
@@ -207,7 +244,7 @@ def _create_record_db(token: str) -> tuple[str, str]:
                                              "configuration": {"type": "calendar", "date_property_id": props[R_DATE]["id"]}})
     except (UserError, KeyError):
         pass
-    return ds, parent["title"]
+    return ds, db["id"], parent["title"]
 
 
 def add_record(user: User, token: str, title: str, start: str, end: str | None, category: str,
@@ -222,16 +259,12 @@ def add_record(user: User, token: str, title: str, start: str, end: str | None, 
         raise UserError(400, f"구분은 {', '.join(RECORD_CATEGORIES)} 중 하나여야 합니다")
     if len(memo) > 2000 or (source and urlsplit(source).scheme not in ("http", "https")):
         raise UserError(400, "메모는 2000자 이내, 출처링크는 http(s) 주소여야 합니다")
-    sources = _record_sources(token)
-    created_in = None
-    if sources:
-        ds = sources[0]
+    ds, created_in = _record_ds(user, token, create=True)
+    if not created_in:
         same = todo._call(token, "POST", f"/data_sources/{ds}/query", {"page_size": 10, "filter": {"and": [
             {"property": R_TITLE, "title": {"equals": title}}, {"property": R_DATE, "date": {"equals": start}}]}})
         if same.get("results"):
             return {"saved": False, "duplicate": True, "url": same["results"][0].get("url")}
-    else:
-        ds, created_in = _create_record_db(token)
     props = {R_TITLE: {"title": [{"type": "text", "text": {"content": title}}]},
              R_DATE: {"date": {"start": start, **({"end": end} if end and end != start else {})}},
              R_CAT: {"select": {"name": category}}}  # 예전 DB에 없는 구분(할 일·시험)은 노션이 선택지를 만든다
