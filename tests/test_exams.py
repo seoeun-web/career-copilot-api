@@ -236,6 +236,14 @@ def test_schedule_for_agent_sorted_with_dday(monkeypatch):
     r = EX.schedule_for_agent(U, "ntn", date(2026, 11, 16))
     assert r["기준일"] == "2026-11-16" and r["총건수"] == 2
     assert [(x["record_id"], x["weekday"], x["d_day"], x["memo"]) for x in r["items"]] == [("a", "화", "D+6", None), ("b", "금", "D-4", None)]
+    assert r["database"] == "found" and "reason" not in r
+    monkeypatch.setattr(EX, "_record_sources", lambda token: [])  # DB를 못 찾음 ≠ 비어 있음
+    r = EX.schedule_for_agent(U, "ntn", date(2026, 11, 16))
+    assert r["database"] == "not_found" and r["총건수"] == 0 and "찾지 못했습니다" in r["reason"]
+    monkeypatch.setattr(EX, "_record_sources", lambda token: ["dsR"])
+    monkeypatch.setattr(EX.todo, "_call", _sched_call([], []))
+    r = EX.schedule_for_agent(U, "ntn", date(2026, 11, 16))
+    assert r["database"] == "found" and r["총건수"] == 0 and "reason" not in r
 
 
 def test_edit_record_update_delete_and_ownership(monkeypatch):

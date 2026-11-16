@@ -94,8 +94,8 @@ def _record_sources(token: str) -> list[str]:
 
 def list_records(user: User, token: str) -> dict:
     """캘린더용: 날짜가 있는 일정 행 (적힌 값 그대로). 일정 DB를 노션 연결 때 허용하지 않았으면 빈 목록."""
-    items = []
-    for ds in _record_sources(token):
+    items, sources = [], _record_sources(token)
+    for ds in sources:
         rows = todo._call(token, "POST", f"/data_sources/{ds}/query",
                           {"page_size": 100, "filter": {"property": R_DATE, "date": {"is_not_empty": True}},
                            "sorts": [{"property": R_DATE, "direction": "ascending"}]})
@@ -110,7 +110,7 @@ def list_records(user: User, token: str) -> dict:
                               "memo": nt._plain((p.get(R_MEMO) or {}).get("rich_text")) or None,
                               "source": (p.get(R_SOURCE) or {}).get("url")})
     items.sort(key=lambda x: x["date"]["start"])  # 일정 DB가 여러 개여도 날짜순
-    return {"items": items}
+    return {"items": items, "databases": len(sources)}
 
 
 WEEKDAY_KO = "월화수목금토일"
@@ -118,14 +118,18 @@ WEEKDAY_KO = "월화수목금토일"
 
 def schedule_for_agent(user: User, token: str, today: date) -> dict:
     """에이전트용 일정 목록: 날짜 오름차순, 요일·D-day는 서버가 계산 (LLM이 계산하지 않게)."""
-    out = []
-    for it in list_records(user, token)["items"]:
+    out, r = [], list_records(user, token)
+    for it in r["items"]:
         d = date.fromisoformat(it["date"]["start"])
         n = (d - today).days
         out.append({"record_id": it["id"], "title": it["title"], "date": it["date"], "weekday": WEEKDAY_KO[d.weekday()],
                     "d_day": "D-day" if n == 0 else (f"D-{n}" if n > 0 else f"D+{-n}"), "category": it["category"],
                     "memo": it["memo"], "source": it["source"], "url": it["url"]})
-    return {"기준일": today.isoformat(), "총건수": len(out), "items": out}
+    res = {"기준일": today.isoformat(), "총건수": len(out), "items": out, "database": "found" if r["databases"] else "not_found"}
+    if not r["databases"]:  # '일정 없음'과 구분: DB 자체를 못 찾음
+        res["reason"] = ("연결한 노션에서 일정 데이터베이스를 찾지 못했습니다. 노션 연결 때 일정 DB가 있는 페이지를 허용하지 않았거나, "
+                         "아직 일정을 저장한 적이 없습니다 (처음 저장할 때 새로 만듭니다).")
+    return res
 
 
 def _own_record(token: str, record_id: str) -> dict:
