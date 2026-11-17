@@ -1167,9 +1167,11 @@ def _notion_call(fn, *args, **kw) -> dict:
     except nt.InputError as e:
         return {"status": "invalid", "reason": str(e)}
     except nt.NotionError as e:
+        detail = {"status": e.status, "code": e.code, "message": e.message}
         if e.status in (401, 403, 404):
-            return {"status": "no_access", "reason": "노션에서 이 페이지·데이터베이스에 접근할 수 없습니다. 노션 연결 때 허용한 페이지인지 확인하라고 안내하세요."}
-        return {"status": "notion_error", "reason": f"노션 오류 (HTTP {e.status}): {e.message[:200]}"}
+            return {"status": "no_access", "reason": "노션에서 이 페이지·데이터베이스에 접근할 수 없습니다. 노션 연결 때 허용한 페이지인지 확인하라고 안내하세요.",
+                    "detail": detail}
+        return {"status": "notion_error", "reason": f"노션 오류 (HTTP {e.status} {e.code}): {e.message}", "detail": detail}
 
 
 @app.get("/notion/templates", dependencies=[Depends(require_key)], operation_id="notion_templates",
@@ -1300,6 +1302,7 @@ def notion_schedule_save(body: ScheduleIn):
 
 def _schedule_call(agent_token: str, fn, *args) -> dict:
     """일정 도구 공통: agent_token → (사용자, 노션 토큰), 입력·노션 오류는 status로 돌려 LLM이 설명하게 한다."""
+    from app import notion_templates as nt
     from app.users import UserError
     user, token, fail = _agent_notion(agent_token)
     if fail:
@@ -1308,7 +1311,9 @@ def _schedule_call(agent_token: str, fn, *args) -> dict:
         return {"status": "ok", "reason": "", **fn(user, token, *args)}
     except UserError as e:
         status = {400: "invalid", 404: "no_access", 409: "no_access"}.get(e.status, "notion_error")
-        return {"status": status, "reason": e.message}
+        n = e.__cause__
+        detail = {"detail": {"status": n.status, "code": n.code, "message": n.message}} if isinstance(n, nt.NotionError) else {}
+        return {"status": status, "reason": e.message, **detail}
 
 
 @app.get("/notion/schedule", dependencies=[Depends(require_key)], operation_id="notion_schedule_list",

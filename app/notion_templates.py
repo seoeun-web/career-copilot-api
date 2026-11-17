@@ -11,6 +11,7 @@ notion-records tools stay on 2022-06-28.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import time
@@ -27,6 +28,9 @@ SHORT = {"p": "paragraph", "h1": "heading_1", "h2": "heading_2", "h3": "heading_
          "quote": "quote", "callout": "callout"}
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
+_BR = re.compile(r"<br\s*/?>", re.I)
+TEXT_LIMIT, MAX_RUNS, MAX_CHILDREN = 2000, 100, 100  # 노션: 조각 하나 2000자, 블록 하나 조각 100개, 요청 하나 블록 100개
+log = logging.getLogger("notion")
 
 
 class NotionError(Exception):
@@ -56,6 +60,7 @@ def request(token: str, method: str, path: str, body: dict | None = None) -> dic
                 err = json.loads(e.read())
             except ValueError:
                 err = {}
+            log.warning("notion %s %s -> %s %s: %s", method, path.split("?")[0], e.code, err.get("code", ""), err.get("message", ""))
             raise NotionError(e.code, err.get("code", ""), err.get("message", "")) from None
     raise AssertionError("unreachable")
 
@@ -79,7 +84,34 @@ def _norm_id(i: str | None) -> str:
 
 
 def _rt(text: str) -> list[dict]:
-    return [{"type": "text", "text": {"content": text[i:i + 2000]}} for i in range(0, len(text), 2000)] if text else []
+    return [{"type": "text", "text": {"content": text[i:i + TEXT_LIMIT]}} for i in range(0, len(text), TEXT_LIMIT)] if text else []
+
+
+def normalize_newlines(text: str) -> str:
+    """<br>와 글자 그대로의 \\n(백슬래시+n)을 실제 줄바꿈으로. 공백은 건드리지 않는다."""
+    return _BR.sub("\n", text).replace("\\n", "\n")
+
+
+def paragraphs(text: str) -> list[dict]:
+    """줄마다 문단 하나(빈 줄도 그대로). 긴 줄은 2000자 조각으로, 조각이 100개를 넘으면 다음 문단으로 잇는다."""
+    out = []
+    for line in text.split("\n"):
+        runs = _rt(line)
+        for i in range(0, max(len(runs), 1), MAX_RUNS):
+            out.append({"object": "block", "type": "paragraph", "paragraph": {"rich_text": runs[i:i + MAX_RUNS]}})
+    return out
+
+
+def append_children(token: str, block_id: str, blocks: list[dict]) -> None:
+    for i in range(0, len(blocks), MAX_CHILDREN):
+        request(token, "PATCH", f"/blocks/{block_id}/children", {"children": blocks[i:i + MAX_CHILDREN]})
+
+
+def create_page(token: str, body: dict, blocks: list[dict]) -> dict:
+    """페이지를 만들 때 블록은 100개까지만 넣고, 나머지는 100개씩 이어 붙인다."""
+    page = request(token, "POST", "/pages", {**body, "children": blocks[:MAX_CHILDREN]})
+    append_children(token, page["id"], blocks[MAX_CHILDREN:])
+    return page
 
 
 def _plain(rich: list[dict] | None) -> str:
@@ -196,7 +228,7 @@ def create(token: str, template_id: str, inputs: dict, parent_page_id: str,
 
     def flush():
         if pending:
-            request(token, "PATCH", f"/blocks/{page_id}/children", {"children": pending[:]})
+            append_children(token, page_id, pending[:])
             pending.clear()
 
     for b in t["page"]["blocks"]:
@@ -434,11 +466,8 @@ def note(token: str, title: str, content: str, parent_page_id: str | None = None
     if not title or not title.strip():
         raise InputError("노트 제목이 필요합니다")
     parent = parent_page_id or _note_folder(token)
-    blocks = [{"object": "block", "type": "paragraph", "paragraph": {"rich_text": _rt(line)}}
-              for line in (content or "").split("\n")] if content else []
-    page = request(token, "POST", "/pages", {"parent": {"type": "page_id", "page_id": parent},
-                                             "properties": {"title": {"title": _rt(title)}}, "children": blocks[:100]})
-    for i in range(100, len(blocks), 100):  # 노션은 한 번에 블록 100개까지
-        request(token, "PATCH", f"/blocks/{page['id']}/children", {"children": blocks[i:i + 100]})
+    blocks = paragraphs(normalize_newlines(content)) if content else []
+    page = create_page(token, {"parent": {"type": "page_id", "page_id": parent},
+                               "properties": {"title": {"title": _rt(title)}}}, blocks)
     return {"page_id": page["id"], "page_url": page.get("url"), "parent_page_id": parent,
             "in_default_folder": parent_page_id is None}

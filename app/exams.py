@@ -231,7 +231,7 @@ def edit_record(user: User, token: str, action: str, record_id: str, title: str 
             memo = f"{prev}\n{memo}".strip() if prev else memo
         if len(memo) > 2000:
             raise UserError(400, "메모는 2000자 이내여야 합니다")
-        props[R_MEMO] = {"rich_text": [{"type": "text", "text": {"content": memo}}] if memo else []}
+        props[R_MEMO] = {"rich_text": nt._rt(memo)}
     if source is not None:
         source = source.strip()
         if source and urlsplit(source).scheme not in ("http", "https"):
@@ -286,7 +286,7 @@ def add_record(user: User, token: str, title: str, start: str, end: str | None, 
              R_DATE: {"date": {"start": start, **({"end": end} if end and end != start else {})}},
              R_CAT: {"select": {"name": category}}}  # 예전 DB에 없는 구분(할 일·시험)은 노션이 선택지를 만든다
     if memo:
-        props[R_MEMO] = {"rich_text": [{"type": "text", "text": {"content": memo}}]}
+        props[R_MEMO] = {"rich_text": nt._rt(memo)}
     if source:
         props[R_SOURCE] = {"url": source}
     page = todo._call(token, "POST", "/pages", {"parent": {"type": "data_source_id", "data_source_id": ds}, "properties": props})

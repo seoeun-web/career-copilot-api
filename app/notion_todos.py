@@ -21,9 +21,10 @@ def _call(token: str, method: str, path: str, body: dict | None = None) -> dict:
     try:
         return nt.request(token, method, path, body)
     except nt.NotionError as e:
+        raw = f"(노션 {e.status} {e.code}: {e.message})"
         if e.status in (401, 403, 404):
-            raise UserError(404, "노션에서 할 일 데이터베이스나 페이지에 접근할 수 없어요")
-        raise UserError(502, f"노션 오류 (HTTP {e.status})")
+            raise UserError(404, f"노션에서 할 일 데이터베이스나 페이지에 접근할 수 없어요 {raw}") from e
+        raise UserError(502, f"노션 오류 {raw}") from e
 
 
 def _stored(user: User) -> dict:
