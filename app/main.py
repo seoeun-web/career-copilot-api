@@ -282,10 +282,12 @@ def _latest_past(items: list[dict]) -> list[dict]:
     dependencies=[Depends(require_key)],
 )
 def exam_schedule(
-    name: str = Query(..., description="자격명. 예: 정보처리기사, 청소년상담사 2급, 간호사. 띄어쓰기·급수 표기(2급/Ⅱ급)는 자동 정규화되고 부분 일치도 찾는다."),
+    name: str = Query(..., description="자격명. 예: 정보처리기사, 청소년상담사 2급, 간호사. 띄어쓰기·급수 표기(2급/Ⅱ급)는 자동 정규화되고 부분 일치도 찾는다. "
+                      "특정 회차를 물으면 자격명 뒤에 붙인다(예: '전기기능장 80회', '변리사 63회') → 그 회차만 돌려주고, 없으면 조회된 회차 목록을 알려 준다."),
     year: int | None = Query(None, description=(
-        f"시행 연도 (YYYY). 연도를 모르면 비워 두면 다가오는 일정이 나옴 (오늘부터 {UPCOMING_MONTHS}개월 안의 접수 예정·접수 중·"
-        "시험 예정 회차를 연도와 상관없이, 없으면 가장 최근 지난 회차). 넣으면 그 연도 일정만.")),
+        f"시행 연도 (YYYY, 2000~올해+2). 연도를 모르면 비워 두면 다가오는 일정이 나옴 (오늘부터 {UPCOMING_MONTHS}개월 안의 접수 예정·접수 중·"
+        "시험 예정 회차를 연도와 상관없이, 없으면 가장 최근 지난 회차). 넣으면 그 연도 일정만. "
+        "회차(80회 등)는 year에 넣지 말고 name에 '80회'로 붙일 것.")),
     include_details: bool = Query(False, description="응시료, 시험 당일 주의사항, 문의처를 물을 때 true. "
                                   "true면 각 항목에 fee(응시수수료)·fee_raw·notices(주의사항·별첨·문의처)를 넣는다. 일정만 물을 때는 생략(false)."),
 ):
