@@ -1234,6 +1234,22 @@ def notion_read(agent_token: str = Query(..., description=AGENT_TOKEN_DESC),
     return fail or _notion_call(nt.read, token, page_id=page_id or None, database_id=database_id or None)
 
 
+class NotionNoteIn(BaseModel):
+    agent_token: str = Field(description=AGENT_TOKEN_DESC)
+    title: str = Field(min_length=1, max_length=2000, description="사용자가 정한 제목 그대로")
+    content: str = Field("", max_length=50000, description="사용자가 준 내용 그대로 (요약·수정하지 말 것). 줄바꿈은 그대로 문단이 된다")
+    parent_page_id: str = Field("", description="저장 위치 (notion_pages의 page_id). 비우면 '커리어 코파일럿 노트' 페이지 아래")
+
+
+@app.post("/notion/note", dependencies=[Depends(require_key)], operation_id="notion_note",
+          summary="사용자 노션에 노트(하위 페이지) 만들기: 제목·내용을 받은 그대로 저장")
+def notion_note(body: NotionNoteIn):
+    """저장 전에 제목·내용·위치 미리보기를 보여 주고 사용자 동의를 받은 뒤 한 번만 호출. 결과의 page_url을 보여 줄 것."""
+    from app import notion_templates as nt
+    _, token, fail = _agent_notion(body.agent_token)
+    return fail or _notion_call(nt.note, token, body.title, body.content, body.parent_page_id or None)
+
+
 class NotionEditIn(BaseModel):
     agent_token: str = Field(description=AGENT_TOKEN_DESC)
     action: str = Field(description="update_block | delete_blocks | add_row | update_row")

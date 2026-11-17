@@ -100,3 +100,42 @@ def test_tools_in_dify_openapi_with_agent_token():
     for name in ("notion_templates", "notion_pages", "notion_create", "notion_read", "notion_edit"):
         assert name in ops, name
     assert any(p["name"] == "agent_token" for p in ops["notion_read"][1]["parameters"])
+
+
+def test_note_saves_verbatim_in_default_folder_with_that_users_token(monkeypatch):
+    calls = []
+    folder = {"exists": False}
+
+    def req(token, method, path, body=None):
+        calls.append((token, method, path, body))
+        if path == "/search":
+            return {"results": [{"id": "top", "parent": {"type": "workspace"}}]}
+        if path.startswith("/blocks/top/children"):
+            kids = [{"id": "folder", "type": "child_page", "child_page": {"title": nt.NOTE_FOLDER}}] if folder["exists"] else []
+            return {"results": kids, "has_more": False}
+        if method == "POST" and path == "/pages":
+            pid = "folder" if body["parent"]["page_id"] == "top" else "note-1"
+            return {"id": pid, "url": f"https://notion.so/{pid}"}
+        return {}
+    monkeypatch.setattr(nt, "request", req)
+    content = "  첫 줄 그대로  \n\n" + "가" * 2500 + "\n" + "\n".join(f"줄{i}" for i in range(150))
+    r = c.post("/notion/note", headers=K, json={"agent_token": tok("uid-a"), "title": " 내 제목 (원문) ", "content": content}).json()
+    assert r["status"] == "ok" and r["page_url"] == "https://notion.so/note-1" and r["in_default_folder"]
+    assert {t for t, *_ in calls} == {"ntn_A"}  # 그 사용자의 노션 토큰만
+    pages = [b for _, m, p, b in calls if m == "POST" and p == "/pages"]
+    assert pages[0]["properties"]["title"]["title"][0]["text"]["content"] == nt.NOTE_FOLDER  # 폴더 없으면 만든다
+    note = pages[1]
+    assert note["parent"]["page_id"] == "folder"
+    assert note["properties"]["title"]["title"][0]["text"]["content"] == " 내 제목 (원문) "  # 제목 그대로
+    appended = [b for _, m, p, b in calls if m == "PATCH"]
+    blocks = note["children"] + [x for b in appended for x in b["children"]]
+    text = "\n".join("".join(r["text"]["content"] for r in b["paragraph"]["rich_text"]) for b in blocks)
+    assert text == content and len(note["children"]) == 100  # 본문 그대로, 100개씩 나눠 보냄
+    folder["exists"] = True
+    calls.clear()
+    c.post("/notion/note", headers=K, json={"agent_token": tok("uid-b"), "title": "둘째", "content": "x"})
+    assert sum(1 for _, m, p, _ in calls if m == "POST" and p == "/pages") == 1  # 폴더를 또 만들지 않는다
+    calls.clear()
+    c.post("/notion/note", headers=K, json={"agent_token": tok("uid-b"), "title": "셋째", "content": "", "parent_page_id": "p-9"})
+    assert [p for _, m, p, _ in calls] == ["/pages"] and calls[0][3]["parent"]["page_id"] == "p-9"  # 정한 위치면 폴더를 찾지 않는다
+    assert c.post("/notion/note", headers=K, json={"agent_token": tok("uid-a"), "title": "   ", "content": "x"}).json()["status"] == "invalid"

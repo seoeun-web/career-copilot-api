@@ -404,3 +404,41 @@ def edit(token: str, action: str, *, page_id: str | None = None, database_id: st
         return {"action": action, "row_id": row_id,
                 "before": {n: _simple(r["properties"][n]) for n in values}}
     raise InputError(f"알 수 없는 action: {action} (update_block, delete_blocks, add_row, update_row)")
+
+
+# --- notes (free-form, verbatim) ---------------------------------------------
+NOTE_FOLDER = "커리어 코파일럿 노트"
+
+
+def _child_title(b: dict) -> str:
+    return (b.get("child_page") or {}).get("title", "") if b.get("type") == "child_page" else ""
+
+
+def _note_folder(token: str) -> str:
+    """기본 위치: 허용된 최상위 페이지 아래 '커리어 코파일럿 노트' (없으면 만든다).
+    검색은 새 페이지를 늦게 보여 주므로 폴더는 검색이 아니라 상위 페이지의 하위 블록 목록에서 찾는다."""
+    found = request(token, "POST", "/search", {"page_size": 50, "filter": {"property": "object", "value": "page"}})
+    pages = [p for p in found.get("results", []) if (p.get("parent") or {}).get("type") in ("workspace", "page_id")]
+    if not pages:
+        raise InputError("노션 연결 때 허용한 페이지가 없어요. 설정에서 노션을 다시 연결하고 페이지를 하나 이상 골라 주세요")
+    top = next((p for p in pages if p["parent"]["type"] == "workspace"), pages[0])["id"]
+    for b in _paginate(token, "GET", f"/blocks/{top}/children?page_size=100"):
+        if _child_title(b) == NOTE_FOLDER and not b.get("in_trash"):
+            return b["id"]
+    return request(token, "POST", "/pages", {"parent": {"type": "page_id", "page_id": top},
+                                             "properties": {"title": {"title": _rt(NOTE_FOLDER)}}})["id"]
+
+
+def note(token: str, title: str, content: str, parent_page_id: str | None = None) -> dict:
+    """제목·본문을 받은 그대로(고치지 않고) 하위 페이지로 만든다. 줄마다 문단 하나, 빈 줄도 그대로."""
+    if not title or not title.strip():
+        raise InputError("노트 제목이 필요합니다")
+    parent = parent_page_id or _note_folder(token)
+    blocks = [{"object": "block", "type": "paragraph", "paragraph": {"rich_text": _rt(line)}}
+              for line in (content or "").split("\n")] if content else []
+    page = request(token, "POST", "/pages", {"parent": {"type": "page_id", "page_id": parent},
+                                             "properties": {"title": {"title": _rt(title)}}, "children": blocks[:100]})
+    for i in range(100, len(blocks), 100):  # 노션은 한 번에 블록 100개까지
+        request(token, "PATCH", f"/blocks/{page['id']}/children", {"children": blocks[i:i + 100]})
+    return {"page_id": page["id"], "page_url": page.get("url"), "parent_page_id": parent,
+            "in_default_folder": parent_page_id is None}
