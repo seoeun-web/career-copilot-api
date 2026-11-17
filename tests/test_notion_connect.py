@@ -95,6 +95,7 @@ def test_connect_flow_stores_encrypted_token(db):
     assert "ntn_secret" not in str(row)  # 평문 토큰은 DB에 가지 않는다
     assert row["todo_database_id"] is None and row["todo_data_source_id"] is None  # 다시 연결하면 할 일 DB를 새로 찾는다
     assert row["records_database_id"] is None and row["records_data_source_id"] is None  # 일정 DB도
+    assert row["exams_database_id"] is None and row["exams_data_source_id"] is None  # 시험 DB도
     assert nc.token_for(A) == "ntn_secret"
 
     r = c.get("/notion/connection", headers={"Authorization": "Bearer tok-a"})

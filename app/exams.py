@@ -26,8 +26,8 @@ DATE_FIELDS = (("reg_regular", "정기 접수"), ("reg_additional", "추가 접�
 
 
 # ---------- 노션 '시험' 데이터베이스 ----------
-def _sources(token: str) -> list[str]:
-    """허용된 페이지 안의 '시험' 데이터베이스(시험=제목, 시험일=날짜)들. 링크 칸이 없으면 만든다."""
+def _sources(token: str) -> list[tuple[str, str | None]]:
+    """[(data_source_id, database_id)] — 허용된 페이지 안의 '시험' 데이터베이스(시험=제목, 시험일=날짜)들. 링크 칸이 없으면 만든다."""
     found = todo._call(token, "POST", "/search", {"query": DB_TITLE, "page_size": 20,
                                                    "filter": {"property": "object", "value": "data_source"}})
     out = []
@@ -42,7 +42,7 @@ def _sources(token: str) -> list[str]:
                 todo._call(token, "PATCH", f"/data_sources/{d['id']}", {"properties": {LINK: {"url": {}}}})
             except Exception:
                 pass
-        out.append(d["id"])
+        out.append((d["id"], (d.get("parent") or {}).get("database_id")))
     return out
 
 
@@ -63,7 +63,8 @@ def _row(page: dict) -> dict:
 
 def list_exams(user: User, token: str) -> dict:
     items = []
-    for ds in _sources(token):
+    ds, _ = _exam_ds(user, token)
+    for ds in [ds] if ds else []:
         rows = todo._call(token, "POST", f"/data_sources/{ds}/query", {"page_size": 100})
         items += [r for r in map(_row, rows.get("results", [])) if r["title"]]
     return {"items": items}
@@ -93,19 +94,21 @@ def _record_sources(token: str) -> list[tuple[str, str | None]]:
     return out
 
 
-def _stored_ds(user: User) -> str | None:
-    rows = nc._db("GET", f"{nc.TABLE}?user_id=eq.{user.id}&select=records_data_source_id") or []
-    return rows[0].get("records_data_source_id") if rows else None
+def _stored_ds(user: User, kind: str = "records") -> str | None:
+    col = f"{kind}_data_source_id"
+    rows = nc._db("GET", f"{nc.TABLE}?user_id=eq.{user.id}&select={col}") or []
+    return rows[0].get(col) if rows else None
 
 
-def _store_ds(user: User, db_id: str | None, ds_id: str | None) -> None:
-    nc._db("PATCH", f"{nc.TABLE}?user_id=eq.{user.id}", json={"records_database_id": db_id, "records_data_source_id": ds_id})
+def _store_ds(user: User, db_id: str | None, ds_id: str | None, kind: str = "records") -> None:
+    nc._db("PATCH", f"{nc.TABLE}?user_id=eq.{user.id}", json={f"{kind}_database_id": db_id, f"{kind}_data_source_id": ds_id})
 
 
-def _record_ds(user: User, token: str, create: bool = False) -> tuple[str | None, str | None]:
-    """(이 사용자의 일정 DB data_source_id, 새로 만들었으면 만든 위치). 처음 찾았거나 만든 DB를 기억해 그것만 쓴다.
-    기억한 DB가 지워졌거나 휴지통에 있거나 접근이 막혔으면 잊고 다시 찾는다. 못 찾으면 create일 때만 만든다."""
-    ds = _stored_ds(user)
+def _remembered_ds(user: User, token: str, kind: str, find, make=None) -> tuple[str | None, str | None]:
+    """(이 사용자의 DB data_source_id, 새로 만들었으면 만든 위치). 처음 찾았거나 만든 DB를 기억해 그것만 쓴다.
+    노션 검색은 새 DB를 몇 분 늦게 보여 주므로 기억하지 않으면 방금 만든 DB를 못 찾고 또 만든다.
+    기억한 DB가 지워졌거나 휴지통에 있거나 접근이 막혔으면 잊고 다시 찾는다. 못 찾으면 make가 있을 때만 만든다."""
+    ds = _stored_ds(user, kind)
     if ds:
         try:
             d = todo._call(token, "GET", f"/data_sources/{ds}")
@@ -114,17 +117,31 @@ def _record_ds(user: User, token: str, create: bool = False) -> tuple[str | None
         except UserError as e:
             if e.status != 404:
                 raise
-        _store_ds(user, None, None)
-    found = _record_sources(token)
+        _store_ds(user, None, None, kind)
+    found = find(token)
     if found:
         ds, db = found[0]
-        _store_ds(user, db, ds)
+        _store_ds(user, db, ds, kind)
         return ds, None
-    if not create:
+    if make is None:
         return None, None
-    ds, db, created_in = _create_record_db(token)
-    _store_ds(user, db, ds)
+    ds, db, created_in = make(token)
+    _store_ds(user, db, ds, kind)
     return ds, created_in
+
+
+def _record_ds(user: User, token: str, create: bool = False) -> tuple[str | None, str | None]:
+    return _remembered_ds(user, token, "records", _record_sources, _create_record_db if create else None)
+
+
+def _create_exam_db(token: str) -> tuple[str, str, str]:
+    parent = todo._parent_page(token)
+    made = nt.create(token, "exam-schedule", {}, parent["id"])["databases"]["exams"]  # 첫 시험 입력을 비우면 빈 줄은 만들지 않는다
+    return made["data_source_id"], made["database_id"], parent["title"]
+
+
+def _exam_ds(user: User, token: str, create: bool = False) -> tuple[str | None, str | None]:
+    return _remembered_ds(user, token, "exams", _sources, _create_exam_db if create else None)
 
 
 def list_records(user: User, token: str) -> dict:
@@ -385,14 +402,7 @@ def add_exam(user: User, token: str, title: str, exam_date: str | None, link: st
         raise UserError(400, "시험일은 YYYY-MM-DD 형식이어야 해요")
     if link and (urlsplit(link).scheme not in ("http", "https") or not urlsplit(link).hostname or len(link) > 2000):
         raise UserError(400, "링크는 http:// 또는 https:// 로 시작하는 주소여야 해요")
-    sources = _sources(token)
-    created_in = None
-    if sources:
-        ds = sources[0]
-    else:
-        parent = todo._parent_page(token)
-        made = nt.create(token, "exam-schedule", {}, parent["id"])  # 첫 시험 입력을 비우면 빈 줄은 만들지 않는다
-        ds, created_in = made["databases"]["exams"]["data_source_id"], parent["title"]
+    ds, created_in = _exam_ds(user, token, create=True)
     props = {TITLE: {"title": [{"type": "text", "text": {"content": title}}]}, "상태": {"select": {"name": "예정"}}}
     if exam_date:
         props[EXAM] = {"date": {"start": exam_date}}

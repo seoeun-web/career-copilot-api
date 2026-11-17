@@ -125,27 +125,37 @@ def test_board_page_and_first_page_with_board_menu(monkeypatch):
 def test_add_exam(db, monkeypatch):
     from app import notion_templates as nt
     from app.users import UserError
-    posted, created = [], []
+    posted, created, box = [], [], {}
+    user = EX.User("u1", "", None)
+    monkeypatch.setattr(EX, "_stored_ds", lambda user, kind: box.get(kind))
+    monkeypatch.setattr(EX, "_store_ds", lambda user, db, ds, kind: box.update({kind: ds}))
     monkeypatch.setattr(EX, "_sources", lambda token: [])
     monkeypatch.setattr(EX.todo, "_parent_page", lambda token: {"id": "parent", "title": "내 공간"})
     monkeypatch.setattr(nt, "create", lambda token, tid, inputs, parent: created.append((tid, inputs, parent)) or
-                        {"databases": {"exams": {"data_source_id": "ds-new"}}})
+                        {"databases": {"exams": {"data_source_id": "ds-new", "database_id": "db-new"}}})
 
     def call(token, method, path, body=None):
+        if method == "GET":  # 기억한 DB가 아직 쓸 수 있는지
+            return {"id": path.rsplit("/", 1)[1]}
         posted.append(body)
         return {"id": "p1", "url": "https://notion/p1", "properties": {k: v for k, v in body["properties"].items()}}
 
     monkeypatch.setattr(EX.todo, "_call", call)
     monkeypatch.setattr(NW, "read", lambda url: (_ for _ in ()).throw(NW.Unwatchable(NW.FIRST_PAGE)))
-    r = EX.add_exam(None, "ntn", " TOEIC ", "2026-12-13", "https://exam.example.org/")
+    r = EX.add_exam(user, "ntn", " TOEIC ", "2026-12-13", "https://exam.example.org/")
     assert created == [("exam-schedule", {}, "parent")] and r["created_in"] == "내 공간"
     assert posted[0]["parent"] == {"type": "data_source_id", "data_source_id": "ds-new"}
     assert posted[0]["properties"]["링크"] == {"url": "https://exam.example.org/"}
     assert r["item"]["title"] == "TOEIC" and r["item"]["exam"] == {"start": "2026-12-13", "end": "2026-12-13"}
     assert r["item"]["watch"] == {"how": "unwatchable", "reason": NW.FIRST_PAGE}
-    monkeypatch.setattr(EX, "_sources", lambda token: ["ds-old"])
-    r = EX.add_exam(None, "ntn", "학교 시험", None, None)
-    assert "created_in" not in r and posted[-1]["parent"]["data_source_id"] == "ds-old" and r["item"]["watch"] == {"how": "none"}
+    # 노션 검색이 새 DB를 아직 못 보여 줘도(_sources 빈 목록) 기억한 DB에 쓴다: 두 번째 등록에서 DB를 또 만들지 않는다
+    r = EX.add_exam(user, "ntn", "학교 시험", None, None)
+    assert len(created) == 1 and "created_in" not in r and posted[-1]["parent"]["data_source_id"] == "ds-new"
+    assert r["item"]["watch"] == {"how": "none"}
+    box.clear()  # 기억이 없으면 검색에서 찾은 DB
+    monkeypatch.setattr(EX, "_sources", lambda token: [("ds-old", "db-old")])
+    r = EX.add_exam(user, "ntn", "학교 시험", None, None)
+    assert "created_in" not in r and posted[-1]["parent"]["data_source_id"] == "ds-old" and box["exams"] == "ds-old"
     for bad in (("", None, None), ("x", "2026/12/13", None), ("x", None, "ftp://e.org"), ("x", None, "javascript:alert(1)")):
         with pytest.raises(UserError):
-            EX.add_exam(None, "ntn", *bad)
+            EX.add_exam(user, "ntn", *bad)

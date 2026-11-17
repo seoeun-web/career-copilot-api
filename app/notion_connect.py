@@ -104,8 +104,9 @@ def exchange_code(code: str, state: str) -> str:
         "user_id": uid, "workspace_id": t["workspace_id"], "workspace_name": t.get("workspace_name"),
         "bot_id": t["bot_id"], "access_token_enc": f.encrypt(t["access_token"].encode()).decode(),
         "refresh_token_enc": f.encrypt(t["refresh_token"].encode()).decode() if t.get("refresh_token") else None,
-        # 다시 연결하면 워크스페이스·허용 페이지가 바뀔 수 있다: 예전 할 일·일정 DB는 잊고 새 연결에서 다시 찾는다
-        "todo_database_id": None, "todo_data_source_id": None, "records_database_id": None, "records_data_source_id": None})
+        # 다시 연결하면 워크스페이스·허용 페이지가 바뀔 수 있다: 예전 할 일·일정·시험 DB는 잊고 새 연결에서 다시 찾는다
+        "todo_database_id": None, "todo_data_source_id": None, "records_database_id": None, "records_data_source_id": None,
+        "exams_database_id": None, "exams_data_source_id": None})
     return uid
 
 

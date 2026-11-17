@@ -12,10 +12,13 @@ U = User("15b25ed1-8291-4963-8cbb-2da3e83c4e03", "", None)
 
 @pytest.fixture(autouse=True)
 def stored_ds(monkeypatch):
-    """notion_connections.records_* 대신 메모리: 기억한 일정 DB (data_source_id, database_id)."""
+    """notion_connections.records_*·exams_* 대신 메모리: 기억한 일정 DB (data_source_id, database_id). 시험 DB도 따로 기억."""
     box = {"ds": None, "db": None}
-    monkeypatch.setattr(EX, "_stored_ds", lambda user: box["ds"])
-    monkeypatch.setattr(EX, "_store_ds", lambda user, db, ds: box.update(ds=ds, db=db))
+    boxes = {"records": box, "exams": {"ds": None, "db": None}}
+    def get(user, kind="records"): return boxes[kind]["ds"]
+    def put(user, db, ds, kind="records"): boxes[kind].update(ds=ds, db=db)
+    monkeypatch.setattr(EX, "_stored_ds", get)
+    monkeypatch.setattr(EX, "_store_ds", put)
     return box
 
 
