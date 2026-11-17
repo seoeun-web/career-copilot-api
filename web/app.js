@@ -19,6 +19,11 @@
     });
     let body = null;
     try { body = await res.json(); } catch (e) { /* 본문 없음 */ }
+    if (res.status === 401 && session) { // 서버에서 세션이 끊김(만료·다른 곳에서 로그아웃): 이 브라우저만 로그아웃 → onAuthStateChange가 로그인 화면으로
+      $("auth-notice").textContent = "로그인이 만료됐어요. 다시 로그인하세요.";
+      $("auth-notice").hidden = false;
+      await sb.auth.signOut({ scope: "local" });
+    }
     if (!res.ok) throw new Error((body && body.detail) || "요청 실패 (" + res.status + ")");
     return body;
   }
