@@ -12,6 +12,12 @@
     toast.timer = setTimeout(() => { t.hidden = true; }, 4000);
   }
 
+  // FastAPI 422의 detail은 [{loc, msg, type, ctx}] 배열이라 그대로 넣으면 [object Object]가 된다
+  function errText(detail) {
+    if (!Array.isArray(detail)) return typeof detail === "string" ? detail : detail ? JSON.stringify(detail) : "";
+    return detail.map((d) => d.type === "string_too_long" ? `글자 수가 너무 많아요 (최대 ${d.ctx.max_length.toLocaleString()}자)`
+      : d.type === "string_too_short" ? "내용을 입력해 주세요" : d.msg).join("\n");
+  }
   async function api(path, opts = {}) {
     const res = await fetch(path, {
       ...opts,
@@ -24,7 +30,7 @@
       $("auth-notice").hidden = false;
       await sb.auth.signOut({ scope: "local" });
     }
-    if (!res.ok) throw new Error((body && body.detail) || "요청 실패 (" + res.status + ")");
+    if (!res.ok) throw new Error(errText(body && body.detail) || "요청 실패 (" + res.status + ")");
     return body;
   }
   const fmt = (iso) => (iso ? new Date(iso).toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" }) : "—");

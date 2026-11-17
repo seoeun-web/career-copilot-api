@@ -137,3 +137,14 @@ def test_health_keys_needs_key(monkeypatch):
     monkeypatch.setenv("SERVER_API_KEY", "k")
     monkeypatch.setattr(NEWS, "_fetch", lambda q: [])
     assert c.get("/health/keys", headers={"X-API-Key": "k"}).json() == {"naver": "ok"}
+
+
+def test_chat_accepts_20000_chars_and_rejects_more():
+    from app.main import ChatIn
+    import pydantic
+    assert len(ChatIn(query="가" * 20000).query) == 20000
+    try:
+        ChatIn(query="가" * 20001)
+        raise AssertionError("20001자가 통과됨")
+    except pydantic.ValidationError as e:
+        assert e.errors()[0]["type"] == "string_too_long"

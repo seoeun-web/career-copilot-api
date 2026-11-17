@@ -860,7 +860,7 @@ def delete_me(user=Depends(_login_user)):
 
 
 class ChatIn(BaseModel):
-    query: str = Field(min_length=1, max_length=2000)
+    query: str = Field(min_length=1, max_length=20000)
     conversation_id: str = Field("", max_length=100)
 
 
