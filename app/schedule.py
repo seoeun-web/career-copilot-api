@@ -27,6 +27,21 @@ def normalize(name: str) -> tuple[str, str | None]:
     return s, grade
 
 
+_ROUND_IN_NAME = re.compile(r"제?\s*(\d+)\s*회차?")
+_YEAR_IN_NAME = re.compile(r"(\d{4})\s*년도?")
+
+
+def split_name(name: str) -> tuple[str, int | None, int | None]:
+    """'기능장 80회' → ('기능장', None, 80), '기능장 2026년' → ('기능장', 2026, None).
+    '회'가 붙은 숫자는 회차로 먼저 떼어 내므로 연도 후보가 되지 않는다."""
+    s, year, rnd = name or "", None, None
+    if m := _ROUND_IN_NAME.search(s):
+        rnd, s = int(m.group(1)), s[: m.start()] + " " + s[m.end():]
+    if m := _YEAR_IN_NAME.search(s):
+        year, s = int(m.group(1)), s[: m.start()] + " " + s[m.end():]
+    return re.sub(r"\s+", " ", s).strip(), year, rnd
+
+
 def name_matches(query: str, candidate: str) -> str | None:
     """'exact' | 'partial' | None. 질의에 급수가 있으면 급수도 같아야 한다."""
     qb, qg = normalize(query)

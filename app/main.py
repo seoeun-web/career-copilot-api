@@ -308,7 +308,13 @@ DETAIL_FIELDS = {"fee", "fee_raw", "notices"}
 def _exam_schedule(name: str, year: int | None) -> ExamResponse:
     today = datetime.now(src.KST).date()
     horizon = _horizon(today)
-    query = {"name": name, "year": year, "today": today.isoformat()}
+    full_name = name
+    name, name_year, rnd = S.split_name(name)  # '기능장 80회' → 회차 80, '기능장 2026년' → 연도 2026
+    if year is None:
+        year = name_year
+    query = {"name": full_name, "year": year, "today": today.isoformat()}
+    if rnd is not None:
+        query["round"] = rnd
     if year is None:
         query["range"] = {"start": today.isoformat(), "end": horizon.isoformat()}
     if not S.normalize(name)[0]:
@@ -316,7 +322,9 @@ def _exam_schedule(name: str, year: int | None) -> ExamResponse:
     if year is not None and not 2000 <= year <= today.year + 2:
         return _resp("invalid_input", f"year는 2000~{today.year + 2} 사이여야 합니다.", query)
     years = [year] if year is not None else list(range(today.year, horizon.year + 1))
-    scope = f"{year}년" if year is not None else f"다가오는({today.isoformat()}~{horizon.isoformat()})"
+    scope = (f"{year}년" if year is not None
+             else f"{years[0]}~{years[-1]}년" if rnd is not None  # 회차 지정 시엔 지난 회차도 남긴다
+             else f"다가오는({today.isoformat()}~{horizon.isoformat()})")
 
     docs = {d["file"]: d for d in src.announcements()}
     announce_items = {f: S.from_announcement(d) for f, d in docs.items()}
@@ -389,8 +397,14 @@ def _exam_schedule(name: str, year: int | None) -> ExamResponse:
             i["source_type"] = "announcement"
     used_keys = used
     items = S.finalize(items, today)
+    if rnd is not None and items:
+        found = sorted({i["round"] for i in items if i["round"] is not None})
+        items = [i for i in items if i["round"] == rnd]
+        if not items:
+            return _resp("no_result", f"{', '.join(query['matched'])}의 {scope} 일정에서 요청한 {rnd}회 일정 없음. "
+                         f"조회된 회차: {', '.join(f'{r}회' for r in found) or '없음'}.", query, used_keys, docs=docs)
     past_only = False
-    if year is None and items:
+    if year is None and rnd is None and items:
         up = [i for i in items if _is_upcoming(i, today.isoformat(), horizon.isoformat())]
         past_only = not up
         items = up or _latest_past(items)
