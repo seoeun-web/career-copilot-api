@@ -70,6 +70,16 @@ def health():
 _api_key = APIKeyHeader(name="X-API-Key", auto_error=False, description="서버 접근 키 (.env의 SERVER_API_KEY)")
 
 
+@app.middleware("http")
+async def _dify_text_once(request, call_next):
+    """Dify API 도구는 application/json 응답을 JSON 메시지와 텍스트 메시지로 두 번 넘겨 모델이 같은 응답을 두 번 본다
+    (core/tools/custom_tool/tool.py). X-API-Key로 부르는 도구 호출은 같은 JSON 본문을 text/plain으로 보내 한 번만 전달되게 한다."""
+    resp = await call_next(request)
+    if request.headers.get("x-api-key") and resp.headers.get("content-type", "").startswith("application/json"):
+        resp.headers["content-type"] = "text/plain; charset=utf-8"
+    return resp
+
+
 def require_key(key: str | None = Security(_api_key)):
     expected = os.environ.get("SERVER_API_KEY")
     if not expected:
@@ -160,6 +170,7 @@ class ExamResponse(BaseModel):
     official_url: str | None = Field(None, description="사용자가 직접 확인할 수 있는 공식 사이트")
     fetched_at: str = Field(description="조회 시각 (Asia/Seoul, ISO 8601)")
     items: list[ExamItem] = []
+    next_action: str | None = Field(None, description="빠진 정보(응시료, 다음 회차)가 있을 때 에이전트가 할 다음 행동. 빠진 것이 없으면 이 필드가 없다")
 
 
 def _meta(key: str, docs: dict) -> tuple[str, str, str | None]:
@@ -279,9 +290,16 @@ def exam_schedule(
                                   "true면 각 항목에 fee(응시수수료)·fee_raw·notices(주의사항·별첨·문의처)를 넣는다. 일정만 물을 때는 생략(false)."),
 ):
     resp = _exam_schedule(name, year)
-    if include_details:
-        return resp
-    return JSONResponse(resp.model_dump(exclude={"items": {"__all__": DETAIL_FIELDS}}))
+    if include_details and resp.status == "ok" and all(i.fee is None for i in resp.items):
+        site = "국시원" if "국시원" in (resp.source or "") else "큐넷"
+        names = ", ".join(resp.query.get("matched") or [name])
+        resp.next_action = " ".join(filter(None, [
+            f"응시료 데이터 없음. 웹 검색 도구(naver_search, kind=web)로 '{names} 응시료 {site}'를 검색해 "
+            f"공식 출처({site}, 시행기관 공고) 기준으로 답할 것. 올해 공고가 아니면 연도를 밝힐 것.", resp.next_action]))
+    body = resp.model_dump(exclude=None if include_details else {"items": {"__all__": DETAIL_FIELDS}})
+    if body["next_action"] is None:
+        del body["next_action"]
+    return JSONResponse(body)
 
 
 DETAIL_FIELDS = {"fee", "fee_raw", "notices"}
@@ -407,7 +425,11 @@ def _exam_schedule(name: str, year: int | None) -> ExamResponse:
         reason += " 출처 선택: " + "; ".join(dropped)
     if errors:
         reason += f" 일부 조회 실패: {err_txt}"
-    return _resp("ok", reason, query, used_keys, items, docs=docs)
+    resp = _resp("ok", reason, query, used_keys, items, docs=docs)
+    if past_only:
+        resp.next_action = (f"다가오는 일정이 없어 지난 회차를 보여 줌. 웹 검색 도구(naver_search, kind=web)로 '{names} 다음 회차 시험 일정 공고'를 "
+                            "검색해 다음 회차 공고 여부를 확인하고, 공식 출처(큐넷·시행기관 공고) 기준으로 답할 것. 찾지 못하면 아직 공고 전일 수 있다고 안내할 것.")
+    return resp
 
 
 # ======================= /training/search =======================
