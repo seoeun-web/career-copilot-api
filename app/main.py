@@ -1206,10 +1206,13 @@ def _agent_notion(agent_token: str):
 def _notion_call(fn, *args, **kw) -> dict:
     """노션 템플릿 모듈 호출 → 응답. 입력 오류·노션 오류는 status로 돌려 LLM이 사용자에게 설명하게 한다."""
     from app import notion_templates as nt
+    from app import users
     try:
         return {"status": "ok", "reason": "", **fn(*args, **kw)}
     except nt.InputError as e:
         return {"status": "invalid", "reason": str(e)}
+    except users.UserError as e:  # 홈페이지 찾기 등 일정 모듈 경유 오류
+        return {"status": "no_access" if e.status in (404, 409) else "notion_error", "reason": e.message}
     except nt.NotionError as e:
         detail = {"status": e.status, "code": e.code, "message": e.message}
         if e.status in (401, 403, 404):
@@ -1224,6 +1227,16 @@ def notion_templates_list():
     """사용자가 노션에 정리 페이지를 만들고 싶어 할 때 먼저 호출. 템플릿마다 id, 이름, 설명, 입력값(name, label, required), 미리보기."""
     from app import notion_templates as nt
     return {"status": "ok", "reason": "", "items": nt.list_templates()}
+
+
+HOME = "home"
+HOME_DESC = "'home'이면 사용자의 홈페이지(노션 연결 때 허용한 가장 처음 만든 최상위 페이지)"
+
+
+def _home(token: str, page_id: str) -> str:
+    """'home' → 사용자의 홈페이지 id. 그 밖의 값은 그대로."""
+    from app import notion_todos as todo
+    return todo._parent_page(token)["id"] if page_id.strip().lower() == HOME else page_id
 
 
 @app.get("/notion/pages", dependencies=[Depends(require_key)], operation_id="notion_pages",
@@ -1257,7 +1270,7 @@ class NotionCreateIn(BaseModel):
     agent_token: str = Field(description=AGENT_TOKEN_DESC)
     template_id: str = Field(description="notion_templates의 id (예: cert-prep)")
     inputs: dict[str, Any] = Field(default_factory=dict, description='템플릿 입력값 {"필드 name": 값}. 날짜는 YYYY-MM-DD')
-    parent_page_id: str = Field("", description="만들 위치 (notion_pages의 page_id). 비우면 노션 최상위(개인 페이지)")
+    parent_page_id: str = Field("", description="만들 위치 (notion_pages의 page_id). 비우면 노션 최상위(개인 페이지). " + HOME_DESC)
 
 
 @app.post("/notion/create", dependencies=[Depends(require_key)], operation_id="notion_create",
@@ -1266,7 +1279,7 @@ def notion_create(body: NotionCreateIn):
     """만들기 전에 템플릿과 위치를 사용자에게 확인받을 것. 결과의 page_url을 사용자에게 보여 주고, manual_steps가 있으면 그대로 안내."""
     from app import notion_templates as nt
     _, token, fail = _agent_notion(body.agent_token)
-    return fail or _notion_call(nt.create, token, body.template_id, body.inputs, body.parent_page_id or None)
+    return fail or _notion_call(lambda: nt.create(token, body.template_id, body.inputs, _home(token, body.parent_page_id) or None))
 
 
 @app.get("/notion/read", dependencies=[Depends(require_key)], operation_id="notion_read",
@@ -1284,7 +1297,7 @@ class NotionNoteIn(BaseModel):
     agent_token: str = Field(description=AGENT_TOKEN_DESC)
     title: str = Field(min_length=1, max_length=2000, description="사용자가 정한 제목 그대로")
     content: str = Field("", max_length=50000, description="사용자가 준 내용 그대로 (요약·수정하지 말 것). 줄바꿈은 그대로 문단이 된다")
-    parent_page_id: str = Field("", description="저장 위치 (notion_pages의 page_id). 비우면 노션 최상위(개인 페이지)")
+    parent_page_id: str = Field("", description="저장 위치 (notion_pages의 page_id). 비우면 노션 최상위(개인 페이지). " + HOME_DESC)
 
 
 @app.post("/notion/note", dependencies=[Depends(require_key)], operation_id="notion_note",
@@ -1293,7 +1306,7 @@ def notion_note(body: NotionNoteIn):
     """저장 전에 제목·내용·위치 미리보기를 보여 주고 사용자 동의를 받은 뒤 한 번만 호출. 결과의 page_url을 보여 줄 것."""
     from app import notion_templates as nt
     _, token, fail = _agent_notion(body.agent_token)
-    return fail or _notion_call(nt.note, token, body.title, body.content, body.parent_page_id or None)
+    return fail or _notion_call(lambda: nt.note(token, body.title, body.content, _home(token, body.parent_page_id) or None))
 
 
 class NotionEditIn(BaseModel):
@@ -1327,7 +1340,7 @@ def notion_edit(body: NotionEditIn):
 
 class NotionMoveIn(BaseModel):
     agent_token: str = Field(description=AGENT_TOKEN_DESC)
-    target_page_id: str = Field(description="옮겨 갈 페이지 (notion_pages의 page_id)")
+    target_page_id: str = Field(description="옮겨 갈 페이지 (notion_pages의 page_id). " + HOME_DESC)
     page_ids: list[str] = Field(default_factory=list, description="통째로 옮길 페이지 id 목록 (하위 내용·링크 그대로)")
     from_page_id: str = Field("", description="block_ids가 있는 원래 페이지")
     block_ids: list[str] = Field(default_factory=list, description="옮길 블록 (notion_read의 block_id, 최대 50). 대상 페이지 끝에 붙는다")
@@ -1344,8 +1357,8 @@ def notion_move(body: NotionMoveIn):
         return fail
     if len(body.block_ids) > 50 or len(body.page_ids) > 20:
         return {"status": "invalid", "reason": "한 번에 페이지 20개, 블록 50개까지 옮길 수 있습니다"}
-    return _notion_call(nt.move, token, body.target_page_id, page_ids=body.page_ids or None,
-                        from_page_id=body.from_page_id or None, block_ids=body.block_ids or None)
+    return _notion_call(lambda: nt.move(token, _home(token, body.target_page_id), page_ids=body.page_ids or None,
+                                        from_page_id=body.from_page_id or None, block_ids=body.block_ids or None))
 
 
 class ScheduleIn(BaseModel):

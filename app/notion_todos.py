@@ -52,12 +52,14 @@ def _db_url(db_id: str) -> str:
 
 
 def _parent_page(token: str) -> dict:
-    """데이터베이스를 만들 곳: 허용된 페이지 중 워크스페이스 최상위 페이지를 먼저, 없으면 아무 페이지."""
+    """사용자의 '홈페이지': 허용된 최상위 페이지 중 가장 먼저 만든 것(나중에 최상위에 저장한 노트가 아니라), 없으면 아무 페이지.
+    shortcut: 검색 결과 50개 안에서만 고른다, 허용 페이지가 아주 많으면 페이지를 넘겨 찾을 것."""
     found = _call(token, "POST", "/search", {"page_size": 50, "filter": {"property": "object", "value": "page"}})
     pages = [p for p in found.get("results", []) if (p.get("parent") or {}).get("type") in ("workspace", "page_id")]
     if not pages:
         raise UserError(409, "노션 연결 때 허용한 페이지가 없어요. 설정에서 노션을 다시 연결하고 페이지를 하나 이상 골라 주세요")
-    p = next((p for p in pages if p["parent"]["type"] == "workspace"), pages[0])
+    top = [p for p in pages if p["parent"]["type"] == "workspace"]
+    p = min(top, key=lambda x: x.get("created_time") or "") if top else pages[0]
     title = next((nt._plain(v.get("title")) for v in (p.get("properties") or {}).values() if v.get("type") == "title"), "")
     return {"id": p["id"], "title": title or "(제목 없음)"}
 

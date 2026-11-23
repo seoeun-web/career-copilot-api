@@ -154,3 +154,25 @@ def test_move_pages_and_blocks(monkeypatch):
     calls.clear()
     r = c.post("/notion/move", headers=K, json={"agent_token": tok("uid-a"), "target_page_id": "dst", "from_page_id": "src", "block_ids": ["b1", "b2"]}).json()
     assert r["status"] == "invalid" and not any(m in ("PATCH", "DELETE") for m, *_ in calls)  # 하나라도 못 옮기면 아무것도 안 건드림
+
+
+def test_home_means_first_created_top_level_page(monkeypatch):
+    from app import notion_todos as todo
+    calls = []
+    pages = [{"id": "new-note", "created_time": "2026-11-23T00:00:00Z", "parent": {"type": "workspace"}, "properties": {}},
+             {"id": "home-pg", "created_time": "2025-03-01T00:00:00Z", "parent": {"type": "workspace"}, "properties": {}},
+             {"id": "child", "created_time": "2024-01-01T00:00:00Z", "parent": {"type": "page_id"}, "properties": {}}]
+    monkeypatch.setattr(todo, "_call", lambda token, m, path, body=None: {"results": pages})
+
+    def req(token, method, path, body=None):
+        calls.append((method, path, body))
+        return {"id": "n", "url": "u", "parent": {"type": "page_id", "page_id": "home-pg"}}
+    monkeypatch.setattr(nt, "request", req)
+    r = c.post("/notion/note", headers=K, json={"agent_token": tok("uid-a"), "title": "t", "content": "x", "parent_page_id": "home"}).json()
+    assert r["status"] == "ok" and calls[0][2]["parent"] == {"type": "page_id", "page_id": "home-pg"}  # 나중에 만든 최상위 노트가 아니라 처음 페이지
+    calls.clear()
+    c.post("/notion/move", headers=K, json={"agent_token": tok("uid-a"), "target_page_id": "HOME", "page_ids": ["n1"]})
+    assert calls[0][2] == {"parent": {"type": "page_id", "page_id": "home-pg"}}
+    pages.clear()
+    r = c.post("/notion/note", headers=K, json={"agent_token": tok("uid-a"), "title": "t", "content": "x", "parent_page_id": "home"}).json()
+    assert r["status"] == "no_access" and "허용한 페이지가 없어요" in r["reason"]
