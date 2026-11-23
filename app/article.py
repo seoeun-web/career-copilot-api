@@ -1,11 +1,10 @@
 """기사 본문 읽기 (에이전트 요약용). 본문은 응답으로만 넘기고 저장하지 않는다 (인스턴스 메모리 1시간 캐시만).
 
-읽는 곳: 언론사 원문 주소 중
-  - config/news_categories.json press_names 도메인, 또는 이 인스턴스의 네이버 뉴스 검색 결과에 나온 원문 도메인
-  - 정부 부처·기관(*.go.kr)과 정책브리핑(korea.kr) 보도자료
-  - 그리고 그 사이트 robots.txt가 우리 봇(UA)과 주요 AI 봇을 모두 허용할 때만
+읽는 곳: 공개 웹 주소면 어디든 시도한다. 단 그 사이트 robots.txt가 우리 봇(UA)과 주요 AI 봇을 모두 허용할 때만 읽고,
+막으면 blocked_by="robots"로 "AI 봇 접근을 막아 읽지 않았다"고 그대로 알린다.
 네이버 뉴스(news.naver.com 등)는 robots.txt가 모든 봇과 AI·RAG 목적 접근을 금지하므로 항상 blocked.
-SSRF 방지: http(s)·기본 포트만, IP 주소·localhost 거부, DNS 결과가 공인 IP가 아니면 거부, 리디렉션은 매 단계 같은 검사.
+SSRF 방지: http(s)·기본 포트만, IP 주소·localhost 거부, DNS 결과가 공인 IP가 아니면 거부, 실제 연결된 상대 IP도
+공인 IP인지 다시 확인(검사 뒤 DNS가 바뀌는 틈), 리디렉션은 매 단계 같은 검사.
 """
 from __future__ import annotations
 
@@ -43,12 +42,7 @@ class FetchError(Exception):
 
 
 # ---------- 주소 검사 (SSRF) ----------
-PUBLIC_DOMAINS = ("go.kr", "korea.kr")  # 정부 부처·기관 보도자료와 정책브리핑 (공공누리 공개 자료)
-
-
-def _allowed_host(host: str) -> bool:
-    known = set(NEWS.CONFIG["press_names"]) | NEWS.SEEN_HOSTS | set(PUBLIC_DOMAINS)
-    return any(host == d or host.endswith("." + d) for d in known)
+PUBLIC_DOMAINS = ("go.kr", "korea.kr")  # 정부 게시판: 본문이 form > table 안에 있다 (extract의 keep_tables)
 
 
 def _resolve(host: str) -> list[str]:
@@ -76,14 +70,11 @@ def check_url(url: str) -> str:
         raise Blocked("내부 주소는 읽지 않습니다")
     if NAVER_NEWS.search(host):
         raise Blocked("네이버 뉴스는 robots.txt로 자동 수집과 AI(RAG) 목적 접근을 금지합니다. 검색 결과의 언론사 원문 주소(url)로 다시 시도하세요")
-    bare = host[4:] if host.startswith("www.") else host
-    if not _allowed_host(bare):
-        raise Blocked("뉴스 검색 결과에 나온 언론사 원문 주소만 읽을 수 있습니다")
     try:
         ips = _resolve(host)
     except OSError:
         raise FetchError("도메인을 찾지 못했습니다")
-    # shortcut: 검사 뒤 httpx가 다시 DNS를 조회한다(DNS rebinding 틈). 허용 도메인이 언론사·정부 도메인으로 좁아 감수; 범위를 넓히면 IP 고정 연결로 바꿀 것
+    # 검사 뒤 httpx가 DNS를 다시 조회하므로, 실제 연결된 상대 IP는 _get에서 한 번 더 확인한다
     if not ips or any(not ipaddress.ip_address(ip.split("%")[0]).is_global for ip in ips):
         raise Blocked("공인 IP가 아닌 곳을 가리키는 주소는 읽지 않습니다")
     return host
@@ -95,6 +86,10 @@ def _get(url: str) -> tuple[int, dict, bytes]:
     try:
         with httpx.Client(timeout=TIMEOUT, follow_redirects=False, headers={"User-Agent": UA}) as c:
             with c.stream("GET", url) as r:
+                stream = (getattr(r, "extensions", None) or {}).get("network_stream")
+                peer = stream.get_extra_info("server_addr") if stream else None
+                if peer and not ipaddress.ip_address(str(peer[0]).split("%")[0]).is_global:
+                    raise Blocked("공인 IP가 아닌 곳에 연결돼 읽지 않았습니다")
                 body = b""
                 for chunk in r.iter_bytes():
                     body += chunk
@@ -122,8 +117,9 @@ def fetch(url: str) -> tuple[str, dict, bytes]:
     raise FetchError("리디렉션이 너무 많습니다")
 
 
-def robots_allows(url: str) -> bool:
-    """우리 UA와 주요 AI 봇이 모두 허용돼야 True. robots.txt가 없으면(4xx) 허용, 못 읽으면(5xx·연결 실패) 거부."""
+def robots_allows(url: str) -> bool | None:
+    """우리 UA와 주요 AI 봇이 모두 허용돼야 True, 하나라도 막으면 False. robots.txt가 없으면(4xx) 허용,
+    못 읽으면(5xx·연결 실패) None (허락을 확인하지 못했으니 읽지 않는다)."""
     u = urlparse(url)
     base = f"{u.scheme}://{u.netloc}"
 
@@ -142,7 +138,7 @@ def robots_allows(url: str) -> bool:
         return rp
 
     rp = cached(("robots", base), lambda: time.time() + CACHE_SECONDS, load)
-    return rp is not None and all(rp.can_fetch(a, url) for a in (UA, *AI_BOTS))
+    return None if rp is None else all(rp.can_fetch(a, url) for a in (UA, *AI_BOTS))
 
 
 # ---------- 본문 추출 ----------
@@ -275,8 +271,13 @@ def read(url: str) -> dict:
 
     def load():
         try:
-            if not robots_allows(url):
-                return {**out, "status": "blocked", "reason": f"{host}의 robots.txt가 자동 수집이나 AI 봇 접근을 허용하지 않습니다. 제목과 링크만 전달하세요"}
+            allowed = robots_allows(url)
+            if allowed is None:
+                return {**out, "status": "fetch_error", "reason": f"{host}의 robots.txt를 확인하지 못해 읽지 않았습니다 (사이트 응답 오류). 잠시 뒤 다시 시도할 수 있다고 알릴 것"}
+            if not allowed:
+                return {**out, "status": "blocked", "blocked_by": "robots",
+                        "reason": f"{host}는 robots.txt로 AI 봇의 접근을 막고 있어 본문을 읽지 않았습니다. "
+                                  "사용자에게 '이 사이트는 AI 봇 접근을 막아 읽지 못했다'고 그대로 알리고 링크를 줄 것"}
             final, headers, body = fetch(url)
         except Blocked as e:
             return {**out, "status": "blocked", "reason": str(e)}

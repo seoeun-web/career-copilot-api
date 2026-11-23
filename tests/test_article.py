@@ -55,8 +55,6 @@ def read(url):
 @pytest.mark.parametrize("url", [
     "https://n.news.naver.com/mnews/article/001/0012345678",  # 네이버 뉴스: robots.txt가 AI·RAG 금지
     "https://news.naver.com/main/read.naver?oid=001&aid=1",
-    "https://evil.example.com/a",                              # 허용 목록 밖
-    "https://yna.co.kr.evil.example.com/a",                     # 허용 도메인으로 끝나는 척
     "https://www.yna.co.kr@evil.example.com/a",                 # userinfo 속이기
     "http://localhost/admin", "http://127.0.0.1/", "http://10.0.0.5/", "http://[::1]/", "http://169.254.169.254/latest/meta-data",
     "https://www.yna.co.kr:8443/view/1",                        # 기본 포트 아님
@@ -90,7 +88,7 @@ def test_robots_disallowing_ai_bots_blocked(monkeypatch):
         raise AssertionError("robots.txt가 막으면 본문을 요청하면 안 됨")
     monkeypatch.setattr(A, "_get", fake_get)
     r = read(GOOD)
-    assert r["status"] == "blocked" and "robots.txt" in r["reason"]
+    assert r["status"] == "blocked" and r["blocked_by"] == "robots" and "AI 봇 접근을 막아 읽지 못했다" in r["reason"]
 
 
 def test_extracts_body_without_ads_bylines_related(env):
@@ -168,5 +166,36 @@ def test_government_press_release_is_readable(monkeypatch, env):
     r = read("https://www.mpm.go.kr/mpm/comm/newsPress/newsPressRelease/?mode=view&cntId=4360")
     assert r["status"] == "ok" and "2월 27일" in r["text"] and "누리집" not in r["text"]
     assert read("https://www.korea.kr/briefing/pressReleaseView.do?newsId=1")["status"] == "ok"
-    assert read("https://go.kr.evil.example.com/a")["status"] == "blocked"  # go.kr로 끝나는 척
     assert A.extract(GOV_PAGE, {})["text"] == ""  # 언론사 기본값: 표·form 안은 본문으로 보지 않음
+
+
+
+def test_any_public_site_is_tried(env):
+    """언론사·정부 목록 밖의 공개 사이트도 읽어 본다 (robots.txt가 허용하면)."""
+    r = read("https://blog.example.org/post/1")
+    assert r["status"] == "ok" and r["blocked_by"] is None
+
+
+def test_robots_unreadable_is_not_called_ai_block(monkeypatch):
+    def fake_get(url):
+        if url.endswith("/robots.txt"):
+            return 503, {}, b""
+        raise AssertionError("robots.txt를 확인 못 하면 본문을 요청하지 않음")
+    monkeypatch.setattr(A, "_get", fake_get)
+    r = read(GOOD)
+    assert r["status"] == "fetch_error" and "확인하지 못해" in r["reason"] and r["blocked_by"] is None
+
+
+def test_connected_peer_must_be_public(monkeypatch):
+    """검사 뒤 DNS가 바뀌어 내부 IP에 연결되면 본문을 읽지 않는다."""
+    import httpx
+
+    class Stream:
+        def get_extra_info(self, k): return ("10.0.0.7", 443) if k == "server_addr" else None
+
+    def handler(request):
+        return httpx.Response(200, text="x", extensions={"network_stream": Stream()})
+    real = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    with pytest.raises(A.Blocked):
+        _real_get("https://rebind.example.com/")  # env 픽스처가 A._get을 바꿔 두므로 원래 함수로

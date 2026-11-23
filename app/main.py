@@ -544,7 +544,8 @@ class ArticleIn(BaseModel):
 
 
 class ArticleResponse(BaseModel):
-    status: str = Field(description="ok | blocked(허용 안 되는 주소·robots.txt 거부) | fetch_error | not_article")
+    status: str = Field(description="ok | blocked(내부 주소·robots.txt 거부) | fetch_error | not_article")
+    blocked_by: str | None = Field(None, description="robots: 사이트가 robots.txt로 AI 봇 접근을 막아 읽지 않음")
     reason: str
     url: str = Field(description="최종 주소 (리디렉션 후)")
     title: str | None = None
@@ -557,11 +558,11 @@ class ArticleResponse(BaseModel):
     "/news/read",
     response_model=ArticleResponse,
     operation_id="read_article",
-    summary="뉴스 기사·정부 보도자료 본문 읽기 (요약용)",
+    summary="뉴스 기사·보도자료·웹 글 본문 읽기 (요약용)",
     description=(
-        "사용자가 뉴스나 보도자료 내용을 요약해 달라고 할 때, 검색 결과·도구 결과의 원문 주소(url) 하나로 본문을 읽는다. "
-        "언론사 원문과 정부 부처·기관 보도자료(*.go.kr, 정책브리핑 korea.kr) 중 robots.txt가 자동 수집과 AI 봇을 허용한 곳만 읽고, "
-        "네이버 뉴스 주소·그 밖의 주소는 blocked. "
+        "사용자가 뉴스·보도자료·웹 글 내용을 요약해 달라고 할 때, 검색 결과·도구 결과의 원문 주소(url) 하나로 본문을 읽는다. "
+        "공개 웹 주소면 어디든 시도하되, robots.txt로 AI 봇을 막은 사이트는 읽지 않고 blocked_by=robots로 돌려준다. "
+        "그때는 '이 사이트는 AI 봇 접근을 막아 읽지 못했다'고 사용자에게 그대로 알릴 것. 네이버 뉴스 주소·내부 주소는 blocked. "
         "blocked·fetch_error·not_article이면 본문 없이 검색 결과의 제목·요약·링크만 전달할 것. "
         "본문은 요약에만 쓰고 길게 옮겨 적지 말며, 언론사와 링크를 함께 밝힐 것."
     ),
