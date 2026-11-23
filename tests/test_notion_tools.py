@@ -53,6 +53,8 @@ def test_create_uses_that_users_token(monkeypatch):
                                                   "inputs": {"exam_name": "정보처리기사"}, "parent_page_id": "parent-1"}).json()
     assert r["status"] == "ok" and r["page_url"] == "https://notion.so/pg"
     assert seen == [("ntn_B", "cert-prep", {"exam_name": "정보처리기사"}, "parent-1")]
+    c.post("/notion/create", headers=K, json={"agent_token": tok("uid-b"), "template_id": "cert-prep"})
+    assert seen[-1][3] is None  # 위치를 안 주면 None → 노션 최상위
 
 
 def test_errors_become_status(monkeypatch):
@@ -102,40 +104,53 @@ def test_tools_in_dify_openapi_with_agent_token():
     assert any(p["name"] == "agent_token" for p in ops["notion_read"][1]["parameters"])
 
 
-def test_note_saves_verbatim_in_default_folder_with_that_users_token(monkeypatch):
+def test_note_saves_verbatim_at_workspace_top_by_default_with_that_users_token(monkeypatch):
     calls = []
-    folder = {"exists": False}
 
     def req(token, method, path, body=None):
         calls.append((token, method, path, body))
-        if path == "/search":
-            return {"results": [{"id": "top", "parent": {"type": "workspace"}}]}
-        if path.startswith("/blocks/top/children"):
-            kids = [{"id": "folder", "type": "child_page", "child_page": {"title": nt.NOTE_FOLDER}}] if folder["exists"] else []
-            return {"results": kids, "has_more": False}
-        if method == "POST" and path == "/pages":
-            pid = "folder" if body["parent"]["page_id"] == "top" else "note-1"
-            return {"id": pid, "url": f"https://notion.so/{pid}"}
-        return {}
+        return {"id": "note-1", "url": "https://notion.so/note-1"} if method == "POST" and path == "/pages" else {}
     monkeypatch.setattr(nt, "request", req)
     content = "  첫 줄 그대로  \n\n" + "가" * 2500 + "\n" + "\n".join(f"줄{i}" for i in range(150))
     r = c.post("/notion/note", headers=K, json={"agent_token": tok("uid-a"), "title": " 내 제목 (원문) ", "content": content}).json()
-    assert r["status"] == "ok" and r["page_url"] == "https://notion.so/note-1" and r["in_default_folder"]
+    assert r["status"] == "ok" and r["page_url"] == "https://notion.so/note-1" and r["in_workspace_root"]
     assert {t for t, *_ in calls} == {"ntn_A"}  # 그 사용자의 노션 토큰만
-    pages = [b for _, m, p, b in calls if m == "POST" and p == "/pages"]
-    assert pages[0]["properties"]["title"]["title"][0]["text"]["content"] == nt.NOTE_FOLDER  # 폴더 없으면 만든다
-    note = pages[1]
-    assert note["parent"]["page_id"] == "folder"
+    assert [p for _, m, p, _ in calls if m == "POST"] == ["/pages"]  # 폴더를 찾거나 만들지 않는다
+    note = calls[0][3]
+    assert note["parent"] == {"type": "workspace", "workspace": True}  # 위치를 안 주면 노션 최상위
     assert note["properties"]["title"]["title"][0]["text"]["content"] == " 내 제목 (원문) "  # 제목 그대로
     appended = [b for _, m, p, b in calls if m == "PATCH"]
     blocks = note["children"] + [x for b in appended for x in b["children"]]
     text = "\n".join("".join(r["text"]["content"] for r in b["paragraph"]["rich_text"]) for b in blocks)
     assert text == content and len(note["children"]) == 100  # 본문 그대로, 100개씩 나눠 보냄
-    folder["exists"] = True
     calls.clear()
-    c.post("/notion/note", headers=K, json={"agent_token": tok("uid-b"), "title": "둘째", "content": "x"})
-    assert sum(1 for _, m, p, _ in calls if m == "POST" and p == "/pages") == 1  # 폴더를 또 만들지 않는다
-    calls.clear()
-    c.post("/notion/note", headers=K, json={"agent_token": tok("uid-b"), "title": "셋째", "content": "", "parent_page_id": "p-9"})
-    assert [p for _, m, p, _ in calls] == ["/pages"] and calls[0][3]["parent"]["page_id"] == "p-9"  # 정한 위치면 폴더를 찾지 않는다
+    r = c.post("/notion/note", headers=K, json={"agent_token": tok("uid-b"), "title": "셋째", "content": "", "parent_page_id": "p-9"}).json()
+    assert calls[0][3]["parent"] == {"type": "page_id", "page_id": "p-9"} and not r["in_workspace_root"]  # 사용자가 고른 페이지 안
     assert c.post("/notion/note", headers=K, json={"agent_token": tok("uid-a"), "title": "   ", "content": "x"}).json()["status"] == "invalid"
+
+
+def test_move_pages_and_blocks(monkeypatch):
+    calls = []
+    blocks = {"b1": {"id": "b1", "type": "paragraph", "parent": {"type": "page_id", "page_id": "src"},
+                     "paragraph": {"rich_text": [{"type": "text", "text": {"content": "옮길 글"}}]}},
+              "b2": {"id": "b2", "type": "toggle", "has_children": True, "parent": {"type": "page_id", "page_id": "src"}, "toggle": {}}}
+
+    def req(token, method, path, body=None):
+        calls.append((method, path, body))
+        if path.endswith("/move"):
+            return {"url": "https://notion.so/n1", "parent": {"type": "page_id", "page_id": body["parent"]["page_id"]}}
+        if method == "GET":
+            return blocks[path.rsplit("/", 1)[1]]
+        return {}
+    monkeypatch.setattr(nt, "request", req)
+    r = c.post("/notion/move", headers=K, json={"agent_token": tok("uid-a"), "target_page_id": "dst", "page_ids": ["n1"]}).json()
+    assert r["status"] == "ok" and r["moved_pages"] == [{"page_id": "n1", "page_url": "https://notion.so/n1"}]
+    assert calls[0] == ("POST", "/pages/n1/move", {"parent": {"type": "page_id", "page_id": "dst"}})
+    calls.clear()
+    r = c.post("/notion/move", headers=K, json={"agent_token": tok("uid-a"), "target_page_id": "dst", "from_page_id": "src", "block_ids": ["b1"]}).json()
+    assert r["status"] == "ok" and r["moved_blocks"] == ["b1"]
+    assert [(m, p) for m, p, _ in calls] == [("GET", "/blocks/b1"), ("PATCH", "/blocks/dst/children"), ("DELETE", "/blocks/b1")]  # 복사 후에만 지움
+    assert calls[1][2]["children"][0]["paragraph"]["rich_text"][0]["text"]["content"] == "옮길 글"
+    calls.clear()
+    r = c.post("/notion/move", headers=K, json={"agent_token": tok("uid-a"), "target_page_id": "dst", "from_page_id": "src", "block_ids": ["b1", "b2"]}).json()
+    assert r["status"] == "invalid" and not any(m in ("PATCH", "DELETE") for m, *_ in calls)  # 하나라도 못 옮기면 아무것도 안 건드림

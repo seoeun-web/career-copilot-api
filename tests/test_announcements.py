@@ -48,10 +48,13 @@ def test_notices_scoped_by_qualification_and_phase():
     assert S.from_announcement({"data_as_of": "x", "items": [{"qualification": "a"}]})[0]["notices"] is None
 
 
-def test_include_details_controls_fee_and_notices(client):
+def test_fee_always_included_and_details_control_notices(client):
     q = {"name": "간호사", "year": 2027}
-    plain = client.get("/exam/schedule", params=q, headers=H).json()["items"][0]
-    assert not {"fee", "fee_raw", "notices"} & set(plain) and plain["exam"]["start"] == "2027-01-22" and plain["round"] == 67
+    body = client.get("/exam/schedule", params=q, headers=H).json()
+    plain = body["items"][0]
+    assert "notices" not in plain and plain["exam"]["start"] == "2027-01-22" and plain["round"] == 67
+    assert (plain["fee"], plain["fee_raw"]) == (90000, "90,000원")  # 일정만 물어도 응시료는 함께
+    assert "자격증 발급 수수료" in body["next_action"] and "응시료 국시원" not in body["next_action"]  # 응시료는 있으니 부대비용만 검색
     full = client.get("/exam/schedule", params={**q, "include_details": "true"}, headers=H).json()["items"][0]
     assert (full["fee"], full["fee_raw"]) == (90000, "90,000원")
     texts = [k["text"] for k in full["notices"]["key_points"]]
@@ -60,7 +63,7 @@ def test_include_details_controls_fee_and_notices(client):
     assert [a["title"][:3] for a in full["notices"]["attachments"]] == ["별첨1", "별첨3", "별첨4"]  # 실기 유의사항(별첨2)은 간호사 아님
     assert [(c["name"], c["phone"]) for c in full["notices"]["contacts"]] == [("고객상담센터", "1544-4244")] * 2  # 협회 번호는 보건의료정보관리사만
     p = client.get("/openapi.json").json()["paths"]["/exam/schedule"]["get"]["parameters"]
-    assert "응시료, 시험 당일 주의사항, 문의처를 물을 때 true" in next(x for x in p if x["name"] == "include_details")["description"]
+    assert "fee(응시수수료)·fee_raw는 항상" in next(x for x in p if x["name"] == "include_details")["description"]
 
 
 def test_phase_scoped_details_for_dental_hygienist(client):

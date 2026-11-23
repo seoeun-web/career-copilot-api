@@ -1,4 +1,4 @@
-"""(복사본: ~/dify/tools/notion-templates/notion_templates.py — shortcut: 두 곳을 손으로 맞춘다, 템플릿이 자주 바뀌면 패키지로 분리)
+"""(복사본: ~/career-copilot/tools/notion-templates/notion_templates.py — shortcut: 두 곳을 손으로 맞춘다, 템플릿이 자주 바뀌면 패키지로 분리)
 
 Template-based Notion pages: create from templates/*.json, read, edit.
 
@@ -206,9 +206,9 @@ def _view_body(view: dict, database_id: str, ds_id: str, prop_ids: dict[str, str
     return body
 
 
-def create(token: str, template_id: str, inputs: dict, parent_page_id: str,
+def create(token: str, template_id: str, inputs: dict, parent_page_id: str | None = None,
            templates: dict[str, dict] | None = None) -> dict:
-    """Creates the template's page under parent_page_id. Blocks and inline
+    """Creates the template's page under parent_page_id (none → workspace top level). Blocks and inline
     databases are added in template order (an inline database lands at the end of
     the page when created, so blocks before it are appended first). A view the
     API refuses becomes a manual_steps entry instead of failing the whole page."""
@@ -218,7 +218,7 @@ def create(token: str, template_id: str, inputs: dict, parent_page_id: str,
     values = resolve_inputs(t, inputs)
     dbs = {d["key"]: d for d in t["databases"]}
     page = request(token, "POST", "/pages", {
-        "parent": {"type": "page_id", "page_id": parent_page_id},
+        "parent": page_parent(parent_page_id),
         "icon": {"type": "emoji", "emoji": t["icon"]},
         "properties": {"title": {"title": _rt(_fill(t["page"]["title"], values) or t["name"])}}})
     page_id = page["id"]
@@ -438,36 +438,53 @@ def edit(token: str, action: str, *, page_id: str | None = None, database_id: st
     raise InputError(f"알 수 없는 action: {action} (update_block, delete_blocks, add_row, update_row)")
 
 
+# --- move -------------------------------------------------------------------
+MOVABLE_BLOCKS = TEXT_BLOCKS + ("code", "divider")
+
+
+def move(token: str, target_page_id: str, page_ids: list[str] | None = None,
+         from_page_id: str | None = None, block_ids: list[str] | None = None) -> dict:
+    """페이지는 노션 이동 API로 옮기고(링크·하위 내용 그대로), 블록은 API로 옮길 수 없어 대상 끝에 복사한 뒤 원본을 지운다.
+    블록은 모두 확인한 뒤에 복사하고, 복사가 끝난 뒤에만 지운다 (중간에 실패해도 원본은 남는다)."""
+    if not target_page_id or not (page_ids or block_ids):
+        raise InputError("target_page_id와 page_ids 또는 block_ids가 필요합니다")
+    moved_pages = []
+    for pid in page_ids or []:
+        if _norm_id(pid) == _norm_id(target_page_id):
+            raise InputError("페이지를 자기 자신 안으로 옮길 수 없습니다")
+        page = request(token, "POST", f"/pages/{pid}/move", {"parent": {"type": "page_id", "page_id": target_page_id}})
+        if _norm_id((page.get("parent") or {}).get("page_id")) != _norm_id(target_page_id):
+            raise InputError(f"노션이 이동을 반영하지 않았습니다: {pid}")
+        moved_pages.append({"page_id": pid, "page_url": page.get("url")})
+    moved_blocks = []
+    if block_ids:
+        if not from_page_id:
+            raise InputError("block_ids를 옮길 때는 from_page_id(원래 페이지)가 필요합니다")
+        blocks = [_own_block(token, from_page_id, i) for i in block_ids]
+        for b in blocks:
+            if b["type"] == "child_page":
+                raise InputError(f"하위 페이지는 page_ids로 옮기세요: {b['id']}")
+            if b["type"] not in MOVABLE_BLOCKS or b.get("has_children"):
+                raise InputError(f"이 블록은 옮길 수 없습니다 ({b['type']}{', 안에 다른 블록이 있음' if b.get('has_children') else ''}): {b['id']}")
+        append_children(token, target_page_id, [_restorable(b) for b in blocks])
+        for b in blocks:
+            request(token, "DELETE", f"/blocks/{b['id']}")
+        moved_blocks = [b["id"] for b in blocks]
+    return {"target_page_id": target_page_id, "moved_pages": moved_pages, "moved_blocks": moved_blocks}
+
+
 # --- notes (free-form, verbatim) ---------------------------------------------
-NOTE_FOLDER = "커리어 코파일럿 노트"
-
-
-def _child_title(b: dict) -> str:
-    return (b.get("child_page") or {}).get("title", "") if b.get("type") == "child_page" else ""
-
-
-def _note_folder(token: str) -> str:
-    """기본 위치: 허용된 최상위 페이지 아래 '커리어 코파일럿 노트' (없으면 만든다).
-    검색은 새 페이지를 늦게 보여 주므로 폴더는 검색이 아니라 상위 페이지의 하위 블록 목록에서 찾는다."""
-    found = request(token, "POST", "/search", {"page_size": 50, "filter": {"property": "object", "value": "page"}})
-    pages = [p for p in found.get("results", []) if (p.get("parent") or {}).get("type") in ("workspace", "page_id")]
-    if not pages:
-        raise InputError("노션 연결 때 허용한 페이지가 없어요. 설정에서 노션을 다시 연결하고 페이지를 하나 이상 골라 주세요")
-    top = next((p for p in pages if p["parent"]["type"] == "workspace"), pages[0])["id"]
-    for b in _paginate(token, "GET", f"/blocks/{top}/children?page_size=100"):
-        if _child_title(b) == NOTE_FOLDER and not b.get("in_trash"):
-            return b["id"]
-    return request(token, "POST", "/pages", {"parent": {"type": "page_id", "page_id": top},
-                                             "properties": {"title": {"title": _rt(NOTE_FOLDER)}}})["id"]
+def page_parent(parent_page_id: str | None) -> dict:
+    """위치를 안 주면 워크스페이스 최상위(노션 사이드바의 개인 페이지)에 만든다. 공개 OAuth 통합만 가능."""
+    return {"type": "page_id", "page_id": parent_page_id} if parent_page_id else {"type": "workspace", "workspace": True}
 
 
 def note(token: str, title: str, content: str, parent_page_id: str | None = None) -> dict:
-    """제목·본문을 받은 그대로(고치지 않고) 하위 페이지로 만든다. 줄마다 문단 하나, 빈 줄도 그대로."""
+    """제목·본문을 받은 그대로(고치지 않고) 페이지로 만든다. 줄마다 문단 하나, 빈 줄도 그대로."""
     if not title or not title.strip():
         raise InputError("노트 제목이 필요합니다")
-    parent = parent_page_id or _note_folder(token)
     blocks = paragraphs(normalize_newlines(content)) if content else []
-    page = create_page(token, {"parent": {"type": "page_id", "page_id": parent},
+    page = create_page(token, {"parent": page_parent(parent_page_id),
                                "properties": {"title": {"title": _rt(title)}}}, blocks)
-    return {"page_id": page["id"], "page_url": page.get("url"), "parent_page_id": parent,
-            "in_default_folder": parent_page_id is None}
+    return {"page_id": page["id"], "page_url": page.get("url"), "parent_page_id": parent_page_id,
+            "in_workspace_root": not parent_page_id}

@@ -73,7 +73,7 @@ def list_exams(user: User, token: str) -> dict:
 # ---------- 노션 '일정' 데이터베이스 (사용자마다, 에이전트가 저장) ----------
 # 제목이 비어 있을 수 있어 이름이 아니라 칸 구성(제목=title, 날짜=date, 구분=select)으로 찾는다.
 # 구분이 시험 접수·시험·성적 발표면 캘린더에 시험 일정으로, 나머지(할 일·학습·기타 …)는 할 일로 보인다.
-R_TITLE, R_DATE, R_CAT, R_MEMO, R_SOURCE = "제목", "날짜", "구분", "메모", "출처링크"
+R_TITLE, R_DATE, R_CAT, R_MEMO, R_SOURCE, R_FEE = "제목", "날짜", "구분", "메모", "출처링크", "응시료"
 EXAM_CATEGORIES = ("시험 접수", "시험", "성적 발표")
 RECORD_CATEGORIES = ("할 일",) + EXAM_CATEGORIES  # 에이전트가 저장할 때 고르는 구분
 RECORD_DB_TITLE = "일정 · Career Copilot"
@@ -161,7 +161,7 @@ def list_records(user: User, token: str) -> dict:
                 items.append({"id": page["id"], "title": title, "date": when, "category": cat,
                               "exam": cat in EXAM_CATEGORIES, "url": page.get("url"),
                               "memo": nt._plain((p.get(R_MEMO) or {}).get("rich_text")) or None,
-                              "source": (p.get(R_SOURCE) or {}).get("url")})
+                              "source": (p.get(R_SOURCE) or {}).get("url"), "fee": _fee_value(p.get(R_FEE))})
     items.sort(key=lambda x: x["date"]["start"])  # 일정 DB가 여러 개여도 날짜순
     return {"items": items, "databases": len(sources)}
 
@@ -177,12 +177,36 @@ def schedule_for_agent(user: User, token: str, today: date) -> dict:
         n = (d - today).days
         out.append({"record_id": it["id"], "title": it["title"], "date": it["date"], "weekday": WEEKDAY_KO[d.weekday()],
                     "d_day": "D-day" if n == 0 else (f"D-{n}" if n > 0 else f"D+{-n}"), "category": it["category"],
-                    "memo": it["memo"], "source": it["source"], "url": it["url"]})
+                    "memo": it["memo"], "fee": it["fee"], "source": it["source"], "url": it["url"]})
     res = {"기준일": today.isoformat(), "총건수": len(out), "items": out, "database": "found" if r["databases"] else "not_found"}
     if not r["databases"]:  # '일정 없음'과 구분: DB 자체를 못 찾음
         res["reason"] = ("연결한 노션에서 일정 데이터베이스를 찾지 못했습니다. 노션 연결 때 일정 DB가 있는 페이지를 허용하지 않았거나, "
                          "아직 일정을 저장한 적이 없습니다 (처음 저장할 때 새로 만듭니다).")
     return res
+
+
+def _fee_value(prop: dict | None) -> str | None:
+    if not prop:
+        return None
+    if prop.get("type") == "number":
+        return None if prop.get("number") is None else f"{prop['number']:,}원"
+    return nt._plain(prop.get("rich_text")) or None
+
+
+def _fee_prop(token: str, ds: str, fee: str) -> dict:
+    """'응시료' 칸 값. 예전 DB라 칸이 없으면 글 칸으로 만들고, 사용자가 숫자 칸으로 만들어 뒀으면 첫 금액만 숫자로 넣는다."""
+    if len(fee) > 2000:
+        raise UserError(400, "응시료는 2000자 이내여야 합니다")
+    kind = ((todo._call(token, "GET", f"/data_sources/{ds}").get("properties") or {}).get(R_FEE) or {}).get("type")
+    if kind is None:
+        todo._call(token, "PATCH", f"/data_sources/{ds}", {"properties": {R_FEE: {"rich_text": {}}}})
+        kind = "rich_text"
+    if kind == "number":
+        n = re.search(r"\d[\d,]*", fee)
+        return {"number": int(n.group().replace(",", "")) if n else None}
+    if kind != "rich_text":
+        raise UserError(400, f"노션 '{R_FEE}' 칸이 글·숫자 칸이 아니라 저장할 수 없습니다")
+    return {"rich_text": nt._rt(fee)}
 
 
 def _own_record(user: User, token: str, record_id: str) -> dict:
@@ -199,7 +223,7 @@ def _own_record(user: User, token: str, record_id: str) -> dict:
 
 def edit_record(user: User, token: str, action: str, record_id: str, title: str | None = None, start: str | None = None,
                 end: str | None = None, category: str | None = None, memo: str | None = None, memo_mode: str = "replace",
-                source: str | None = None) -> dict:
+                source: str | None = None, fee: str | None = None) -> dict:
     """action=update: 준 칸만 바꾼다 (memo_mode=append면 기존 메모 뒤에 붙임). action=delete: 노션 휴지통으로 (30일 복구 가능)."""
     if action not in ("update", "delete"):
         raise UserError(400, "action은 update 또는 delete여야 합니다")
@@ -237,6 +261,8 @@ def edit_record(user: User, token: str, action: str, record_id: str, title: str 
         if source and urlsplit(source).scheme not in ("http", "https"):
             raise UserError(400, "출처링크는 http(s) 주소여야 합니다")
         props[R_SOURCE] = {"url": source or None}
+    if fee is not None:
+        props[R_FEE] = _fee_prop(token, page["parent"]["data_source_id"], fee.strip())
     if not props:
         raise UserError(400, "바꿀 값이 없습니다")
     page = todo._call(token, "PATCH", f"/pages/{record_id}", {"properties": props})
@@ -253,7 +279,7 @@ def _create_record_db(token: str) -> tuple[str, str, str]:
         "initial_data_source": {"properties": {
             R_TITLE: {"title": {}}, R_DATE: {"date": {}},
             R_CAT: {"select": {"options": [{"name": c, "color": colors[c]} for c in RECORD_CATEGORIES]}},
-            R_MEMO: {"rich_text": {}}, R_SOURCE: {"url": {}}}}})
+            R_MEMO: {"rich_text": {}}, R_SOURCE: {"url": {}}, R_FEE: {"rich_text": {}}}}})
     ds = db["data_sources"][0]["id"]
     try:  # 캘린더 보기 (안 되면 표 보기만 있어도 노션 캘린더 앱에서는 날짜로 보인다)
         props = todo._call(token, "GET", f"/data_sources/{ds}")["properties"]
@@ -265,7 +291,7 @@ def _create_record_db(token: str) -> tuple[str, str, str]:
 
 
 def add_record(user: User, token: str, title: str, start: str, end: str | None, category: str,
-               memo: str | None = None, source: str | None = None) -> dict:
+               memo: str | None = None, source: str | None = None, fee: str | None = None) -> dict:
     """사용자 노션 '일정' DB에 한 줄. DB가 없으면 만든다. 같은 제목·시작일이 이미 있으면 다시 쓰지 않는다."""
     title, memo, source = " ".join((title or "").split()), (memo or "").strip(), (source or "").strip()
     if not 1 <= len(title) <= 200:
@@ -289,6 +315,8 @@ def add_record(user: User, token: str, title: str, start: str, end: str | None, 
         props[R_MEMO] = {"rich_text": nt._rt(memo)}
     if source:
         props[R_SOURCE] = {"url": source}
+    if (fee or "").strip():
+        props[R_FEE] = _fee_prop(token, ds, fee.strip())
     page = todo._call(token, "POST", "/pages", {"parent": {"type": "data_source_id", "data_source_id": ds}, "properties": props})
     return {"saved": True, "url": page.get("url"), "category": category, "calendar": "exam" if category in EXAM_CATEGORIES else "todo",
             **({"created_in": created_in} if created_in else {})}

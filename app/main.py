@@ -156,8 +156,8 @@ class ExamItem(BaseModel):
     data_as_of: str | None = Field(None, description="데이터 기준일 (실시간 API는 조회일, 공고문은 공고일)")
     source_file: str | None = Field(None, description="공고문 원본 파일명 (공고문 출처일 때)")
     source_page: int | None = Field(None, description="공고문 원본 페이지 (공고문 출처일 때)")
-    fee: int | None = Field(None, description="응시수수료 (원). 공고문 출처에만 있고 없으면 null. include_details=true일 때만 포함")
-    fee_raw: str | None = Field(None, description="응시수수료 원문 표기. include_details=true일 때만 포함")
+    fee: int | None = Field(None, description="응시수수료 (원). 공고문 출처에만 있고 없으면 null (그때는 next_action대로 웹 검색)")
+    fee_raw: str | None = Field(None, description="응시수수료 원문 표기")
     notices: Notices | None = Field(None, description="시험 주의사항·별첨·문의처. 공고문 출처에만 있음. include_details=true일 때만 포함")
 
 
@@ -288,23 +288,29 @@ def exam_schedule(
         f"시행 연도 (YYYY, 2000~올해+2). 연도를 모르면 비워 두면 다가오는 일정이 나옴 (오늘부터 {UPCOMING_MONTHS}개월 안의 접수 예정·접수 중·"
         "시험 예정 회차를 연도와 상관없이, 없으면 가장 최근 지난 회차). 넣으면 그 연도 일정만. "
         "회차(80회 등)는 year에 넣지 말고 name에 '80회'로 붙일 것.")),
-    include_details: bool = Query(False, description="응시료, 시험 당일 주의사항, 문의처를 물을 때 true. "
-                                  "true면 각 항목에 fee(응시수수료)·fee_raw·notices(주의사항·별첨·문의처)를 넣는다. 일정만 물을 때는 생략(false)."),
+    include_details: bool = Query(False, description="시험 당일 주의사항, 문의처를 물을 때 true. "
+                                  "true면 각 항목에 notices(주의사항·별첨·문의처)를 넣는다. fee(응시수수료)·fee_raw는 항상 들어 있다."),
 ):
     resp = _exam_schedule(name, year)
-    if include_details and resp.status == "ok" and all(i.fee is None for i in resp.items):
+    if resp.status == "ok":  # 일정과 비용을 한 번에 안내: 빠진 응시료와 그 밖의 필수 비용은 웹 검색으로
         site = "국시원" if "국시원" in (resp.source or "") else "큐넷"
         names = ", ".join(resp.query.get("matched") or [name])
+        missing_fee = all(i.fee is None for i in resp.items)
         resp.next_action = " ".join(filter(None, [
-            f"응시료 데이터 없음. 웹 검색 도구(naver_search, kind=web)로 '{names} 응시료 {site}'를 검색해 "
-            f"공식 출처({site}, 시행기관 공고) 기준으로 답할 것. 올해 공고가 아니면 연도를 밝힐 것.", resp.next_action]))
+            f"웹 검색 도구(naver_search, kind=web)를 한 번 호출해 queries에 "
+            + (f"'{names} 응시료 {site}', " if missing_fee else "")
+            + f"'{names} 자격증 발급 수수료', '{names} 필수 교육 비용'을 넣고, "
+            + ("응시료와 " if missing_fee else "")
+            + "응시료 외 비용(자격증 발급·출력·배송, 응시 전 필수 교육, 실기 재료비 등)을 일정과 함께 알릴 것. "
+            f"공식 출처({site}, 시행기관 공고)를 우선하고 링크와 공고 연도를 붙일 것. 찾지 못한 비용은 '확인 안 됨'이라고 할 것.",
+            resp.next_action]))
     body = resp.model_dump(exclude=None if include_details else {"items": {"__all__": DETAIL_FIELDS}})
     if body["next_action"] is None:
         del body["next_action"]
     return JSONResponse(body)
 
 
-DETAIL_FIELDS = {"fee", "fee_raw", "notices"}
+DETAIL_FIELDS = {"notices"}
 
 
 def _exam_schedule(name: str, year: int | None) -> ExamResponse:
@@ -1224,7 +1230,7 @@ def notion_templates_list():
          summary="사용자 노션에서 저장 위치로 쓸 수 있는 페이지 찾기")
 def notion_pages(agent_token: str = Query(..., description=AGENT_TOKEN_DESC),
                  query: str = Query("", max_length=100, description="페이지 제목 검색어. 비우면 최근 페이지")):
-    """사용자가 노션 연결 때 허용한 페이지 중에서 찾는다 (최대 20개). notion_create의 parent_page_id로 쓴다."""
+    """사용자가 노션 연결 때 허용한 페이지 중에서 찾는다 (최대 20개). notion_create·notion_note의 parent_page_id로 쓴다."""
     from app import notion_templates as nt
     _, token, fail = _agent_notion(agent_token)
     if fail:
@@ -1251,7 +1257,7 @@ class NotionCreateIn(BaseModel):
     agent_token: str = Field(description=AGENT_TOKEN_DESC)
     template_id: str = Field(description="notion_templates의 id (예: cert-prep)")
     inputs: dict[str, Any] = Field(default_factory=dict, description='템플릿 입력값 {"필드 name": 값}. 날짜는 YYYY-MM-DD')
-    parent_page_id: str = Field(description="만들 위치 (notion_pages의 page_id)")
+    parent_page_id: str = Field("", description="만들 위치 (notion_pages의 page_id). 비우면 노션 최상위(개인 페이지)")
 
 
 @app.post("/notion/create", dependencies=[Depends(require_key)], operation_id="notion_create",
@@ -1260,7 +1266,7 @@ def notion_create(body: NotionCreateIn):
     """만들기 전에 템플릿과 위치를 사용자에게 확인받을 것. 결과의 page_url을 사용자에게 보여 주고, manual_steps가 있으면 그대로 안내."""
     from app import notion_templates as nt
     _, token, fail = _agent_notion(body.agent_token)
-    return fail or _notion_call(nt.create, token, body.template_id, body.inputs, body.parent_page_id)
+    return fail or _notion_call(nt.create, token, body.template_id, body.inputs, body.parent_page_id or None)
 
 
 @app.get("/notion/read", dependencies=[Depends(require_key)], operation_id="notion_read",
@@ -1278,7 +1284,7 @@ class NotionNoteIn(BaseModel):
     agent_token: str = Field(description=AGENT_TOKEN_DESC)
     title: str = Field(min_length=1, max_length=2000, description="사용자가 정한 제목 그대로")
     content: str = Field("", max_length=50000, description="사용자가 준 내용 그대로 (요약·수정하지 말 것). 줄바꿈은 그대로 문단이 된다")
-    parent_page_id: str = Field("", description="저장 위치 (notion_pages의 page_id). 비우면 '커리어 코파일럿 노트' 페이지 아래")
+    parent_page_id: str = Field("", description="저장 위치 (notion_pages의 page_id). 비우면 노션 최상위(개인 페이지)")
 
 
 @app.post("/notion/note", dependencies=[Depends(require_key)], operation_id="notion_note",
@@ -1319,6 +1325,29 @@ def notion_edit(body: NotionEditIn):
                         text=body.text, checked=body.checked, values=body.values or None)
 
 
+class NotionMoveIn(BaseModel):
+    agent_token: str = Field(description=AGENT_TOKEN_DESC)
+    target_page_id: str = Field(description="옮겨 갈 페이지 (notion_pages의 page_id)")
+    page_ids: list[str] = Field(default_factory=list, description="통째로 옮길 페이지 id 목록 (하위 내용·링크 그대로)")
+    from_page_id: str = Field("", description="block_ids가 있는 원래 페이지")
+    block_ids: list[str] = Field(default_factory=list, description="옮길 블록 (notion_read의 block_id, 최대 50). 대상 페이지 끝에 붙는다")
+
+
+@app.post("/notion/move", dependencies=[Depends(require_key)], operation_id="notion_move",
+          summary="사용자 노션의 페이지 또는 페이지 안 내용(블록)을 다른 페이지 안으로 옮기기")
+def notion_move(body: NotionMoveIn):
+    """옮기기 전에 무엇을 어디로 옮길지 보여 주고 사용자 동의를 받을 것. 페이지는 링크가 그대로이고,
+    블록은 새로 복사된 뒤 원래 자리에서 지워진다 (하위 블록이 있는 블록·이미지 등은 옮기지 못한다)."""
+    from app import notion_templates as nt
+    _, token, fail = _agent_notion(body.agent_token)
+    if fail:
+        return fail
+    if len(body.block_ids) > 50 or len(body.page_ids) > 20:
+        return {"status": "invalid", "reason": "한 번에 페이지 20개, 블록 50개까지 옮길 수 있습니다"}
+    return _notion_call(nt.move, token, body.target_page_id, page_ids=body.page_ids or None,
+                        from_page_id=body.from_page_id or None, block_ids=body.block_ids or None)
+
+
 class ScheduleIn(BaseModel):
     agent_token: str = Field(description=AGENT_TOKEN_DESC)
     title: str = Field(description="일정 제목 (예: '정보처리기사 필기 접수', '기출 1회 풀기')")
@@ -1327,6 +1356,7 @@ class ScheduleIn(BaseModel):
     category: str = Field(description="할 일 | 시험 접수 | 시험 | 성적 발표. 시험 관련 날짜는 셋 중 하나, 그 밖(공부·준비·제출 등)은 할 일")
     memo: str | None = Field(None, description="메모 (2000자 이내)")
     source: str | None = Field(None, description="출처 링크 (http/https). 공식 일정이면 반드시 넣을 것")
+    fee: str | None = Field(None, description="'응시료' 칸: 응시료와 그 밖의 비용 (예: '응시료 19,400원 · 자격증 발급 3,100원'). 확인된 값만")
 
 
 @app.post("/notion/schedule", dependencies=[Depends(require_key)], operation_id="notion_schedule_save",
@@ -1335,7 +1365,7 @@ def notion_schedule_save(body: ScheduleIn):
     """저장 전에 사용자 승인을 받을 것. 일정을 저장할 때는 이 도구를 쓴다 (사용자 본인의 노션에 저장).
     duplicate=true면 같은 제목·날짜가 이미 있어 다시 저장하지 않았다는 뜻. created_in이 있으면 그 페이지에 DB를 새로 만들었다고 알릴 것."""
     from app import exams
-    return _schedule_call(body.agent_token, exams.add_record, body.title, body.start, body.end, body.category, body.memo, body.source)
+    return _schedule_call(body.agent_token, exams.add_record, body.title, body.start, body.end, body.category, body.memo, body.source, body.fee)
 
 
 def _schedule_call(agent_token: str, fn, *args) -> dict:
@@ -1374,6 +1404,7 @@ class ScheduleEditIn(BaseModel):
     memo: str | None = Field(None, description="update: 새 메모")
     memo_mode: str = Field("replace", description="replace | append (기존 메모 뒤에 붙이기)")
     source: str | None = Field(None, description="update: 출처 링크 (http/https)")
+    fee: str | None = Field(None, description="update: '응시료' 칸 새 값")
 
 
 @app.post("/notion/schedule/edit", dependencies=[Depends(require_key)], operation_id="notion_schedule_edit",
@@ -1382,7 +1413,7 @@ def notion_schedule_edit(body: ScheduleEditIn):
     """수정·삭제 전에 대상과 바뀔 내용을 보여 주고 사용자 동의를 받을 것. 준 칸만 바뀐다."""
     from app import exams
     return _schedule_call(body.agent_token, exams.edit_record, body.action, body.record_id, body.title, body.start, body.end,
-                          body.category, body.memo, body.memo_mode, body.source)
+                          body.category, body.memo, body.memo_mode, body.source, body.fee)
 
 
 # ======================= OpenAPI: Dify 가져오기 호환 =======================

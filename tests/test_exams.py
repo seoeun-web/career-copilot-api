@@ -312,3 +312,32 @@ def test_record_db_is_remembered_and_recovered(monkeypatch, stored_ds):
     state["trashed"].add("dsB")
     assert EX._record_ds(U, "ntn") == (None, None) and stored_ds["ds"] is None  # 만들지는 않는다 (조회)
     assert EX.list_records(U, "ntn") == {"items": [], "databases": 0}
+
+
+def test_add_record_writes_fee_column_adding_it_to_old_db(monkeypatch):
+    props = {"제목": {"type": "title"}, "날짜": {"type": "date"}, "구분": {"type": "select"}}
+    calls = []
+
+    def call(token, method, path, body=None):
+        calls.append((method, path, body))
+        if path == "/search":
+            return {"results": [{"object": "data_source", "id": "dsR", "properties": props}]}
+        if path == "/data_sources/dsR/query":
+            return {"results": []}
+        if method == "GET" and path == "/data_sources/dsR":
+            return {"id": "dsR", "properties": props}
+        if method == "PATCH" and path == "/data_sources/dsR":
+            props.update(body["properties"])
+            return {}
+        return {"url": "https://notion/new"}
+
+    monkeypatch.setattr(EX.todo, "_call", call)
+    EX.add_record(U, "ntn", "정보처리기사 필기 접수", "2027-01-10", None, "시험 접수", fee="응시료 19,400원 · 자격증 발급 3,100원")
+    assert ("PATCH", "/data_sources/dsR", {"properties": {"응시료": {"rich_text": {}}}}) in calls  # 예전 DB엔 칸을 만든다
+    page = next(b for m, p, b in calls if p == "/pages")["properties"]
+    assert page["응시료"]["rich_text"][0]["text"]["content"] == "응시료 19,400원 · 자격증 발급 3,100원"
+    props["응시료"] = {"type": "number"}  # 사용자가 숫자 칸으로 바꿔 둔 경우
+    calls.clear()
+    EX.add_record(U, "ntn", "정보처리기사 실기 접수", "2027-03-10", None, "시험 접수", fee="22,600원")
+    assert next(b for m, p, b in calls if p == "/pages")["properties"]["응시료"] == {"number": 22600}
+    assert not any(m == "PATCH" for m, *_ in calls)
