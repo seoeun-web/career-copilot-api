@@ -2,6 +2,7 @@
 
 읽는 곳: 언론사 원문 주소 중
   - config/news_categories.json press_names 도메인, 또는 이 인스턴스의 네이버 뉴스 검색 결과에 나온 원문 도메인
+  - 정부 부처·기관(*.go.kr)과 정책브리핑(korea.kr) 보도자료
   - 그리고 그 사이트 robots.txt가 우리 봇(UA)과 주요 AI 봇을 모두 허용할 때만
 네이버 뉴스(news.naver.com 등)는 robots.txt가 모든 봇과 AI·RAG 목적 접근을 금지하므로 항상 blocked.
 SSRF 방지: http(s)·기본 포트만, IP 주소·localhost 거부, DNS 결과가 공인 IP가 아니면 거부, 리디렉션은 매 단계 같은 검사.
@@ -42,8 +43,11 @@ class FetchError(Exception):
 
 
 # ---------- 주소 검사 (SSRF) ----------
+PUBLIC_DOMAINS = ("go.kr", "korea.kr")  # 정부 부처·기관 보도자료와 정책브리핑 (공공누리 공개 자료)
+
+
 def _allowed_host(host: str) -> bool:
-    known = set(NEWS.CONFIG["press_names"]) | NEWS.SEEN_HOSTS
+    known = set(NEWS.CONFIG["press_names"]) | NEWS.SEEN_HOSTS | set(PUBLIC_DOMAINS)
     return any(host == d or host.endswith("." + d) for d in known)
 
 
@@ -79,7 +83,7 @@ def check_url(url: str) -> str:
         ips = _resolve(host)
     except OSError:
         raise FetchError("도메인을 찾지 못했습니다")
-    # shortcut: 검사 뒤 httpx가 다시 DNS를 조회한다(DNS rebinding 틈). 허용 도메인이 언론사로 좁아 감수; 범위를 넓히면 IP 고정 연결로 바꿀 것
+    # shortcut: 검사 뒤 httpx가 다시 DNS를 조회한다(DNS rebinding 틈). 허용 도메인이 언론사·정부 도메인으로 좁아 감수; 범위를 넓히면 IP 고정 연결로 바꿀 것
     if not ips or any(not ipaddress.ip_address(ip.split("%")[0]).is_global for ip in ips):
         raise Blocked("공인 IP가 아닌 곳을 가리키는 주소는 읽지 않습니다")
     return host
@@ -153,8 +157,9 @@ JUNK = re.compile(r"(기자\s*$|기자\s*=|특파원|@[\w.-]+\.\w+|무단\s*전�
 class _Page(HTMLParser):
     """메타 태그와, 가장 글이 많은 블록(링크 글자는 빼고 센다)의 문단을 모은다."""
 
-    def __init__(self):
+    def __init__(self, keep_tables: bool = False):
         super().__init__(convert_charrefs=True)
+        self.skip_tags = SKIP - {"table", "form"} if keep_tables else SKIP  # 정부 게시판 보기 화면은 form > table > td 안에 본문
         self.meta, self.title = {}, ""
         self.stack: list[list] = []  # [tag, block_id or None]
         self.skip = 0
@@ -179,7 +184,7 @@ class _Page(HTMLParser):
             if tag == "br" and (b := self._block()) is not None:
                 b["parts"].append("\n")
             return
-        if self.skip or tag in SKIP:
+        if self.skip or tag in self.skip_tags:
             self.skip += 1
             self.stack.append([tag, None])
             return
@@ -233,7 +238,11 @@ def _clean_lines(raw: str) -> str:
     return "\n".join(keep)
 
 
-def extract(body: bytes, headers: dict) -> dict:
+def _public(host: str) -> bool:
+    return any(host == d or host.endswith("." + d) for d in PUBLIC_DOMAINS)
+
+
+def extract(body: bytes, headers: dict, keep_tables: bool = False) -> dict:
     ctype = {k.lower(): v for k, v in headers.items()}.get("content-type", "")
     m = re.search(r"charset=([\w-]+)", ctype) or re.search(rb'<meta[^>]+charset=["\']?([\w-]+)', body[:4000], re.I)
     charset = (m.group(1).decode() if isinstance(m.group(1), bytes) else m.group(1)) if m else "utf-8"
@@ -241,7 +250,7 @@ def extract(body: bytes, headers: dict) -> dict:
         text = body.decode(charset, "replace")
     except LookupError:
         text = body.decode("utf-8", "replace")
-    p = _Page()
+    p = _Page(keep_tables)  # 정부 게시판은 본문이 표 칸(td) 안에 있다
     p.feed(text)
     best = max(p.blocks.values(), key=lambda b: b["text"] - 2 * b["link"], default=None)
     article = _clean_lines("".join(best["parts"])) if best else ""
@@ -273,7 +282,7 @@ def read(url: str) -> dict:
             return {**out, "status": "blocked", "reason": str(e)}
         except FetchError as e:
             return {**out, "status": "fetch_error", "reason": str(e)}
-        info = extract(body, headers)
+        info = extract(body, headers, keep_tables=_public(urlparse(final).hostname or ""))
         known = NEWS.press_name(final)  # config에 있는 언론사면 그 이름 (og:site_name은 "미래를 보는 창 - 전자신문"처럼 길 때가 있음)
         info["press"] = known if known != NEWS._host(final) else (info["press"] or known)
         if len(info["text"]) < MIN_TEXT:

@@ -150,3 +150,23 @@ def test_requires_key_and_in_dify_spec():
     assert c.post("/news/read", json={"url": GOOD}).status_code == 401
     op = c.get("/openapi.json").json()["paths"]["/news/read"]["post"]
     assert op["operationId"] == "read_article"
+
+
+GOV_PAGE = ("""<html><head><title>인사혁신처</title></head><body><nav>메뉴</nav><form id="f"><table class="bbsView">
+<tr><th>제목</th><td>내년도 국가공무원 시험 일정 발표</td></tr><tr><th>작성일</th><td>2026-11-05</td></tr>
+<tr><td colspan="2"><div><span>""" + "내년도 5급 및 외교관후보자 1차 시험은 공직적격성평가 '심화' 성적으로 대체된다. 평가 '심화'는 2월 27일 시행된다. " * 5
+            + "</span></div></td></tr></table></form><footer>누리집</footer></body></html>").encode()
+
+
+def test_government_press_release_is_readable(monkeypatch, env):
+    """정부 보도자료(*.go.kr): 허용, 본문이 form > table > td 안에 있어도 읽는다. 언론사 기사에서는 표를 계속 뺀다."""
+    def fake_get(url):
+        if url.endswith("/robots.txt"):
+            return 200, {}, b"User-agent: *\nDisallow: /search/\n"
+        return 200, {"content-type": "text/html; charset=utf-8"}, GOV_PAGE
+    monkeypatch.setattr(A, "_get", fake_get)
+    r = read("https://www.mpm.go.kr/mpm/comm/newsPress/newsPressRelease/?mode=view&cntId=4360")
+    assert r["status"] == "ok" and "2월 27일" in r["text"] and "누리집" not in r["text"]
+    assert read("https://www.korea.kr/briefing/pressReleaseView.do?newsId=1")["status"] == "ok"
+    assert read("https://go.kr.evil.example.com/a")["status"] == "blocked"  # go.kr로 끝나는 척
+    assert A.extract(GOV_PAGE, {})["text"] == ""  # 언론사 기본값: 표·form 안은 본문으로 보지 않음

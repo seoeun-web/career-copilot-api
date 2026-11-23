@@ -557,10 +557,11 @@ class ArticleResponse(BaseModel):
     "/news/read",
     response_model=ArticleResponse,
     operation_id="read_article",
-    summary="뉴스 기사 본문 읽기 (요약용)",
+    summary="뉴스 기사·정부 보도자료 본문 읽기 (요약용)",
     description=(
-        "사용자가 뉴스 내용을 요약해 달라고 할 때, searchNews 결과의 원문 주소(url) 하나로 본문을 읽는다. "
-        "언론사 원문 중 robots.txt가 자동 수집과 AI 봇을 허용한 곳만 읽고, 네이버 뉴스 주소·그 밖의 주소는 blocked. "
+        "사용자가 뉴스나 보도자료 내용을 요약해 달라고 할 때, 검색 결과·도구 결과의 원문 주소(url) 하나로 본문을 읽는다. "
+        "언론사 원문과 정부 부처·기관 보도자료(*.go.kr, 정책브리핑 korea.kr) 중 robots.txt가 자동 수집과 AI 봇을 허용한 곳만 읽고, "
+        "네이버 뉴스 주소·그 밖의 주소는 blocked. "
         "blocked·fetch_error·not_article이면 본문 없이 검색 결과의 제목·요약·링크만 전달할 것. "
         "본문은 요약에만 쓰고 길게 옮겨 적지 말며, 언론사와 링크를 함께 밝힐 것."
     ),
