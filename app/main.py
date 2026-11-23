@@ -948,18 +948,56 @@ def agent_chat(body: ChatIn, user=Depends(_login_user)):
         ctx = _notion_context(user)
         query = f"{ctx}\n\n{body.query}" if ctx else body.query
     try:
-        r = httpx.post(f"{base}/chat-messages", timeout=90, headers={"Authorization": f"Bearer {key}"},
-                       json={"query": query, "inputs": {"agent_token": token}, "response_mode": "blocking",
-                             "conversation_id": body.conversation_id, "user": user.id})
+        status, d = _dify_stream(f"{base}/chat-messages", key, {"query": query, "inputs": {"agent_token": token},
+                                                               "conversation_id": body.conversation_id, "user": user.id})
     except httpx.HTTPError:
         raise HTTPException(503, "에이전트 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요")
-    if r.status_code == 404 and body.conversation_id:
+    if status == 404 and body.conversation_id:
         raise HTTPException(409, "이전 대화를 찾지 못했어요. 새로고침 후 다시 시작해 주세요")
-    if r.status_code != 200:
-        log.warning("dify chat failed: HTTP %s", r.status_code)
-        raise HTTPException(502, f"에이전트가 응답하지 못했어요 (HTTP {r.status_code})")
-    d = r.json()
-    return {"answer": d.get("answer", ""), "conversation_id": d.get("conversation_id", "")}
+    if status == 504:
+        raise HTTPException(504, "답을 만드는 데 너무 오래 걸려 멈췄어요. 질문을 나눠서 다시 물어봐 주세요")
+    if status != 200:
+        log.warning("dify chat failed: HTTP %s", status)
+        raise HTTPException(502, f"에이전트가 응답하지 못했어요 (HTTP {status})")
+    return d
+
+
+CHAT_DEADLINE = 270  # Vercel 함수 한도 300초보다 먼저 끝내고 알린다
+
+
+def _dify_stream(url: str, key: str, payload: dict) -> tuple[int, dict]:
+    """Dify 스트리밍 호출 → (상태, {answer, conversation_id}). 블로킹 호출은 답이 다 될 때까지 한 바이트도 안 와서
+    Cloudflare 터널(100초 무응답이면 끊음)을 넘는 긴 답이 끊긴다. 스트리밍은 Dify가 10초마다 ping을 보내 연결이 유지된다."""
+    import time
+    import httpx
+    deadline = time.monotonic() + CHAT_DEADLINE
+    with httpx.stream("POST", url, headers={"Authorization": f"Bearer {key}"}, json={**payload, "response_mode": "streaming"},
+                      timeout=httpx.Timeout(30, read=60)) as r:
+        if r.status_code != 200:
+            r.read()
+            return r.status_code, {}
+        parts, conv, final = [], payload.get("conversation_id") or "", None
+        for line in r.iter_lines():
+            if time.monotonic() > deadline:
+                return 504, {}
+            if not line.startswith("data:"):
+                continue
+            try:
+                e = json.loads(line[5:])
+            except ValueError:
+                continue
+            conv = e.get("conversation_id") or conv
+            ev = e.get("event")
+            if ev in ("message", "agent_message"):
+                parts.append(e.get("answer") or "")
+            elif ev == "message_replace":
+                parts = [e.get("answer") or ""]
+            elif ev == "workflow_finished":
+                final = ((e.get("data") or {}).get("outputs") or {}).get("answer")
+            elif ev == "error":
+                log.warning("dify chat stream error: %s", e.get("code"))
+                return 502, {}
+    return 200, {"answer": "".join(parts) or final or "", "conversation_id": conv}
 
 
 # ======================= 홈 화면: 최신 뉴스, 할 일(사용자 노션) =======================

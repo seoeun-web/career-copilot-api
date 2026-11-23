@@ -69,6 +69,22 @@ def test_me_needs_login_and_delete(monkeypatch):
     assert c.delete("/me", headers=H).json() == {"deleted": True} and gone == ["uid-a"]
 
 
+def fake_stream(lines, sent, status=200):
+    """httpx.stream 대신: Dify SSE 줄을 돌려준다."""
+    from contextlib import contextmanager
+
+    class R:
+        status_code = status
+        def read(self): return b""
+        def iter_lines(self): return iter(lines)
+
+    @contextmanager
+    def stream(method, url, headers=None, json=None, **kw):
+        sent.update(url=url, headers=headers, body=json)
+        yield R()
+    return stream
+
+
 def test_agent_chat_not_configured_then_relays(monkeypatch):
     r = c.post("/agent/chat", headers=H, json={"query": "안녕"})
     assert r.status_code == 503 and "아직 연결되지" in r.json()["detail"]
@@ -77,24 +93,26 @@ def test_agent_chat_not_configured_then_relays(monkeypatch):
     monkeypatch.setenv("DIFY_API_KEY", "app-dify-secret")
     sent = {}
 
-    class R:
-        status_code = 200
-
-        def json(self):
-            return {"answer": "반가워요", "conversation_id": "conv-1"}
-
     import httpx
-
-    def fake_post(url, headers=None, json=None, **kw):
-        sent.update(url=url, headers=headers, body=json)
-        return R()
-
-    monkeypatch.setattr(httpx, "post", fake_post)
+    monkeypatch.setattr(httpx, "stream", fake_stream([
+        'data: {"event": "workflow_started", "conversation_id": "conv-1"}', "event: ping", "",
+        'data: {"event": "message", "answer": "반가", "conversation_id": "conv-1"}',
+        'data: {"event": "message", "answer": "워요", "conversation_id": "conv-1"}',
+        'data: {"event": "message_end", "conversation_id": "conv-1"}'], sent))
     r = c.post("/agent/chat", headers=H, json={"query": "안녕", "conversation_id": ""})
     assert r.json() == {"answer": "반가워요", "conversation_id": "conv-1"}
     assert sent["url"] == "https://dify.example.invalid/v1/chat-messages" and sent["body"]["user"] == "uid-a"
     assert users.verify_agent_token(sent["body"]["inputs"]["agent_token"]).id == "uid-a"  # 서버가 넣은 사용자
     assert "app-dify-secret" not in r.text
+    assert sent["body"]["response_mode"] == "streaming"  # 긴 답도 터널이 끊지 않게
+    monkeypatch.setattr(httpx, "stream", fake_stream(['data: {"event": "error", "code": "x", "message": "boom"}'], sent))
+    assert c.post("/agent/chat", headers=H, json={"query": "안녕"}).status_code == 502
+    monkeypatch.setattr(httpx, "stream", fake_stream([], sent, status=404))
+    assert c.post("/agent/chat", headers=H, json={"query": "안녕", "conversation_id": "old"}).status_code == 409
+    from app import main as M
+    monkeypatch.setattr(M, "CHAT_DEADLINE", -1)
+    monkeypatch.setattr(httpx, "stream", fake_stream(['data: {"event": "message", "answer": "a"}'], sent))
+    assert c.post("/agent/chat", headers=H, json={"query": "안녕"}).status_code == 504
     assert c.post("/agent/chat", json={"query": "x"}).status_code == 401
     assert c.post("/agent/chat", headers=H, json={"query": ""}).status_code == 422
 
@@ -108,11 +126,9 @@ def test_new_chat_tells_agent_current_notion(monkeypatch):
     monkeypatch.setenv("DIFY_API_KEY", "k")
     sent = []
 
-    class R:
-        status_code = 200
-        def json(self):
-            return {"answer": "ok", "conversation_id": "conv-1"}
-    monkeypatch.setattr(httpx, "post", lambda url, headers=None, json=None, **kw: sent.append(json["query"]) or R())
+    box = {}
+    real = fake_stream(['data: {"event": "message", "answer": "ok", "conversation_id": "conv-1"}'], box)
+    monkeypatch.setattr(httpx, "stream", lambda *a, **kw: real(*a, **kw) if sent.append(kw["json"]["query"]) is None else None)
     monkeypatch.setattr(nc, "status", lambda u: {"connected": True, "workspace_name": "새 워크스페이스"})
     monkeypatch.setattr(nc, "token_for", lambda u: "ntn_x")
     monkeypatch.setattr(nt, "request", lambda tok, m, path, body=None: {"results": [
