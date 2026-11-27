@@ -2,6 +2,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from app import briefing as B
 from app import news as NEWS
 from app import notion_connect as nc
 from app import notion_templates as nt
@@ -104,6 +105,7 @@ def test_todo_needs_login_and_notion(monkeypatch):
 
 def test_news_default_keyword_and_failure(monkeypatch):
     monkeypatch.setattr(users, "verify_token", lambda t: A)
+    monkeypatch.setattr(B, "interests", lambda u: [])  # 브리핑 분야가 없으면 예전 뉴스 키워드
     monkeypatch.setattr(users, "list_rows", lambda u, kind: [{"keyword": "데이터 분석", "category": "tech"}])
     seen = []
     monkeypatch.setattr(NEWS, "search_all", lambda kw, days: seen.append((kw, days)) or ([{"title": f"t{i}"} for i in range(20)], "now"))
@@ -173,6 +175,7 @@ def test_todo_db_found_again_after_reconnect(notion):
 def test_news_pages(monkeypatch):
     """누를 때마다 다음 12건, 끝나면 처음부터 (네이버만)."""
     monkeypatch.setattr(users, "verify_token", lambda t: A)
+    monkeypatch.setattr(B, "interests", lambda u: [])
     monkeypatch.setattr(users, "list_rows", lambda u, kind: [])
     monkeypatch.setattr(NEWS, "search_all", lambda kw, days: ([{"title": f"t{i}", "url": f"u{i}"} for i in range(30)], "now"))
     get = lambda p: c.get("/home/news", headers=H, params={"page": p}).json()

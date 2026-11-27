@@ -9,6 +9,7 @@ import secrets
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Security
 from fastapi.responses import JSONResponse
@@ -1007,12 +1008,19 @@ PAGE = 12
 
 
 def _news_keyword(user, keyword: str) -> str:
-    """키워드를 안 주면 사용자의 첫 관심 분야, 그것도 없으면 '취업'."""
+    """키워드를 안 주면 첫 브리핑 분야의 첫 관심 항목, 없으면 예전 뉴스 키워드(user_keywords), 그것도 없으면 '취업'."""
+    from app import briefing as B
     from app import users
     kw = " ".join(keyword.split())
     if kw:
         return kw
     try:
+        rows = B.interests(user)
+    except users.UserError:
+        rows = []
+    if rows:
+        return rows[0]["items"][0]
+    try:  # shortcut: user_keywords 정리(홈페이지 7번) 전까지만 쓰는 예전 경로
         saved = users.list_rows(user, "keywords")
     except users.UserError:
         saved = []
@@ -1156,6 +1164,72 @@ def delete_interest(keyword: str = Query(..., min_length=1, max_length=30), user
     from app import users
     rows = _notion(users.list_rows, user, "keywords")
     return _interest_list(_notion(users.replace_rows, user, "keywords", [r for r in rows if r["keyword"] != keyword]))
+
+
+# ======================= 커리어 브리핑 (app/briefing.py) =======================
+class BriefingInterestIn(BaseModel):
+    items: list[str] = Field(min_length=1, max_length=8, description="관심 항목 2~4개 (서버가 정리·검사)")
+    synonyms: dict[str, list[str]] = Field(default_factory=dict, description="{항목: [동의어]}; 자동 표시는 서버가 이어받음")
+
+
+class BriefingOrderIn(BaseModel):
+    field_ids: list[UUID] = Field(min_length=1, max_length=3)
+
+
+class DeepSearchIn(BaseModel):
+    field_id: UUID
+    item: str = Field(min_length=1, max_length=30)
+
+
+@app.get("/home/briefing/fields", include_in_schema=False)
+def briefing_fields(user=Depends(_login_user)):
+    from app import briefing as B
+    return {"items": _notion(B.fields, user)}
+
+
+@app.get("/home/briefing/interests", include_in_schema=False)
+def briefing_interests(user=Depends(_login_user)):
+    """내 브리핑 분야들 (최대 3개, 순서대로): 항목·동의어·자동 동의어(synonyms_auto)."""
+    from app import briefing as B
+    return {"items": _notion(B.interests, user)}
+
+
+@app.put("/home/briefing/interests/{field_id}", include_in_schema=False)
+def briefing_save_interest(field_id: UUID, body: BriefingInterestIn, user=Depends(_login_user)):
+    """분야 추가 또는 수정. 새 분야는 비어 있는 가장 앞 순서로 (3개 넘으면 409)."""
+    from app import briefing as B
+    return {"items": _notion(B.save_interest, user, str(field_id), body.items, body.synonyms)}
+
+
+@app.delete("/home/briefing/interests/{field_id}", include_in_schema=False)
+def briefing_delete_interest(field_id: UUID, user=Depends(_login_user)):
+    from app import briefing as B
+    return {"items": _notion(B.delete_interest, user, str(field_id))}
+
+
+@app.put("/home/briefing/order", include_in_schema=False)
+def briefing_order(body: BriefingOrderIn, user=Depends(_login_user)):
+    from app import briefing as B
+    return {"items": _notion(B.reorder, user, [str(f) for f in body.field_ids])}
+
+
+@app.get("/home/briefing", include_in_schema=False)
+def briefing_week(field_id: UUID, base_date: date | None = None, user=Depends(_login_user)):
+    """분야 하나의 이번 주 추천 (base_date를 주면 그 주). weeks는 받은 주 목록 (최근 순)."""
+    from app import briefing as B
+    return _notion(B.briefing, user, str(field_id), base_date.isoformat() if base_date else None)
+
+
+@app.get("/home/briefing/deep-search", include_in_schema=False)
+def briefing_deep_search_status(user=Depends(_login_user)):
+    from app import briefing as B
+    return _notion(B.deep_search_status, user)
+
+
+@app.post("/home/briefing/deep-search", include_in_schema=False)
+def briefing_deep_search(body: DeepSearchIn, user=Depends(_login_user)):
+    from app import briefing as B
+    return _notion(B.request_deep_search, user, str(body.field_id), body.item)
 
 
 class TodoIn(BaseModel):

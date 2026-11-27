@@ -114,10 +114,10 @@ def _headers(user: User) -> dict:
     return {"apikey": key, "Authorization": f"Bearer {key}"}
 
 
-def _req(user: User, method: str, path: str, **kw) -> list | dict | None:
+def _req(user: User, method: str, path: str, prefer: str = "return=representation", **kw) -> list | dict | None:
     try:
         r = httpx.request(method, f"{_url()}/rest/v1/{path}", timeout=TIMEOUT,
-                          headers={**_headers(user), "Prefer": "return=representation"}, **kw)
+                          headers={**_headers(user), "Prefer": prefer}, **kw)
     except httpx.HTTPError:
         raise UserError(503, "데이터베이스(Supabase)에 연결하지 못함")
     if r.status_code >= 400:

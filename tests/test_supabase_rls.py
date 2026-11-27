@@ -114,9 +114,59 @@ def test_row_limit_and_check_constraints(users):
     assert over.status_code == 400 and "최대 20" in over.text
 
 
+def test_briefing_through_app_code(users, monkeypatch):
+    """app/briefing.py를 실제 로그인 토큰으로 그대로 실행: 관심사 저장·자동 표시·순서·상한, 브리핑 본인 읽기, 깊은 검색 RPC, 쓰기 막힘.
+    (브리핑 표: ~/paperclip-agents 마이그레이션 + 이 저장소 20261127000001_user_interests_position.sql 적용 필요)"""
+    from app import briefing as B
+    from app import users as U
+    monkeypatch.setenv("SUPABASE_URL", URL)  # 앱 코드는 os.environ에서 읽는다 (이 파일은 .env를 직접 읽음)
+    monkeypatch.setenv("SUPABASE_ANON_KEY", ANON)
+    a, b = users["a"], users["b"]
+    ua, ub =(U.User(x["id"], "", x["h"]["Authorization"][7:]) for x in (a, b))
+    fid = next(f["id"] for f in B.fields(ua) if f["name"] == "AI·개발")
+    items = ["시험 항목 하나", "시험 항목 둘", "시험 항목 셋"]
+    rows = B.save_interest(ua, fid, items, {items[0]: ["시험 말"]})
+    assert [(r["field_id"], r["position"], r["field_name"]) for r in rows] == [(fid, 1, "AI·개발")]
+    # 주간 개인화(service role)가 자동 동의어를 채운 뒤 사용자가 저장 → 남긴 자동 말만 자동
+    rest("PATCH", f"user_interests?user_id=eq.{a['id']}", ADMIN,
+         json={"synonyms": {items[0]: ["시험 말", "자동 말", "지울 말"]}, "synonyms_auto": {items[0]: ["자동 말", "지울 말"]}})
+    r = B.save_interest(ua, fid, items, {items[0]: ["시험 말", "자동 말", "새 말"]})[0]
+    assert r["synonyms_auto"] == {items[0]: ["자동 말"]} and r["synonyms"][items[0]] == ["시험 말", "자동 말", "새 말"]
+    assert B.reorder(ua, [fid])[0]["position"] == 1  # 한 번의 upsert가 insert·update 정책을 함께 통과
+    assert B.interests(ub) == []
+    assert rest("PATCH", f"user_interests?user_id=eq.{a['id']}", a["h"], json={"position": 4}).status_code == 400  # 1~3만
+    bad = rest("POST", "user_interests", a["h"], json={"user_id": b["id"], "field_id": fid, "items": ["가", "나"]})
+    assert bad.status_code in (401, 403) and "row-level security" in bad.text
+
+    # 브리핑: 서버(service role)가 쓰고 본인만 읽는다. 사용자 쓰기는 권한 자체가 없다
+    pool = rest("GET", f"pools?select=id,base_date&field_id=eq.{fid}&order=base_date.desc&limit=1", ADMIN).json()[0]
+    ins = rest("POST", "briefings", ADMIN, json={"user_id": a["id"], "field_id": fid, "pool_id": pool["id"],
+                                                 "base_date": pool["base_date"], "picks": [], "notice": "관심사 설정 확인 필요"})
+    assert ins.status_code == 201, ins.text[:200]
+    got = B.briefing(ua, fid)
+    assert got["weeks"] == [pool["base_date"]] and got["briefing"]["notice"] == "관심사 설정 확인 필요"
+    assert B.briefing(ub, fid) == {"weeks": [], "briefing": None}
+    for table in ("briefings", "pools", "fields", "deep_search_requests"):
+        assert rest("POST", table, a["h"], json={}).status_code in (401, 403), table
+
+    # 깊은 검색 RPC: 저장한 항목만, 같은 항목 대기 중이면 거절, 주 2회
+    s = B.request_deep_search(ua, fid, items[0])
+    assert s["items"][0]["status"] == "pending" and s["remaining"] == 1
+    for item, status in ((items[0], 409), ("저장 안 한 항목", 422)):
+        with pytest.raises(U.UserError) as e:
+            B.request_deep_search(ua, fid, item)
+        assert e.value.status == status, e.value.message
+    assert B.request_deep_search(ua, fid, items[1])["remaining"] == 0
+    with pytest.raises(U.UserError) as e:
+        B.request_deep_search(ua, fid, items[2])
+    assert e.value.status == 409 and "모두 썼어요" in e.value.message
+    assert B.deep_search_status(ub)["items"] == []
+
+
 def test_deleting_auth_user_cascades_all_rows(users):
     a = users["a"]
     rest("POST", "user_certificates", a["h"], json={"name": "SQLD"})
     assert httpx.delete(f"{URL}/auth/v1/admin/users/{a['id']}", headers=ADMIN, timeout=30).status_code == 200
-    for table, col in (("profiles", "id"), ("user_keywords", "user_id"), ("user_certificates", "user_id"), ("user_settings", "user_id")):
+    for table, col in (("profiles", "id"), ("user_keywords", "user_id"), ("user_certificates", "user_id"), ("user_settings", "user_id"),
+                       ("user_interests", "user_id"), ("briefings", "user_id"), ("deep_search_requests", "user_id")):
         assert rest("GET", f"{table}?{col}=eq.{a['id']}", ADMIN).json() == [], table
