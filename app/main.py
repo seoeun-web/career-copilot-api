@@ -1168,7 +1168,7 @@ def delete_interest(keyword: str = Query(..., min_length=1, max_length=30), user
 
 # ======================= 커리어 브리핑 (app/briefing.py) =======================
 class BriefingInterestIn(BaseModel):
-    items: list[str] = Field(min_length=1, max_length=8, description="관심 항목 2~4개 (서버가 정리·검사)")
+    items: list[str] = Field(min_length=1, max_length=8, description="관심 항목 1~4개 (서버가 정리·검사, 동의어가 3개 미만이면 서버가 Dify로 채움)")
     synonyms: dict[str, list[str]] = Field(default_factory=dict, description="{항목: [동의어]}; 자동 표시는 서버가 이어받음")
 
 

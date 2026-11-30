@@ -7,13 +7,18 @@
 """
 from __future__ import annotations
 
+import json
+import os
 from datetime import datetime, timedelta
+
+import httpx
 
 from app import users
 from app.sources import KST
 from app.users import User, UserError
 
-MAX_FIELDS, MIN_ITEMS, MAX_ITEMS, MAX_SYNONYMS, MAX_CHARS = 3, 2, 4, 6, 30  # DB 제약과 같은 값
+MAX_FIELDS, MIN_ITEMS, MAX_ITEMS, MAX_SYNONYMS, MAX_CHARS = 3, 1, 4, 6, 30  # DB 제약과 같은 값
+MIN_SYNONYMS = 3  # 저장할 때 이보다 적은 항목은 Dify로 채운다 (주간 개인화와 같은 기준)
 DEEP_SEARCH_PER_WEEK = 2  # RPC request_deep_search와 같은 값 (사용자 전체, 한국 시간 월요일 00:00 기준)
 _INTEREST_COLS = "field_id,position,items,synonyms,synonyms_auto,updated_at,fields(name)"
 _DEEP_ERRORS = (  # RPC 예외 문구 → 화면 문구
@@ -64,11 +69,49 @@ def keep_auto(syn: dict, prev_auto: dict) -> dict:
     return {i: terms for i, terms in auto.items() if terms}
 
 
+def ask_synonyms(user: User, items: list[str]) -> dict:
+    """항목마다 기사 제목·요약에 나올 동의어를 Dify 에이전트에 한 번에 묻는다. Dify가 없거나 답이 형식에 안 맞으면 {}
+    (그러면 동의어 없이 저장되고, 주간 개인화가 다시 채운다)."""
+    base, key = os.environ.get("DIFY_API_BASE", "").rstrip("/"), os.environ.get("DIFY_API_KEY", "")
+    if not items or not base or not key:
+        return {}
+    query = ("도구를 쓰지 말고 답해. 아래 관심 키워드마다, 뉴스 기사·채용 공고의 제목이나 요약에 그 키워드를 가리킬 때 실제로 쓰이는 "
+             "한국어·영어 표현이나 약어를 3~6개 만들어. 키워드 자체, 더 넓은 상위 분야의 말, 회사·제품·사람 이름, 다른 키워드와 겹치는 말은 빼. "
+             "각 표현은 30자 이내. 다른 말 없이 JSON 객체 하나로만 답해: {\"키워드\": [\"표현\", ...]}\n\n"
+             + json.dumps(items, ensure_ascii=False))
+    try:
+        r = httpx.post(f"{base}/chat-messages", timeout=60, headers={"Authorization": f"Bearer {key}"},
+                       json={"query": query, "inputs": {"agent_token": users.make_agent_token(user)[0]},
+                             "response_mode": "blocking", "user": user.id})
+        r.raise_for_status()
+        answer = r.json().get("answer", "")
+        got = json.loads(answer[answer.index("{"): answer.rindex("}") + 1])
+    except Exception:
+        return {}
+    return {i: got[i] for i in items if isinstance(got, dict) and isinstance(got.get(i), list)}
+
+
+def fill_synonyms(user: User, items: list[str], syn: dict, auto: dict) -> None:
+    """동의어가 MIN_SYNONYMS개보다 적은 항목에 만든 말을 뒤에 붙이고(최대 MAX_SYNONYMS개) 자동 표시. syn·auto를 고친다.
+    항목 이름, 다른 항목이 이미 쓰는 말, 30자 넘는 말은 건너뛴다."""
+    short = [i for i in items if len(syn.get(i) or []) < MIN_SYNONYMS]
+    got = ask_synonyms(user, short) if short else {}
+    taken = {t.casefold() for terms in syn.values() for t in terms} | {i.casefold() for i in items}
+    for i in short:
+        for t in map(_clean, got.get(i) or []):
+            if t and len(t) <= MAX_CHARS and t.casefold() not in taken and len(syn.get(i) or []) < MAX_SYNONYMS:
+                syn.setdefault(i, []).append(t)
+                auto.setdefault(i, []).append(t)
+                taken.add(t.casefold())
+
+
 def save_interest(user: User, field_id: str, items: list, synonyms: dict) -> list[dict]:
     its, syn = clean_interest(items, synonyms)
     rows = interests(user)
     cur = next((r for r in rows if r["field_id"] == field_id), None)
-    body = {"items": its, "synonyms": syn, "synonyms_auto": keep_auto(syn, (cur or {}).get("synonyms_auto") or {})}
+    auto = keep_auto(syn, (cur or {}).get("synonyms_auto") or {})
+    fill_synonyms(user, its, syn, auto)
+    body = {"items": its, "synonyms": syn, "synonyms_auto": auto}
     if cur:
         users._req(user, "PATCH", f"user_interests?user_id=eq.{user.id}&field_id=eq.{field_id}", json=body)
     else:

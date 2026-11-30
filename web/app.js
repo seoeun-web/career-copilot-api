@@ -352,11 +352,11 @@
     drawTodos();
   }
 
-  // ---------- 내 소식: 관심 분야(최대 3개) → 이번 주 추천(주간 브리핑) + 최신 뉴스(네이버) ----------
+  // ---------- 내 소식: 관심 키워드(1~4개, 동의어는 저장할 때 서버가 채움) → 이번 주 추천(주간 브리핑) + 최신 뉴스(네이버) ----------
+  // 화면에는 분야가 없다: 키워드는 브리핑 분야 하나(fields 첫 줄, 지금은 AI·개발)의 관심 항목으로 저장된다.
   let newsKw = "", newsShown = "", newsLoaded = false; // newsKw: 요청한 검색어("" = 서버 기본), newsShown: 실제로 보여 준 검색어
-  // bEdit: 편집 중인 분야 {field_id(새 분야면 null), pick(새 분야로 고른 id), rows:[{name, syn:[], auto:[]}]}
-  let bFields = [], bMine = [], bActive = null, bEdit = null;
-  const MAX_FIELDS = 3, MIN_ITEMS = 2, MAX_ITEMS = 4, MAX_SYN = 6;
+  let fid = null, mine = null; // fid: 키워드를 저장하는 분야, mine: 내 관심 행 {items, synonyms, synonyms_auto} 또는 null
+  const MAX_ITEMS = 4;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const button = (text, label, onclick, cls = "btn sm") => {
     const b = el("button", cls, text); b.type = "button"; b.onclick = onclick;
@@ -365,8 +365,7 @@
   };
   const squash = (t) => (t || "").trim().replace(/\s+/g, " ");
   const msgLi = (t) => Object.assign(document.createElement("li"), { className: "news-empty", textContent: t });
-  const freeFields = () => bFields.filter((f) => !bMine.some((m) => m.field_id === f.id));
-  const activeItems = () => (bMine.find((m) => m.field_id === bActive) || { items: [] }).items;
+  const activeItems = () => (mine ? mine.items : []);
 
   function newsItems(items, google) {
     return items.map((n) => {
@@ -396,15 +395,15 @@
       $("newsMeta").textContent = `'${r.keyword}' · 최근 7일`;
       if (r.notice) toast(r.notice);
       list.replaceChildren(...(r.items.length ? newsItems(r.items, false)
-        : [msgLi(r.reason || "최근 7일 동안 맞는 기사가 없어요. 다른 항목으로 찾아보세요.")]));
+        : [msgLi(r.reason || "최근 7일 동안 맞는 기사가 없어요. 다른 키워드로 찾아보세요.")]));
     } catch (err) {
       list.replaceChildren(msgLi("뉴스를 불러오지 못했어요: " + err.message));
     }
   }
-  // 최신 뉴스는 지금 고른 분야의 관심 항목으로 찾는다 (기본: 첫 분야의 첫 항목 — /home/news가 같은 순서로 고름)
+  // 최신 뉴스는 관심 키워드로 찾는다 (기본: 첫 키워드 — /home/news가 같은 순서로 고름)
   function drawInterests(active) {
     const box = $("interestChips"), items = activeItems();
-    if (!items.length) { box.textContent = "관심 분야를 추가하면 그 항목의 최신 뉴스를 보여 드려요."; return; }
+    if (!items.length) { box.textContent = "관심 키워드를 추가하면 그 키워드의 최신 뉴스를 보여 드려요."; return; }
     box.replaceChildren(...items.map((k) => {
       const chip = el("span", "ichip" + (k === active ? " on" : ""));
       const name = button(k, null, () => loadNews(k), "name");
@@ -415,43 +414,14 @@
   }
   $("newsMore").onclick = () => loadNews(newsKw);
 
-  // 분야 탭: 고른 분야의 이번 주 추천과 최신 뉴스
-  function drawTabs() {
-    const tabs = $("briefTabs");
-    if (!bMine.some((m) => m.field_id === bActive)) bActive = bMine.length ? bMine[0].field_id : null;
-    tabs.hidden = $("briefPanel").hidden = !bMine.length;
-    tabs.replaceChildren(...bMine.map((m) => {
-      const b = button(m.field_name || "분야", null, () => selectField(m.field_id), "tab");
-      b.id = "btab-" + m.field_id;
-      b.setAttribute("role", "tab");
-      b.setAttribute("aria-selected", String(m.field_id === bActive));
-      b.tabIndex = m.field_id === bActive ? 0 : -1;
-      return b;
-    }));
-    if (bActive) $("briefPanel").setAttribute("aria-labelledby", "btab-" + bActive);
-  }
-  $("briefTabs").addEventListener("keydown", (e) => { // 탭 목록: ←/→로 포커스가 있는 탭의 옆 탭으로
-    const i = bMine.findIndex((m) => "btab-" + m.field_id === e.target.id), d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-    if (!d || i < 0) return;
-    e.preventDefault();
-    selectField(bMine[(i + d + bMine.length) % bMine.length].field_id);
-    $("btab-" + bActive).focus();
-  });
-  function selectField(id) {
-    bActive = id;
-    drawTabs();
-    loadPicks();
-    loadNews(activeItems()[0] || "");
-  }
-
   async function loadPicks(week) {
     const list = $("pickList"), sel = $("briefWeek"), note = $("briefNotice");
     note.hidden = true;
     $("briefCounts").textContent = "";
-    if (!bActive) { list.replaceChildren(); return; }
+    if (!fid || !mine) { list.replaceChildren(); return; }
     list.replaceChildren(msgLi("불러오는 중…"));
     let r;
-    try { r = await api("/home/briefing?" + new URLSearchParams({ field_id: bActive, ...(week ? { base_date: week } : {}) })); }
+    try { r = await api("/home/briefing?" + new URLSearchParams({ field_id: fid, ...(week ? { base_date: week } : {}) })); }
     catch (err) { list.replaceChildren(msgLi("추천 소식을 불러오지 못했어요: " + err.message)); return; }
     sel.hidden = r.weeks.length < 2;
     sel.replaceChildren(...r.weeks.map((w) => Object.assign(el("option", null, w.slice(5).replace("-", "/") + " 주"), { value: w })));
@@ -459,8 +429,7 @@
     if (!b) { list.replaceChildren(msgLi("아직 받은 추천 소식이 없어요. 매주 브리핑이 만들어지면 여기에 보여요.")); return; }
     sel.value = b.base_date;
     if (b.notice) { // 이번 주 개인화를 건너뜀 (예: 동의어를 만들지 못함)
-      note.replaceChildren(el("span", null, `${b.notice}: 이번 주에는 추천을 고르지 못했어요. 관심 항목과 동의어를 확인해 주세요.`),
-        button("관심 분야 고치기", null, () => startEdit(bActive), "btn sm primary"));
+      note.replaceChildren(el("span", null, `${b.notice}: 이번 주에는 추천을 고르지 못했어요. 관심 키워드를 확인해 주세요.`));
       note.hidden = false;
       list.replaceChildren();
       return;
@@ -480,153 +449,70 @@
   }
   $("briefWeek").onchange = () => loadPicks($("briefWeek").value);
 
-  // 관심 분야 목록과 편집
-  function drawMine() {
-    const list = $("briefList");
-    $("briefAdd").hidden = !!bEdit || bMine.length >= MAX_FIELDS || !freeFields().length;
-    list.replaceChildren(...bMine.map((m, i) => {
-      const li = el("li", "brief-row");
-      if (bEdit && bEdit.field_id === m.field_id) { li.classList.add("editing"); li.append(editor()); return li; }
-      const head = el("div", "brief-row-h");
-      head.append(el("strong", null, m.field_name || "분야"), el("span", "home-sub", m.items.join(" · ")));
-      const btns = el("div", "btn-row");
-      const up = button("↑", `${m.field_name} 위로`, () => move(i, -1), "btn sm ghost icon");
-      const down = button("↓", `${m.field_name} 아래로`, () => move(i, 1), "btn sm ghost icon");
-      up.disabled = i === 0; down.disabled = i === bMine.length - 1;
-      up.dataset.move = `${m.field_id}:-1`; down.dataset.move = `${m.field_id}:1`;
-      btns.append(up, down, button("수정", `${m.field_name} 수정`, () => startEdit(m.field_id)),
-        button("삭제", `${m.field_name} 삭제`, () => removeField(m)));
-      li.append(head, btns);
+  // 관심 키워드 목록: 키워드마다 저장할 때 찾아 둔 비슷한 말(동의어)을 보여 준다
+  function drawKeywords() {
+    const items = activeItems(), full = items.length >= MAX_ITEMS;
+    $("kwInput").disabled = $("kwAdd").disabled = full || !fid;
+    $("kwInput").placeholder = full ? `관심 키워드는 ${MAX_ITEMS}개까지예요` : "관심 키워드를 적어 주세요 (예: 신입 개발자 채용)";
+    $("kwList").replaceChildren(...(items.length ? items.map((k) => {
+      const li = el("li", "brief-row"), head = el("div", "brief-row-h"), syn = (mine.synonyms || {})[k] || [];
+      head.append(el("strong", null, k), el("span", "home-sub", syn.length ? "비슷한 말: " + syn.join(" · ") : "비슷한 말은 다음 주 브리핑 때 채워져요"));
+      li.append(head, button("삭제", `${k} 삭제`, () => removeKeyword(k)));
       return li;
-    }));
-    if (!bMine.length && !bEdit) list.replaceChildren(el("li", "brief-empty", "아직 고른 분야가 없어요. 분야를 추가하면 매주 추천 소식과 최신 뉴스를 모아 드려요."));
-    $("briefNew").replaceChildren(...(bEdit && !bEdit.field_id ? [editor()] : []));
+    }) : [el("li", "brief-empty", "아직 관심 키워드가 없어요. 키워드를 추가하면 매주 추천 소식과 최신 뉴스를 모아 드려요.")]));
+    $("briefPanel").hidden = !items.length;
   }
-  function startEdit(fieldId) {
-    const m = bMine.find((x) => x.field_id === fieldId);
-    bEdit = m ? { field_id: fieldId, rows: m.items.map((i) => ({ name: i, syn: [...((m.synonyms || {})[i] || [])], auto: [...((m.synonyms_auto || {})[i] || [])] })) }
-      : { field_id: null, pick: (freeFields()[0] || {}).id, rows: [{ name: "", syn: [], auto: [] }, { name: "", syn: [], auto: [] }] };
-    $("briefMsg").textContent = "";
-    drawMine();
-    const first = document.querySelector(".brief-editor select, .brief-editor input");
-    if (first) { first.focus(); first.scrollIntoView({ block: "nearest" }); }
+  async function saveKeywords(items) {
+    const syn = Object.fromEntries(items.filter((k) => ((mine || {}).synonyms || {})[k]).map((k) => [k, mine.synonyms[k]]));
+    const rows = items.length
+      ? (await api("/home/briefing/interests/" + encodeURIComponent(fid), { method: "PUT", body: JSON.stringify({ items, synonyms: syn }) })).items
+      : (await api("/home/briefing/interests/" + encodeURIComponent(fid), { method: "DELETE" })).items;
+    mine = rows.find((m) => m.field_id === fid) || null;
+    drawKeywords();
+    loadPicks();
   }
-  function editor() {
-    const f = el("form", "plan-form brief-editor");
-    f.setAttribute("aria-label", bEdit.field_id ? "관심 분야 수정" : "관심 분야 추가");
-    if (!bEdit.field_id) {
-      const lab = el("label", null, "분야"), sel = el("select");
-      lab.htmlFor = sel.id = "briefField";
-      sel.append(...freeFields().map((x) => Object.assign(el("option", null, x.name), { value: x.id })));
-      sel.value = bEdit.pick || "";
-      sel.onchange = () => { bEdit.pick = sel.value; };
-      f.append(lab, sel);
-    }
-    bEdit.rows.forEach((r, i) => {
-      const box = el("div", "brief-item"), lab = el("label", null, `관심 항목 ${i + 1}`), inp = el("input");
-      lab.htmlFor = inp.id = "bItem" + i;
-      inp.value = r.name; inp.maxLength = 30; inp.autocomplete = "off";
-      inp.placeholder = ["예: 신입 개발자 채용", "예: 코딩테스트 준비", "예: AI 서비스 기획", "예: 해커톤·공모전"][i];
-      inp.oninput = () => { r.name = inp.value; };
-      const line = el("div", "brief-item-line");
-      line.append(inp);
-      if (bEdit.rows.length > MIN_ITEMS) line.append(button("빼기", `관심 항목 ${i + 1} 빼기`, () => { bEdit.rows.splice(i, 1); drawMine(); focusIn("bItem0"); }, "btn sm ghost"));
-      const chips = el("div", "ichips syn-chips");
-      chips.setAttribute("role", "group");
-      chips.setAttribute("aria-label", `관심 항목 ${i + 1}의 동의어`);
-      r.syn.forEach((t, j) => {
-        const auto = r.auto.includes(t), c = el("span", "ichip" + (auto ? " auto" : ""));
-        c.append(el("span", "name", t));
-        if (auto) c.append(Object.assign(el("span", "auto-tag", "자동"), { title: "주간 브리핑이 자동으로 만든 말이에요. 맞지 않으면 지우거나 고쳐 주세요" }));
-        c.append(button("×", `동의어 ${t} 지우기`, () => { r.syn.splice(j, 1); r.auto = r.auto.filter((a) => a !== t); drawMine(); focusIn("bSyn" + i); }, "x"));
-        chips.append(c);
-      });
-      const add = el("input", "syn-input");
-      add.id = "bSyn" + i; add.maxLength = 30; add.autocomplete = "off"; add.disabled = r.syn.length >= MAX_SYN;
-      add.placeholder = add.disabled ? `동의어는 ${MAX_SYN}개까지` : "동의어 적고 Enter";
-      add.setAttribute("aria-label", `관심 항목 ${i + 1} 동의어 추가`);
-      add.onkeydown = (e) => {
-        if (e.key !== "Enter" || e.isComposing) return;
-        e.preventDefault();
-        const t = squash(add.value);
-        if (t && !r.syn.includes(t) && r.syn.length < MAX_SYN) { r.syn.push(t); drawMine(); focusIn("bSyn" + i); } else add.value = "";
-      };
-      chips.append(add);
-      box.append(lab, line, chips);
-      if (r.syn.length < 3) box.append(el("p", "home-sub syn-hint", "동의어가 3개보다 적으면 다음 주 브리핑 때 자동으로 채워져요."));
-      f.append(box);
-    });
-    if (bEdit.rows.length < MAX_ITEMS) f.append(button("+ 항목 추가", null, () => { bEdit.rows.push({ name: "", syn: [], auto: [] }); drawMine(); focusIn("bItem" + (bEdit.rows.length - 1)); }, "btn sm ghost"));
-    f.append(el("p", "home-sub", "관심 항목은 2~4개, 동의어는 기사 제목·요약에 그대로 나올 만한 짧은 말로 적어 주세요. 'AI', '생성형 AI'처럼 넓은 말은 관련 없는 소식까지 고르게 만들어요."));
-    const row = el("div", "btn-row"), save = el("button", "btn sm primary", "저장");
-    save.type = "submit";
-    row.append(save, button("취소", null, () => { bEdit = null; drawMine(); $("briefAdd").hidden || $("briefAdd").focus(); }));
-    const msg = el("p", "form-msg");
-    msg.id = "briefEditMsg"; msg.setAttribute("role", "status");
-    f.append(row, msg);
-    f.onsubmit = saveEdit;
-    return f;
-  }
-  const focusIn = (id) => { const x = $(id); if (x) x.focus(); };
-  async function saveEdit(e) {
+  $("kwForm").onsubmit = async (e) => {
     e.preventDefault();
-    const msg = $("briefEditMsg"), submit = e.target.querySelector("[type=submit]");
-    bEdit.rows.forEach((r, i) => { // Enter 없이 저장해도 적어 둔 동의어를 넣는다
-      const t = squash(($("bSyn" + i) || {}).value);
-      if (t && !r.syn.includes(t) && r.syn.length < MAX_SYN) r.syn.push(t);
-    });
-    const rows = bEdit.rows.map((r) => ({ ...r, name: squash(r.name) })).filter((r) => r.name);
-    const fid = bEdit.field_id || bEdit.pick;
+    const kw = squash($("kwInput").value), msg = $("briefMsg"), items = activeItems();
     msg.className = "form-msg err";
-    if (!fid) { msg.textContent = "분야를 골라 주세요."; return; }
-    if (rows.length < MIN_ITEMS) { msg.textContent = `관심 항목을 ${MIN_ITEMS}개 이상 적어 주세요.`; return; }
-    const body = { items: rows.map((r) => r.name), synonyms: Object.fromEntries(rows.filter((r) => r.syn.length).map((r) => [r.name, r.syn])) };
-    submit.disabled = true;
+    if (!kw) return;
+    if (items.includes(kw)) { msg.textContent = "이미 있는 키워드예요."; return; }
+    msg.className = "form-msg";
+    msg.textContent = "비슷한 말을 찾아서 저장하는 중이에요…";
+    $("kwAdd").disabled = true;
     try {
-      bMine = (await api("/home/briefing/interests/" + encodeURIComponent(fid), { method: "PUT", body: JSON.stringify(body) })).items;
+      await saveKeywords([...items, kw]);
     } catch (err) {
+      msg.className = "form-msg err";
       msg.textContent = "저장하지 못했어요: " + err.message;
-      submit.disabled = false;
+      $("kwAdd").disabled = false;
       return;
     }
-    const wasNew = !bEdit.field_id;
-    bEdit = null;
-    drawMine();
-    toast("관심 분야를 저장했어요");
-    if (wasNew || fid === bActive) selectField(fid); else drawTabs();
-  }
-  async function move(i, d) {
-    const order = bMine.map((m) => m.field_id), id = order[i];
-    [order[i], order[i + d]] = [order[i + d], order[i]];
-    try { bMine = (await api("/home/briefing/order", { method: "PUT", body: JSON.stringify({ field_ids: order }) })).items; }
-    catch (err) { toast("순서를 바꾸지 못했어요: " + err.message); return; }
-    drawMine();
-    drawTabs();
-    const again = document.querySelector(`[data-move="${id}:${d}"]:not(:disabled)`) || document.querySelector(`[data-move="${id}:${-d}"]`);
-    if (again) again.focus();
-  }
-  async function removeField(m) {
-    if (!confirm(`'${m.field_name}' 분야와 관심 항목을 지울까요?`)) return;
-    try { bMine = (await api("/home/briefing/interests/" + encodeURIComponent(m.field_id), { method: "DELETE" })).items; }
+    msg.textContent = "";
+    $("kwInput").value = "";
+    toast(`'${kw}'를 저장했어요`);
+    loadNews(kw);
+    if (!$("kwInput").disabled) $("kwInput").focus();
+  };
+  async function removeKeyword(k) {
+    try { await saveKeywords(activeItems().filter((x) => x !== k)); }
     catch (err) { toast("지우지 못했어요: " + err.message); return; }
-    drawMine();
-    if (m.field_id === bActive && bMine.length) selectField(bMine[0].field_id); else drawTabs();
-    $("briefAdd").hidden || $("briefAdd").focus();
+    if (newsShown === k || !activeItems().length) loadNews(""); else drawInterests(newsShown);
+    $("kwInput").focus();
   }
-  $("briefAdd").onclick = () => startEdit(null);
   async function loadBriefing() {
     const msg = $("briefMsg");
     msg.textContent = "";
     try {
-      [bFields, bMine] = await Promise.all([api("/home/briefing/fields"), api("/home/briefing/interests")].map((x) => x.then((r) => r.items)));
+      const [fields, rows] = await Promise.all([api("/home/briefing/fields"), api("/home/briefing/interests")].map((x) => x.then((r) => r.items)));
+      mine = rows[0] || null; // 예전 화면에서 분야를 여러 개 저장했어도 첫 분야만 보여 준다
+      fid = mine ? mine.field_id : (fields[0] || {}).id || null;
     } catch (err) {
-      bFields = []; bMine = [];
+      fid = mine = null;
       msg.className = "form-msg err";
-      msg.textContent = "관심 분야를 불러오지 못했어요: " + err.message;
+      msg.textContent = "관심 키워드를 불러오지 못했어요: " + err.message;
     }
-    bEdit = null;
-    drawMine();
-    drawTabs();
+    drawKeywords();
     loadPicks();
     drawInterests(newsShown);
   }
@@ -847,7 +733,7 @@
     go(location.hash.replace(/^#\/?/, "") || "home", false);
     loadMe();
     drawCalendar();
-    loadBriefing(); // 관심 분야·이번 주 추천. 최신 뉴스는 내 소식 페이지를 열 때 불러온다 (go 참고)
+    loadBriefing(); // 관심 키워드·이번 주 추천. 최신 뉴스는 내 소식 페이지를 열 때 불러온다 (go 참고)
     loadTelegram();
     const connected = await loadNotion();
     if (connected === false && !onboardSeen() && firstLoginNow) {

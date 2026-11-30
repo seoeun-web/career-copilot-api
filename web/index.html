@@ -150,21 +150,23 @@
       </div>
     </section>
 
-    <!-- 내 소식: 관심 분야(최대 3개) 하나로 이번 주 추천(주간 브리핑)과 최신 뉴스(네이버)를 함께. 주소는 예전 그대로 #/news -->
+    <!-- 내 소식: 관심 키워드(1~4개) 하나로 이번 주 추천(주간 브리핑)과 최신 뉴스(네이버)를 함께. 주소는 예전 그대로 #/news -->
     <section class="view" data-view="news" aria-labelledby="newsTitle" hidden>
       <div class="page-head"><div><div><h1 class="title" id="newsTitle">내 소식</h1>
-        <p class="lede">관심 분야와 항목을 적어 두면 매주 골라 드리는 추천 소식과 최신 뉴스를 함께 보여 드려요.</p></div></div></div>
+        <p class="lede">관심 키워드를 적어 두면 매주 골라 드리는 추천 소식과 최신 뉴스를 함께 보여 드려요.</p></div></div></div>
 
       <section class="block" aria-labelledby="briefHead">
-        <div class="block-head"><h2 id="briefHead">관심 분야</h2><span class="home-sub">최대 3개 · 위에 있을수록 먼저 보여요</span></div>
-        <ul id="briefList" class="brief-list"></ul>
-        <div id="briefNew"></div>
-        <button class="btn sm" type="button" id="briefAdd" hidden>+ 분야 추가</button>
+        <div class="block-head"><h2 id="briefHead">관심 키워드</h2><span class="home-sub">최대 4개 · 비슷한 말은 저장할 때 찾아 드려요</span></div>
+        <form id="kwForm" class="news-form">
+          <label class="sr-only" for="kwInput">관심 키워드</label>
+          <input id="kwInput" placeholder="관심 키워드를 적어 주세요 (예: 신입 개발자 채용)" maxlength="30" autocomplete="off">
+          <button class="btn sm primary" type="submit" id="kwAdd">추가</button>
+        </form>
         <p id="briefMsg" class="form-msg" role="status"></p>
+        <ul id="kwList" class="brief-list"></ul>
       </section>
 
-      <div class="tabs brief-tabs" role="tablist" aria-label="관심 분야" id="briefTabs" hidden></div>
-      <div class="brief-panel" id="briefPanel" role="tabpanel" aria-labelledby="briefTabs" hidden>
+      <div class="brief-panel" id="briefPanel" hidden>
         <section class="block" aria-labelledby="pickHead">
           <div class="block-head"><h2 id="pickHead">이번 주 추천</h2>
             <span class="news-head-r"><label class="sr-only" for="briefWeek">기준 주</label><select id="briefWeek" class="brief-week" hidden></select></span></div>
@@ -174,7 +176,7 @@
         </section>
         <section class="block home-news" aria-labelledby="newsHead">
           <div class="block-head"><h2 id="newsHead">최신 뉴스</h2><span class="news-head-r"><span class="home-sub" id="newsMeta"></span><button class="btn sm" type="button" id="newsMore">다른 뉴스</button></span></div>
-          <div class="ichips" id="interestChips" aria-label="뉴스로 볼 관심 항목"></div>
+          <div class="ichips" id="interestChips" aria-label="뉴스로 볼 관심 키워드"></div>
           <ul id="newsList" class="news-list" aria-live="polite"></ul>
         </section>
       </div>
@@ -205,7 +207,7 @@
         <div class="settings-list">
           <div class="setting">
             <div><div class="setting-t"><span class="dot" id="tgDot"></span> <span id="tgText">확인 중…</span></div>
-              <div class="setting-d">할 일에 알림 시각을 넣으면 그 시각에, 그리고 매일 아침 리포트(오늘 할 일·다가오는 일정·관심 항목 새 뉴스)를 텔레그램으로 보내 드려요.</div></div>
+              <div class="setting-d">할 일에 알림 시각을 넣으면 그 시각에, 그리고 매일 아침 리포트(오늘 할 일·다가오는 일정·관심 키워드 새 뉴스)를 텔레그램으로 보내 드려요.</div></div>
             <div class="btn-row">
               <a class="btn sm primary" id="tgConnect" target="_blank" rel="noopener" hidden>텔레그램 연결</a>
               <button class="btn sm" type="button" id="tgRefresh" hidden>연결 확인</button>
@@ -249,7 +251,7 @@
       <div class="section">
         <div class="section-head"><h2 class="section-title">회원 탈퇴</h2></div>
         <div class="settings-list">
-          <div class="setting"><div><div class="setting-t">계정 삭제</div><div class="setting-d">계정과 저장된 정보(관심 분야·항목, 받은 추천 소식, 설정, 노션 연결)가 모두 지워지고 되돌릴 수 없어요.</div></div><button class="btn sm danger" type="button" id="withdraw">회원 탈퇴</button></div>
+          <div class="setting"><div><div class="setting-t">계정 삭제</div><div class="setting-d">계정과 저장된 정보(관심 키워드, 받은 추천 소식, 설정, 노션 연결)가 모두 지워지고 되돌릴 수 없어요.</div></div><button class="btn sm danger" type="button" id="withdraw">회원 탈퇴</button></div>
         </div>
         <p class="auth-foot"><a href="/terms">이용약관</a> · <a href="/privacy">개인정보처리방침</a></p>
       </div>

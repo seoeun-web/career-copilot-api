@@ -111,7 +111,7 @@ def test_clean_items_and_synonyms(db):
             {"신입 개발자 채용": [" 신입 채용 ", "신입 채용", "신입 개발자 채용", ""], "빠진 항목": ["x"]}).json()["items"][0]
     assert r["items"] == ["신입 개발자 채용", "코딩테스트"]
     assert r["synonyms"] == {"신입 개발자 채용": ["신입 채용"]}  # 공백 정리·중복·항목 이름·빈 말·없는 항목 키 제거
-    for items, syn, word in ((["하나"], {}, "2~4개"), (["가", "나", "다", "라", "마"], {}, "2~4개"), (["가", "x" * 31], {}, "30자"),
+    for items, syn, word in ((["가", "나", "다", "라", "마"], {}, "1~4개"), (["가", "x" * 31], {}, "30자"),
                              (["가", "나"], {"가": [str(i) for i in range(7)]}, "6개"), (["가", "나"], {"가": ["y" * 31]}, "30자")):
         res = put(F1, items, syn)
         assert res.status_code == 422 and word in res.json()["detail"], (items, res.json())
@@ -128,6 +128,26 @@ def test_auto_marks_survive_only_untouched_terms(db):
     assert r["synonyms_auto"] == {"AI 서비스 기획": ["서비스 기획"]}
     r = put(F1, ["코딩테스트", "알고리즘"], {"코딩테스트": ["코테"]}).json()["items"][0]  # 항목을 빼면 동의어·자동 표시도 함께
     assert r["synonyms"] == {"코딩테스트": ["코테"]} and r["synonyms_auto"] == {}
+
+
+def test_save_fills_short_synonyms_with_auto_marks(db, monkeypatch):
+    """키워드 하나만 저장해도 되고, 동의어가 3개 미만인 항목만 만든 말로 채워 자동 표시 (항목 이름·겹치는 말·30자 초과는 건너뜀)."""
+    asked = []
+    monkeypatch.setattr(B, "ask_synonyms", lambda u, items: asked.append(items) or {
+        "간호사 채용": ["간호직 채용", "간호사 모집", "간호사 채용", "코테", "z" * 31, "병원 채용", "신규 간호사", "간호 인력", "x", "y"]})
+    r = put(F1, ["간호사 채용"]).json()["items"][0]
+    assert asked == [["간호사 채용"]]
+    assert r["synonyms"]["간호사 채용"] == ["간호직 채용", "간호사 모집", "코테", "병원 채용", "신규 간호사", "간호 인력"]
+    assert r["synonyms_auto"] == r["synonyms"]
+    r = put(F1, ["간호사 채용", "코딩테스트"], {"간호사 채용": r["synonyms"]["간호사 채용"]}).json()["items"][0]
+    assert asked[-1] == ["코딩테스트"]  # 이미 채운 항목은 다시 묻지 않음
+    assert "코테" not in (r["synonyms"].get("코딩테스트") or [])  # 다른 항목이 쓰는 말
+    assert r["synonyms_auto"]["간호사 채용"] == r["synonyms"]["간호사 채용"]  # 남긴 자동 말은 자동 그대로
+
+
+def test_ask_synonyms_without_dify_is_empty(monkeypatch):
+    monkeypatch.delenv("DIFY_API_BASE", raising=False)
+    assert B.ask_synonyms(A, ["간호사 채용"]) == {}
 
 
 def test_reorder_in_one_upsert(db):
