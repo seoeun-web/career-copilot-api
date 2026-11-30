@@ -19,7 +19,7 @@ c = TestClient(app)
 class FakeDB:
     """PostgREST 흉내: table?col=eq.x&col=is.null&col=lte.t&col=lt.t, POST(on_conflict 병합), PATCH, DELETE."""
     def __init__(self):
-        self.t = {"telegram_links": [], "reminders": [], "user_keywords": [], "user_settings": []}
+        self.t = {"telegram_links": [], "reminders": [], "user_keywords": [], "user_settings": [], "user_interests": []}
         self.next_id = 1
 
     def _match(self, row, filters):
@@ -213,6 +213,20 @@ def test_one_line_summary_from_dify_or_excerpt(monkeypatch):
     assert notify._one_line_summaries(U2, ARTS) == ["올해 하반기 데이터 직무 채용이 늘었다", ""]
     monkeypatch.setattr(notify.httpx, "post", lambda url, **kw: (_ for _ in ()).throw(notify.httpx.ConnectError("down")))
     assert notify._one_line_summaries(U2, ARTS)[0] == "올해 하반기 데이터 직무 채용이 늘었다"
+
+
+def test_morning_news_keywords_from_briefing_interests(env):
+    """브리핑 관심 항목을 분야 순서대로 번갈아 3개. 없으면 예전 뉴스 키워드, 그것도 없으면 '취업'."""
+    db, _ = env
+    assert notify.news_keywords(UID) == ["취업"]
+    db.t["user_keywords"].append({"user_id": UID, "keyword": "예전 키워드"})
+    assert notify.news_keywords(UID) == ["예전 키워드"]
+    db.t["user_interests"] += [{"user_id": UID, "position": 2, "items": ["간호사 국가고시", "병원 채용"]},
+                               {"user_id": UID, "position": 1, "items": ["신입 개발자 채용", "코딩테스트", "AI 서비스 기획"]},
+                               {"user_id": "someone-else", "position": 1, "items": ["남의 항목", "x"]}]
+    assert notify.news_keywords(UID) == ["신입 개발자 채용", "간호사 국가고시", "코딩테스트"]
+    db.t["user_interests"] = [{"user_id": UID, "position": 1, "items": ["하나", "둘"]}]
+    assert notify.news_keywords(UID) == ["하나", "둘"]
 
 
 def test_morning_report_survives_failures(env, monkeypatch):

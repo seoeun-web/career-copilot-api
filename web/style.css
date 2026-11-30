@@ -98,6 +98,40 @@
 .news-list .news-empty { grid-column: 1 / -1; color: var(--muted); font-size: 14px; border: 0; }
 @media (max-width: 900px) { .news-list { grid-template-columns: 1fr; } .cal-day { min-height: 44px; } .cal-ev { font-size: 11px; } }
 
+/* 내 소식: 관심 분야 목록·편집 / 분야 탭 / 이번 주 추천 | 최신 뉴스 */
+.brief-list { list-style: none; margin: 4px 0 10px; padding: 0; }
+.brief-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.brief-row.editing { display: block; }
+.brief-row-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.brief-row .btn-row { display: flex; gap: 4px; flex-wrap: wrap; }
+.brief-empty { padding: 10px 0; font-size: 14px; color: var(--muted); }
+.brief-editor { gap: 12px; margin: 4px 0 10px; max-width: 640px; }
+.brief-editor select, .brief-week { font: inherit; font-size: 14px; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--surface); color: var(--text); }
+.brief-editor select { justify-self: start; min-width: 200px; }
+.brief-item { display: grid; gap: 6px; }
+.brief-item-line { display: flex; gap: 6px; }
+.brief-item-line input { flex: 1; }
+.syn-chips { margin: 0; align-items: center; }
+.syn-chips .ichip .name { padding: 4px 4px 4px 12px; font-size: 13px; color: var(--text); }
+.ichip .auto-tag { margin-right: 2px; padding: 1px 6px; border-radius: 999px; font-size: 11px; background: var(--accent-soft); color: var(--accent); }
+.plan-form .syn-input { flex: 1 1 160px; padding: 4px 10px; border-radius: 999px; font-size: 13px; }
+.syn-hint { margin: 0; }
+.brief-editor .btn-row { display: flex; gap: 6px; }
+.brief-tabs { margin-top: 28px; }
+.brief-panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; align-items: start; }
+.brief-panel .home-news { margin-top: 0; }
+.brief-panel .news-list { grid-template-columns: 1fr; }
+.brief-counts { margin: 6px 0 0; }
+.pick-list { list-style: none; margin: 0; padding: 0; }
+.pick-list li { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.pick-list a { color: var(--text); font-weight: 600; text-decoration: none; font-size: 14.5px; }
+.pick-list a:hover { color: var(--accent); text-decoration: underline; }
+.pick-list .news-m { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.pick-list .news-s { font-size: 13px; color: var(--text-2); margin-top: 4px; }
+.pick-list .pick-act { font-size: 13px; color: var(--accent); margin-top: 4px; }
+.pick-list .news-empty { color: var(--muted); font-size: 14px; border: 0; }
+@media (max-width: 900px) { .brief-panel { grid-template-columns: 1fr; } }
+
 /* 에이전트 답변 마크다운 (base.css의 .bubble.md 위에 링크·표·코드·인용만 보탬) */
 .bubble.md a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; word-break: break-all; }
 .bubble.md a:hover { color: var(--accent-hover); }

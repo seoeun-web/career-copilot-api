@@ -17,6 +17,7 @@ import struct
 import time
 import uuid
 from datetime import date, datetime, timedelta
+from itertools import zip_longest
 
 import httpx
 
@@ -162,7 +163,20 @@ def delete_reminder(user: User, rid: int) -> None:
 
 
 # ---------- 매일 아침 리포트 ----------
-NEWS_PER_KEYWORD, NEWS_KEYWORDS = 3, 3  # 앞의 키워드 3개, 키워드마다 3건 (한 줄 요약과 함께)
+NEWS_PER_KEYWORD, NEWS_KEYWORDS = 3, 3  # 검색어 3개, 검색어마다 3건 (한 줄 요약과 함께)
+
+
+def news_keywords(user_id: str) -> list[str]:
+    """아침 뉴스 검색어: 브리핑 관심 항목을 분야 순서(position)대로 번갈아 3개 (분야마다 하나씩은 들어가게).
+    없으면 예전 뉴스 키워드(user_keywords), 그것도 없으면 '취업'."""
+    rows = sorted(nc._db("GET", f"user_interests?user_id=eq.{user_id}&select=items,position&order=position.asc") or [],
+                  key=lambda r: r.get("position") or 1)
+    picked = list(dict.fromkeys(i for col in zip_longest(*(r["items"] for r in rows)) for i in col if i))[:NEWS_KEYWORDS]
+    if picked:
+        return picked
+    # shortcut: user_keywords 정리(홈페이지 7번) 전까지만 쓰는 예전 경로
+    old = nc._db("GET", f"user_keywords?user_id=eq.{user_id}&select=keyword&order=created_at.asc&limit={NEWS_KEYWORDS}") or []
+    return [r["keyword"] for r in old] or ["취업"]
 
 
 def morning_report(user_id: str, today: date) -> str:
@@ -242,7 +256,7 @@ def morning_report(user_id: str, today: date) -> str:
             lines.append("\n📝 시험 일정: 노션에서 불러오지 못했어요")
 
     try:
-        kws = [r["keyword"] for r in nc._db("GET", f"user_keywords?user_id=eq.{user_id}&select=keyword&order=created_at.asc&limit={NEWS_KEYWORDS}") or []] or ["취업"]
+        kws = news_keywords(user_id)
         groups, seen, failed = [], set(), 0
         for kw in kws:  # 키워드마다 3건, 앞 키워드에서 이미 고른 기사는 건너뛴다
             try:
