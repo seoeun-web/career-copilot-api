@@ -85,7 +85,8 @@ def _b64(b: bytes) -> str:
 
 def make_agent_token(user: User, now: float | None = None) -> tuple[str, int]:
     exp = int((now or time.time()) + AGENT_TOKEN_TTL)
-    body = _b64(json.dumps({"uid": user.id, "email": user.email, "exp": exp}, separators=(",", ":")).encode())
+    # 이메일은 넣지 않는다: 토큰이 Dify 로그(tool_call_input)에 남고, 가운데를 디코딩하면 누구나 읽을 수 있다
+    body = _b64(json.dumps({"uid": user.id, "exp": exp}, separators=(",", ":")).encode())
     sig = _b64(hmac.new(_env("AGENT_TOKEN_SECRET").encode(), body.encode(), hashlib.sha256).digest())
     return f"{body}.{sig}", exp
 
@@ -103,7 +104,7 @@ def verify_agent_token(token: str, now: float | None = None) -> User:
         raise UserError(401, "X-Agent-Token이 올바르지 않음")
     if d["exp"] < (now or time.time()):
         raise UserError(401, "X-Agent-Token이 만료됨. 홈페이지 채팅을 새로 열면 새 토큰이 발급됨")
-    return User(d["uid"], d.get("email") or "", None)
+    return User(d["uid"], "", None)  # 예전 토큰(email 포함, 최대 1시간)도 통과하되 이메일은 쓰지 않음
 
 
 # ---------- DB (PostgREST) ----------

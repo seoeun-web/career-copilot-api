@@ -176,3 +176,11 @@ def test_home_means_first_created_top_level_page(monkeypatch):
     pages.clear()
     r = c.post("/notion/note", headers=K, json={"agent_token": tok("uid-a"), "title": "t", "content": "x", "parent_page_id": "home"}).json()
     assert r["status"] == "no_access" and "허용한 페이지가 없어요" in r["reason"]
+
+def test_agent_token_carries_no_email():
+    """토큰은 Dify 로그에 남으므로 디코딩해도 사용자 번호와 만료 시각만 보여야 한다."""
+    import base64, json
+    t = users.make_agent_token(users.User("uid-a", "someone@example.invalid", None))[0]
+    body = json.loads(base64.urlsafe_b64decode(t.split(".")[0] + "=="))
+    assert set(body) == {"uid", "exp"} and "example" not in t
+    assert users.verify_agent_token(t).id == "uid-a"
