@@ -117,7 +117,7 @@
 .plan-form .syn-input { flex: 1 1 160px; padding: 4px 10px; border-radius: 999px; font-size: 13px; }
 .syn-hint { margin: 0; }
 .brief-editor .btn-row { display: flex; gap: 6px; }
-.brief-tabs { margin-top: 28px; }
+.brief-tabs { margin-top: 12px; }
 .brief-panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; align-items: start; }
 .brief-panel .home-news { margin-top: 0; }
 .brief-panel .news-list { grid-template-columns: 1fr; }

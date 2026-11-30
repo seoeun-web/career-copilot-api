@@ -286,6 +286,7 @@
       const li = document.createElement("li"); li.className = "home-sub"; li.textContent = "아직 할 일이 없어요. 위에 적으면 노션 캘린더에 저장돼요."; rows.push(li);
     }
     list.replaceChildren(...rows);
+    list.closest("section").hidden = !rows.length; // 노션 연결 전에는 빈 제목만 남지 않게
     drawCalendar();
   }
   async function loadTodos() {
