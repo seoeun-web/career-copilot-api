@@ -429,12 +429,12 @@
     mine = rows.find((m) => m.field_id === fid) || null;
     drawKeywords();
   }
-  $("kwForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const kw = squash($("kwInput").value), msg = $("briefMsg"), items = activeItems();
+  async function addKeyword(kw) {
+    const msg = $("briefMsg"), items = activeItems();
     msg.className = "form-msg err";
-    if (!kw) return;
-    if (items.includes(kw)) { msg.textContent = "이미 있는 키워드예요."; return; }
+    if (!kw) return false;
+    if (items.includes(kw)) { msg.textContent = "이미 있는 키워드예요."; return false; }
+    if (items.length >= MAX_ITEMS) { msg.textContent = `관심 키워드는 ${MAX_ITEMS}개까지예요. 칩의 ×로 하나를 지운 뒤 추가해 주세요.`; return false; }
     msg.className = "form-msg";
     msg.textContent = "저장하는 중이에요…";
     $("kwAdd").disabled = true;
@@ -444,18 +444,41 @@
       msg.className = "form-msg err";
       msg.textContent = "저장하지 못했어요: " + err.message;
       $("kwAdd").disabled = false;
-      return;
+      return false;
     }
     msg.textContent = "";
-    $("kwInput").value = "";
     toast(`'${kw}'를 저장했어요`);
     loadNews(kw);
-    if (!$("kwInput").disabled) $("kwInput").focus();
+    drawSuggest();
+    return true;
+  }
+  $("kwForm").onsubmit = async (e) => {
+    e.preventDefault();
+    if (await addKeyword(squash($("kwInput").value))) {
+      $("kwInput").value = "";
+      if (!$("kwInput").disabled) $("kwInput").focus();
+    }
   };
+  // 노션 기록에서 추천: 진로와 관련된 검색 키워드 (서버가 노션을 읽어 Dify로 만듦, 하루 캐시). 누르면 관심 키워드로 저장
+  let suggested = [];
+  function drawSuggest() {
+    const box = $("kwSuggest"), items = activeItems(), list = suggested.filter((w) => !items.includes(w));
+    box.hidden = !list.length;
+    box.replaceChildren(el("span", "home-sub", "노션 기록에서 추천"), ...list.map((w) => {
+      const chip = el("span", "ichip");
+      chip.append(button("+ " + w, `추천 키워드 '${w}' 추가`, () => addKeyword(w), "name"));
+      return chip;
+    }));
+  }
+  async function loadSuggest() {
+    try { suggested = (await api("/home/briefing/suggest")).items || []; } catch (err) { suggested = []; }
+    drawSuggest();
+  }
   async function removeKeyword(k) {
     try { await saveKeywords(activeItems().filter((x) => x !== k)); }
     catch (err) { toast("지우지 못했어요: " + err.message); return; }
     if (newsShown === k || !activeItems().length) loadNews("");
+    drawSuggest();
     $("kwInput").focus();
   }
   async function loadBriefing() {
@@ -471,6 +494,7 @@
       msg.textContent = "관심 키워드를 불러오지 못했어요: " + err.message;
     }
     drawKeywords();
+    loadSuggest(); // 노션을 읽고 Dify를 불러 몇 초 걸린다: 키워드·뉴스를 먼저 보여 주고 나중에 채운다
   }
 
   // ---------- 설정: 계정 ----------

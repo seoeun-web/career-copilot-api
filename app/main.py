@@ -1313,6 +1313,14 @@ def briefing_order(body: BriefingOrderIn, user=Depends(_login_user)):
     return {"items": _notion(B.reorder, user, [str(f) for f in body.field_ids])}
 
 
+@app.get("/home/briefing/suggest", include_in_schema=False)
+def briefing_suggest(user=Depends(_login_user)):
+    """노션 기록에서 진로 관련 추천 키워드 (이미 저장한 키워드는 뺌). 노션 미연결이면 빈 목록."""
+    from app import briefing as B
+    mine = [i for r in _notion(B.interests, user) for i in r.get("items") or []]
+    return B.suggest_keywords(user, mine)
+
+
 @app.get("/home/briefing", include_in_schema=False)
 def briefing_week(field_id: UUID, base_date: date | None = None, user=Depends(_login_user)):
     """분야 하나의 이번 주 추천 (base_date를 주면 그 주). weeks는 받은 주 목록 (최근 순)."""

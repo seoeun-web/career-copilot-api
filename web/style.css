@@ -100,6 +100,7 @@
 
 /* 내 소식: 관심 키워드 입력 / 최신 뉴스 (키워드 칩·× 삭제) */
 .brief-panel { margin-top: 12px; }
+.kw-suggest { margin: 10px 0 0; align-items: center; }
 .brief-panel .home-news { margin-top: 0; }
 
 /* 에이전트 답변 마크다운 (base.css의 .bubble.md 위에 링크·표·코드·인용만 보탬) */

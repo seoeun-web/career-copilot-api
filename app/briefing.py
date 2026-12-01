@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from datetime import datetime, timedelta
 
 import httpx
@@ -69,26 +70,78 @@ def keep_auto(syn: dict, prev_auto: dict) -> dict:
     return {i: terms for i, terms in auto.items() if terms}
 
 
+def _ask_dify(user: User, query: str, timeout: float = 60) -> str | None:
+    """Dify 에이전트에 한 번 묻고 답 문자열. Dify가 없거나 실패하면 None (부르는 쪽이 대신할 동작을 정한다)."""
+    base, key = os.environ.get("DIFY_API_BASE", "").rstrip("/"), os.environ.get("DIFY_API_KEY", "")
+    if not base or not key:
+        return None
+    try:
+        r = httpx.post(f"{base}/chat-messages", timeout=timeout, headers={"Authorization": f"Bearer {key}"},
+                       json={"query": query, "inputs": {"agent_token": users.make_agent_token(user)[0]},
+                             "response_mode": "blocking", "user": user.id})
+        r.raise_for_status()
+        return r.json().get("answer", "")
+    except Exception:
+        return None
+
+
+def _json_in(answer: str | None, open_: str, close: str):
+    """답에서 처음 open_부터 마지막 close까지를 JSON으로. 없거나 깨졌으면 None."""
+    try:
+        return json.loads(answer[answer.index(open_): answer.rindex(close) + 1])
+    except Exception:
+        return None
+
+
 def ask_synonyms(user: User, items: list[str]) -> dict:
     """항목마다 기사 제목·요약에 나올 동의어를 Dify 에이전트에 한 번에 묻는다. Dify가 없거나 답이 형식에 안 맞으면 {}
     (그러면 동의어 없이 저장되고, 주간 개인화가 다시 채운다)."""
-    base, key = os.environ.get("DIFY_API_BASE", "").rstrip("/"), os.environ.get("DIFY_API_KEY", "")
-    if not items or not base or not key:
+    if not items:
         return {}
     query = ("도구를 쓰지 말고 답해. 아래 관심 키워드마다, 뉴스 기사·채용 공고의 제목이나 요약에 그 키워드를 가리킬 때 실제로 쓰이는 "
              "한국어·영어 표현이나 약어를 3~6개 만들어. 키워드 자체, 더 넓은 상위 분야의 말, 회사·제품·사람 이름, 다른 키워드와 겹치는 말은 빼. "
              "각 표현은 30자 이내. 다른 말 없이 JSON 객체 하나로만 답해: {\"키워드\": [\"표현\", ...]}\n\n"
              + json.dumps(items, ensure_ascii=False))
-    try:
-        r = httpx.post(f"{base}/chat-messages", timeout=60, headers={"Authorization": f"Bearer {key}"},
-                       json={"query": query, "inputs": {"agent_token": users.make_agent_token(user)[0]},
-                             "response_mode": "blocking", "user": user.id})
-        r.raise_for_status()
-        answer = r.json().get("answer", "")
-        got = json.loads(answer[answer.index("{"): answer.rindex("}") + 1])
-    except Exception:
-        return {}
+    got = _json_in(_ask_dify(user, query), "{", "}")
     return {i: got[i] for i in items if isinstance(got, dict) and isinstance(got.get(i), list)}
+
+
+# ---------- 노션 기록 기반 추천 키워드 ----------
+SUGGEST_MAX, SUGGEST_TTL = 6, 24 * 3600
+_suggest_cache: dict[str, tuple[float, list[str]]] = {}  # 사용자별 하루 (서버가 다시 뜨면 비워짐)
+SUGGEST_PROMPT = ("도구를 쓰지 말고 답해. 아래는 사용자의 노션 기록이다. 이 사용자의 진로 목표와 관련해 최신 뉴스와 연구 논문을 찾기 좋은 "
+                  f"검색 키워드를 {SUGGEST_MAX}개 만들어. 각 키워드는 2~15자 한국어로, 기사·논문 제목에 실제로 나올 말"
+                  "(직무명, 치료·상담 기법, 사례, 제도, 자격, 대학원 과정 등)로 쓴다. 너무 넓은 말(예: 심리, 상담, 취업, 진로)과 "
+                  "개인 정보(이름, 학교명, 나이, 지역)는 쓰지 마. 다른 말 없이 JSON 문자열 배열 하나로만 답해.\n\n")
+
+
+def suggest_keywords(user: User, mine: list[str]) -> dict:
+    """노션 기록을 읽어 Dify로 진로 관련 검색 키워드를 만든다. 노션 미연결·기록 없음·Dify 실패면 빈 목록과 이유.
+    이미 저장한 키워드(mine)는 뺀다."""
+    from app import notion_connect as nc, notion_profile as npf
+    now = time.time()
+    hit = _suggest_cache.get(user.id)
+    if hit and hit[0] > now:
+        words = hit[1]
+    else:
+        try:
+            token = nc.token_for(user)
+        except UserError:
+            return {"items": [], "reason": "노션이 연결되지 않았어요"}
+        try:
+            prof = npf.collect(token, "목표 직무 전공 관심 진로 경험")
+        except Exception:
+            return {"items": [], "reason": "노션 기록을 읽지 못했어요"}
+        text = "\n\n".join(f"[{i.get('title')}]\n{i.get('content') or ''}" for i in prof.get("items") or [])[:4000]
+        if not text.strip():
+            return {"items": [], "reason": "노션에 읽을 기록이 없어요"}
+        got = _json_in(_ask_dify(user, SUGGEST_PROMPT + text, timeout=45), "[", "]")
+        if not isinstance(got, list):
+            return {"items": [], "reason": "추천 키워드를 만들지 못했어요"}
+        words = list(dict.fromkeys(w for w in map(_clean, got) if 2 <= len(w) <= MAX_CHARS))[:SUGGEST_MAX]
+        _suggest_cache[user.id] = (now + SUGGEST_TTL, words)
+    taken = {m.casefold() for m in mine}
+    return {"items": [w for w in words if w.casefold() not in taken], "reason": None}
 
 
 def fill_synonyms(user: User, items: list[str], syn: dict, auto: dict) -> None:

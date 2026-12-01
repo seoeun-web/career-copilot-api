@@ -200,3 +200,32 @@ def test_news_default_keyword_is_first_briefing_item(db, monkeypatch):
     c.get("/home/news", headers=H)
     c.get("/home/news", headers=H, params={"keyword": "병원 채용"})
     assert seen == ["예전 키워드", "신입 개발자 채용", "병원 채용"]
+
+
+def test_suggest_keywords_from_notion(db, monkeypatch):
+    """노션 기록 → Dify 추천 키워드: 넓은 말·중복·길이 정리는 모델 몫이고 서버는 길이·중복·이미 저장한 키워드를 거른다. 하루 캐시."""
+    from app import notion_connect as nc, notion_profile as npf
+    B._suggest_cache.clear()
+    asked = []
+    monkeypatch.setattr(nc, "token_for", lambda u: "ntok")
+    monkeypatch.setattr(npf, "collect", lambda tok, focus: {"items": [{"title": "자기 소개", "content": "목표 직무: 청소년상담사\n심리학과"}]})
+    monkeypatch.setattr(B, "_ask_dify", lambda u, q, timeout=60: ("노션 기록" in q and asked.append(q)) or
+                        '추천: ["인지행동치료", "놀이치료 사례", "인지행동치료", "x", "청소년 상담 효과", "' + "가" * 31 + '"]')
+    put(F1, ["놀이치료 사례"])
+    r = c.get("/home/briefing/suggest", headers=H).json()
+    assert r["items"] == ["인지행동치료", "청소년 상담 효과"]  # 이미 저장한 키워드·한 글자·31자·중복은 뺌
+    assert "목표 직무: 청소년상담사" in asked[0] and "개인 정보" in asked[0]
+    c.get("/home/briefing/suggest", headers=H)
+    assert len(asked) == 1  # 하루 캐시
+
+
+def test_suggest_keywords_without_notion_or_dify(db, monkeypatch):
+    from app import notion_connect as nc, notion_profile as npf
+    B._suggest_cache.clear()
+    monkeypatch.setattr(nc, "token_for", lambda u: (_ for _ in ()).throw(users.UserError(409, "x")))
+    assert c.get("/home/briefing/suggest", headers=H).json() == {"items": [], "reason": "노션이 연결되지 않았어요"}
+    monkeypatch.setattr(nc, "token_for", lambda u: "ntok")
+    monkeypatch.setattr(npf, "collect", lambda tok, focus: {"items": [{"title": "t", "content": "목표 직무: x"}]})
+    monkeypatch.setattr(B, "_ask_dify", lambda u, q, timeout=60: None)
+    assert c.get("/home/briefing/suggest", headers=H).json()["items"] == []
+    assert B._suggest_cache == {}  # 실패는 캐시하지 않음 (다음에 다시 시도)
