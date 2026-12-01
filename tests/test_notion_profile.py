@@ -5,8 +5,10 @@ from app import notion_profile as npf
 from app import notion_templates as nt
 
 
-def _page(pid, title, edited, parent="page_id"):
-    return {"id": pid, "url": f"https://notion.so/{pid}", "last_edited_time": edited, "parent": {"type": parent},
+def _page(pid, title, edited, parent="workspace", parent_id=None, by="person-1"):
+    par = {"type": parent, **({parent: parent_id} if parent_id else {})}
+    return {"id": pid, "url": f"https://notion.so/{pid}", "last_edited_time": edited, "parent": par,
+            "created_by": {"object": "user", "id": by},
             "properties": {"title": {"type": "title", "title": [{"plain_text": title}]}}}
 
 
@@ -16,7 +18,7 @@ def _txt(bid, kind, text, children=False):
 
 PAGES = [_page("p-other", "장보기 목록", "2026-11-30T00:00:00Z"),
          _page("p-prof", "My Profile", "2026-10-01T00:00:00Z"),
-         _page("p-intro", "자기 소개", "2026-09-01T00:00:00Z"),
+         _page("p-intro", "자기 소개", "2026-09-01T00:00:00Z", parent="page_id", parent_id="p-prof"),
          _page("r-1", "일정 행", "2026-11-30T00:00:00Z", parent="data_source_id")]
 BLOCKS = {
     "p-prof": [_txt("h", "heading_2", "활동"), _txt("t1", "toggle", "봉사", children=True),
@@ -37,6 +39,14 @@ def calls(monkeypatch):
         seen.append((token, method, path.split("?")[0]))
         if path == "/search":
             return {"results": PAGES}
+        if path == "/blocks/col-1":  # 컬럼 안 페이지의 상위 블록 → My Profile
+            return {"parent": {"type": "page_id", "page_id": "p-prof"}}
+        if path.startswith("/pages/"):
+            pid = path.split("/")[2]
+            found = next((p for p in PAGES if p["id"] == pid), None)
+            if not found:
+                raise nt.NotionError(404, "object_not_found", "x")
+            return found
         if path == "/databases/db1":
             return {"data_sources": [{"id": "ds1"}]}
         if path == "/data_sources/ds1/query":
@@ -104,6 +114,46 @@ def test_no_allowed_pages(monkeypatch):
     assert r["read"] == 0 and "허용된 페이지가 없습니다" in r["reason"]
 
 
+def test_record_page_scopes_to_subtree(calls):
+    PAGES.append(_page("p-col", "활동 상세", "2026-11-29T00:00:00Z", parent="block_id", parent_id="col-1"))
+    try:
+        r = npf.collect("ntn_A", root_id="pprof")  # 하이픈 없는 id도 같은 페이지
+        # 지정한 My Profile이 맨 앞, 그 하위(자기 소개, 컬럼 안 활동 상세)만. 장보기 목록은 빠진다
+        assert [i["title"] for i in r["items"]] == ["My Profile", "자기 소개", "활동 상세"]
+        assert r["record_page_set"] and "「My Profile」" in r["reason"]
+    finally:
+        PAGES.pop()
+
+
+def test_missing_record_page_falls_back(calls):
+    r = npf.collect("ntn_A", root_id="gone")
+    assert r["read"] == 3 and not r["record_page_set"] and "다시 지정" in r["reason"]
+
+
+def test_agent_made_pages_excluded_without_record_page(calls):
+    PAGES.append(_page("p-note", "SQL JOIN 정리", "2026-11-30T00:00:00Z", by="bot-9"))
+    try:
+        r = npf.collect("ntn_A", bot_id="bot-9")
+        assert "SQL JOIN 정리" not in [i["title"] for i in r["items"]]
+        assert "에이전트가 만든 페이지 1개" in r["reason"] and "notion_profile_page_set" in r["reason"]
+        # 지정한 기록 페이지 아래에 있으면 사용자가 둔 것이라 그대로 읽는다
+        PAGES[-1]["parent"] = {"type": "page_id", "page_id": "p-prof"}
+        r = npf.collect("ntn_A", root_id="p-prof", bot_id="bot-9")
+        assert "SQL JOIN 정리" in [i["title"] for i in r["items"]]
+    finally:
+        PAGES.pop()
+
+
+def test_page_info(calls):
+    assert npf.page_info("ntn_A", "p-prof")["page"]["title"] == "My Profile"
+    PAGES.append(_page("r-2", "행", "2026-01-01T00:00:00Z", parent="data_source_id", parent_id="ds"))
+    try:
+        with pytest.raises(nt.InputError):
+            npf.page_info("ntn_A", "r-2")
+    finally:
+        PAGES.pop()
+
+
 # ---- 서버 도구 (/notion/context, /notion/pages 안내 문구) ----
 def _client(monkeypatch):
     from fastapi.testclient import TestClient
@@ -113,6 +163,7 @@ def _client(monkeypatch):
     monkeypatch.setenv("SERVER_API_KEY", "server-key")
     monkeypatch.setenv("AGENT_TOKEN_SECRET", "s" * 40)
     monkeypatch.setattr(nc, "token_for", lambda user: {"uid-a": "ntn_A"}[user.id])
+    monkeypatch.setattr(nc, "profile_settings", lambda user: {})
     return TestClient(app), users.make_agent_token(users.User("uid-a", "", None))[0]
 
 
@@ -120,12 +171,12 @@ def test_context_endpoint(calls, monkeypatch):
     c, tok = _client(monkeypatch)
     K = {"X-API-Key": "server-key"}
     r = c.get("/notion/context", headers=K, params={"agent_token": tok, "page_ids": "p-intro, p-prof"}).json()
-    assert r["status"] == "ok" and r["read"] == 2 and r["reason"].startswith("허용된 페이지 3개 중 2개")
+    assert r["status"] == "ok" and r["read"] == 2 and r["reason"].startswith("기록 후보 페이지 3개 중 2개")
     r = c.get("/notion/context", headers=K, params={"agent_token": tok, "page_ids": "nope"}).json()
     assert r["status"] == "invalid"
     spec = c.get("/openapi.json").json()
     ops = {op["operationId"] for item in spec["paths"].values() for op in item.values()}
-    assert "notion_user_context" in ops
+    assert {"notion_user_context", "notion_profile_page_get", "notion_profile_page_set"} <= ops
 
 
 def test_pages_empty_query_reason_explains_title_match(monkeypatch):
@@ -136,3 +187,37 @@ def test_pages_empty_query_reason_explains_title_match(monkeypatch):
     assert "제목 글자만" in r["reason"] and "notion_user_context" in r["reason"] and "하나도 허용하지" not in r["reason"]
     r = c.get("/notion/pages", headers=K, params={"agent_token": tok}).json()
     assert "하나도 허용하지" in r["reason"]
+
+
+def test_profile_page_tools(calls, monkeypatch):
+    from app import notion_connect as nc
+    c, tok = _client(monkeypatch)
+    saved = {"pid": None}
+    monkeypatch.setattr(nc, "profile_settings", lambda user: {"profile_page_id": saved["pid"], "bot_id": "bot-9"})
+    monkeypatch.setattr(nc, "set_profile_page", lambda user, pid: saved.__setitem__("pid", pid))
+    K = {"X-API-Key": "server-key"}
+    r = c.get("/notion/profile-page", headers=K, params={"agent_token": tok}).json()
+    assert r["status"] == "ok" and r["page"] is None
+    r = c.post("/notion/profile-page", headers=K, json={"agent_token": tok, "page_id": "p-prof"}).json()
+    assert r["status"] == "ok" and r["page"]["title"] == "My Profile" and saved["pid"] == "p-prof"
+    r = c.get("/notion/context", headers=K, params={"agent_token": tok}).json()
+    assert [i["title"] for i in r["items"]] == ["My Profile", "자기 소개"] and r["record_page_set"]
+    r = c.get("/notion/profile-page", headers=K, params={"agent_token": tok}).json()
+    assert r["page"]["title"] == "My Profile"
+    r = c.post("/notion/profile-page", headers=K, json={"agent_token": tok, "page_id": "nope"}).json()
+    assert r["status"] == "no_access" and saved["pid"] == "p-prof"  # 못 여는 페이지는 저장하지 않음
+    r = c.post("/notion/profile-page", headers=K, json={"agent_token": tok, "page_id": ""}).json()
+    assert r["status"] == "ok" and saved["pid"] is None
+
+
+def test_context_survives_missing_column(calls, monkeypatch):
+    """마이그레이션 전(열 없음)이나 DB 오류여도 기록 읽기는 된다."""
+    from app import notion_connect as nc
+    from app import users
+    c, tok = _client(monkeypatch)
+
+    def boom(user):
+        raise users.UserError(503, "노션 연결 정보 저장소 오류 (HTTP 400)")
+    monkeypatch.setattr(nc, "profile_settings", boom)
+    r = c.get("/notion/context", headers={"X-API-Key": "server-key"}, params={"agent_token": tok}).json()
+    assert r["status"] == "ok" and r["read"] == 3
