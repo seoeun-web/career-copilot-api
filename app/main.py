@@ -5,6 +5,7 @@ import calendar
 import json
 import os
 import logging
+import re
 import secrets
 from datetime import date, datetime
 from pathlib import Path
@@ -312,6 +313,104 @@ def exam_schedule(
 
 
 DETAIL_FIELDS = {"notices"}
+
+
+# ======================= 자격정보: 응시자격·시험과목 원문 (app/qualinfo.py) =======================
+class QualSection(BaseModel):
+    title: str = Field(description="항목 이름 (응시자격, 시험과목 및 배점, 취득방법, 출제경향 등)")
+    by_grade: dict[str, str] | None = Field(None, description="응시자격을 급수별로 나눈 원문 {'1급': ..., '2급': ..., 'notes': 공통 참고(결격사유·학과 인정 범위 등)}")
+    text: str | None = Field(None, description="급수별로 나누지 못했거나 응시자격이 아닌 항목의 원문 (HTML 제거, 표현은 원문 그대로)")
+
+
+class QualItem(BaseModel):
+    name: str = Field(description="종목명")
+    jm_cd: str
+    qual_type: str = Field(description="국가기술자격 | 국가전문자격")
+    grade: str | None = Field(None, description="이 종목의 급수 (예: '2급'). by_grade에서 이 급수를 먼저 볼 것")
+    page_url: str = Field(description="큐넷 종목 상세 페이지 (사용자에게 줄 링크)")
+    sections: list[QualSection] = []
+
+
+class QualInfoResponse(BaseModel):
+    status: str = Field(description="ok | no_result | api_error | invalid_input")
+    reason: str
+    query: dict[str, Any]
+    source: str | None = None
+    data_as_of: str | None = Field(None, description="원문 갱신일. 큐넷 자격정보는 갱신일을 주지 않아 null")
+    official_url: str | None = None
+    fetched_at: str
+    notice: str | None = Field(None, description="이 원문을 답변에 쓰는 방법 (반드시 따를 것)")
+    items: list[QualItem] = []
+    next_action: str | None = Field(None, description="에이전트가 이어서 할 일")
+
+
+MAX_QUAL_ITEMS = 3
+
+
+@app.get(
+    "/exam/qualification",
+    response_model=QualInfoResponse,
+    operation_id="getQualificationInfo",
+    summary="자격증 응시자격·시험과목 원문 조회 (큐넷 국가기술·국가전문자격)",
+    description=(
+        "자격증의 응시자격(학력·전공·경력 요건, 결격사유, 관련 학과 인정 범위)이나 시험과목을 물을 때, 응시 가능 여부를 판단할 때, "
+        "자격증을 추천할 때 사용한다. 큐넷 종목(정보처리기사, 청소년지도사 2급, 청소년상담사 3급 등)의 원문을 급수별로 돌려준다. "
+        "notice와 next_action을 반드시 따를 것. 국시원 직종(간호사 등)·민간자격(TOEIC 등)은 no_result이므로 next_action대로 검색할 것."
+    ),
+    dependencies=[Depends(require_key)],
+)
+def qualification_info(
+    name: str = Query(..., description="자격명. 예: 청소년지도사 2급, 정보처리기사. 급수를 빼면 그 계열의 급수별 종목을 최대 3개까지 돌려준다."),
+    sections: str = Query("응시자격", description="쉼표로 구분한 항목: 응시자격(기본), 시험과목 및 배점, 취득방법, 출제경향, 출제기준. '전체'면 모두"),
+):
+    body = _qualification_info(name, sections).model_dump(exclude_none=True)
+    body.setdefault("data_as_of", None)  # 갱신일이 없다는 사실 자체를 알린다 (빠뜨리지 않음)
+    return JSONResponse(body)
+
+
+def _qualification_info(name: str, sections: str) -> QualInfoResponse:
+    from app import qualinfo as Q
+    titles = () if sections.strip() == "전체" else tuple(dict.fromkeys(t.strip() for t in sections.split(",") if t.strip())) or Q.DEFAULT_SECTIONS
+    query = {"name": name, "sections": list(titles) or ["전체"]}
+    now = datetime.now(src.KST).isoformat(timespec="seconds")
+    search_next = (f"웹 검색 도구(naver_search, kind=web)로 '{name} 응시자격'과 '{name} 시행기관 응시자격 공고'를 검색해 "
+                   "공식 출처(시행기관·정부 부처·법령)를 우선해 답할 것. 링크는 검색 결과의 실제 주소만 쓸 것.")
+    if not S.normalize(name)[0]:
+        return QualInfoResponse(status="invalid_input", reason="자격명(name)이 비어 있습니다.", query=query, fetched_at=now)
+    cands = [c for c in find_candidates(name, set(), set()) if c.get("qual")]
+    query["matched"] = sorted({c["name"] for c in cands})
+    if not cands:
+        return QualInfoResponse(status="no_result", query=query, fetched_at=now, next_action=search_next,
+                                reason=f"'{name}'을 큐넷 종목(국가기술자격·국가전문자격)에서 찾지 못했습니다. "
+                                       "국시원 직종(간호사 등)·민간자격은 이 도구에 없습니다.")
+    if len(query["matched"]) > MAX_QUALS:
+        return QualInfoResponse(status="no_result", query=query, fetched_at=now,
+                                reason=f"'{name}'과 부분 일치하는 자격이 {len(query['matched'])}개라 범위를 좁혀야 합니다. "
+                                       f"후보 예: {', '.join(query['matched'][:10])}")
+    items, found, missing = [], None, []
+    for q in [c["qual"] for c in cands][:MAX_QUAL_ITEMS]:  # 같은 계열이어도 급수마다 원문이 다르다 (종목마다 조회)
+        try:
+            got = Q.lookup(q, titles)
+        except src.ApiError as e:
+            return QualInfoResponse(status="api_error", reason=f"큐넷 자격정보 API {e.korean()}", query=query, fetched_at=now,
+                                    official_url="https://www.q-net.or.kr", next_action=search_next)
+        if not got:
+            missing.append(f"{q['jmfldnm']}(있는 항목: {', '.join(Q.available(q)) or '없음'})")
+            continue
+        found = found or got
+        m = re.match(r"^([1-3])급", q["jmfldnm"])
+        items.append(QualItem(name=q["jmfldnm"], jm_cd=q["jmcd"], qual_type=q["qualgbnm"],
+                              grade=m.group(0) if m else None, page_url=got["page_url"],
+                              sections=[QualSection(**sec) for sec in got["sections"]]))
+    if not items:
+        return QualInfoResponse(status="no_result", query=query, fetched_at=now, next_action=search_next,
+                                reason=f"요청한 항목({', '.join(titles) or '전체'})이 원문에 없습니다: {'; '.join(missing)}")
+    names = ", ".join(i.name for i in items)
+    return QualInfoResponse(
+        status="ok", query=query, fetched_at=now, items=items,
+        reason=f"{names}의 {', '.join(titles) or '전체'} 원문 {len(items)}건." + (f" 없음: {'; '.join(missing)}" if missing else ""),
+        source=found["source"], data_as_of=found["data_as_of"], official_url=items[0].page_url,
+        notice=found["notice"], next_action=found["next_action"].format(name=items[0].name if len(items) == 1 else name.strip()))
 
 
 def _exam_schedule(name: str, year: int | None) -> ExamResponse:

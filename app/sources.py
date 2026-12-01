@@ -20,6 +20,8 @@ QUAL_CACHE = Path(tempfile.gettempdir()) / "career_api_qualifications.json"  # �
 TECH_URL = "http://apis.data.go.kr/B490007/qualExamSchd/getQualExamSchdList"
 PRO_URL = "http://openapi.q-net.or.kr/api/service/rest/InquiryTestDatesNationalProfessionalQualificationSVC/getList"
 JMLIST_URL = "http://openapi.q-net.or.kr/api/service/rest/InquiryListNationalQualifcationSVC/getList"
+# 국가자격 종목별 자격정보 (data.go.kr 15003003): 응시자격·시험과목·취득방법 원문. 응답에 갱신일 없음
+QUALINFO_URL = "http://openapi.q-net.or.kr/api/service/rest/InquiryInformationTradeNTQSVC/getList"
 # Swagger(15061941/v1)의 데이터셋 중 가장 최신. 새 데이터셋이 올라오면 이 두 값을 바꾼다.
 KUKSIWON_URL = "https://api.odcloud.kr/api/15061941/v1/uddi:e98378a4-9c24-417e-9805-c81133dc3678"
 KUKSIWON_AS_OF = "2026-06-02"
@@ -134,6 +136,12 @@ def tech_rows(year: int, jm_cd: str, qualgb: str = "T") -> list[dict]:
 def pro_rows(series_cd: str) -> list[dict]:
     return cached(("pro", series_cd), _end_of_day,
                   lambda: _parse_xml(_get(PRO_URL, {"seriesCd": series_cd}))["items"])
+
+
+def qual_info_rows(jm_cd: str) -> list[dict]:
+    """종목 하나의 자격정보 [{infogb, contents(HTML), jmfldnm, ...}]. 하루 캐시."""
+    return cached(("qualinfo", jm_cd), _end_of_day,
+                  lambda: _parse_xml(_get(QUALINFO_URL, {"jmCd": jm_cd}))["items"])
 
 
 def kuksiwon_rows() -> list[dict]:
