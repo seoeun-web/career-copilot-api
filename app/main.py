@@ -933,7 +933,8 @@ def _notion_context(user) -> str:
         return ""
     pages = ", ".join(f"'{t}'" for t in titles[:15]) or "없음"
     return (f"[시스템 참고, 사용자 요청 아님] 노션 연결됨 (워크스페이스 '{st.get('workspace_name') or '이름 없음'}'). "
-            f"허용된 페이지: {pages}. 노션 내용이 필요하면 notion_pages·notion_read 도구로 지금 읽을 것 (예전 대화의 노션 상태는 무시).")
+            f"허용된 페이지: {pages}. 사용자의 경험·자격·프로젝트 등 노션 기록 내용이 필요하면 notion_user_context로 본문을 읽을 것 "
+            "(notion_pages는 저장 위치 찾기용, 예전 대화의 노션 상태는 무시).")
 
 
 @app.post("/agent/chat", include_in_schema=False)
@@ -1357,7 +1358,8 @@ def _home(token: str, page_id: str) -> str:
          summary="사용자 노션에서 저장 위치로 쓸 수 있는 페이지 찾기")
 def notion_pages(agent_token: str = Query(..., description=AGENT_TOKEN_DESC),
                  query: str = Query("", max_length=100, description="페이지 제목 검색어. 비우면 최근 페이지")):
-    """사용자가 노션 연결 때 허용한 페이지 중에서 찾는다 (최대 20개). notion_create·notion_note의 parent_page_id로 쓴다."""
+    """사용자가 노션 연결 때 허용한 페이지 중에서 찾는다 (최대 20개). notion_create·notion_note의 parent_page_id로 쓴다.
+    사용자의 경험·자격 등 기록 내용을 확인할 때는 이 도구 대신 notion_user_context를 쓸 것."""
     from app import notion_templates as nt
     _, token, fail = _agent_notion(agent_token)
     if fail:
@@ -1376,8 +1378,30 @@ def notion_pages(agent_token: str = Query(..., description=AGENT_TOKEN_DESC),
         return {"items": items}
     r = _notion_call(search)
     if r["status"] == "ok" and not r["items"]:
-        r["reason"] = "찾은 페이지가 없습니다. 노션 연결 때 페이지를 하나도 허용하지 않았을 수 있습니다."
+        r["reason"] = (f"제목에 '{query.strip()}'이(가) 들어간 페이지가 없습니다. 노션 검색은 제목 글자만 맞추므로 다른 언어·표기의 제목"
+                       "(예: '프로필'로 'My Profile')은 찾지 못합니다. query 없이 다시 불러 전체 목록을 보고, "
+                       "페이지 내용이 필요하면 notion_user_context를 쓰세요." if query.strip() else
+                       "찾은 페이지가 없습니다. 노션 연결 때 페이지를 하나도 허용하지 않았을 수 있습니다.")
     return r
+
+
+@app.get("/notion/context", dependencies=[Depends(require_key)], operation_id="notion_user_context",
+         summary="사용자 노션 기록(프로필·자기소개·경험·자격·프로젝트) 본문을 한 번에 읽기")
+def notion_user_context(agent_token: str = Query(..., description=AGENT_TOKEN_DESC),
+                        focus: str = Query("", max_length=100, description="이번 질문과 관련된 낱말 (예: '상담 봉사 자격증'). "
+                                           "제목이 맞는 페이지를 먼저 읽는다. 비워도 됨"),
+                        page_ids: str = Query("", max_length=1000, description="특정 페이지만 읽을 때 page_id를 쉼표로 "
+                                              "(앞선 결과의 skipped에서 고른다). 비우면 서버가 골라 읽는다")):
+    """사용자의 경험·스펙·자격·목표를 판단하기 전에 먼저 호출한다. 제목의 언어·표기와 상관없이 허용된 페이지를 모두 찾아
+    관련 제목 우선(같으면 최근 수정 순)으로 최대 8개 본문을 하위 블록·표·인라인 데이터베이스 행까지 읽어 준다.
+    items의 content에 있는 내용만 '기록에서 확인됨'으로 쓰고, skipped의 페이지는 읽지 않은 것이므로 '기록 없음'의 근거로 쓰지 말 것.
+    답할 때 실제로 읽은 페이지 제목을 밝힐 것."""
+    from app import notion_profile as npf
+    _, token, fail = _agent_notion(agent_token)
+    if fail:
+        return fail
+    ids = [i.strip() for i in page_ids.split(",") if i.strip()]
+    return _notion_call(npf.collect, token, focus, ids or None)
 
 
 class NotionCreateIn(BaseModel):
