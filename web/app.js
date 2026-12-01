@@ -698,9 +698,21 @@
       b.type = "button"; b.className = "conv"; b.textContent = c.title; b.title = c.title;
       if (c.id === conversationId) b.setAttribute("aria-current", "true");
       b.onclick = () => openConv(c);
-      li.appendChild(b);
+      const x = document.createElement("button");
+      x.type = "button"; x.className = "conv-x"; x.textContent = "×"; x.title = "이 대화 지우기";
+      x.setAttribute("aria-label", `'${c.title}' 대화 지우기`);
+      x.onclick = () => deleteConv(c.id);
+      li.append(b, x);
       return li;
     }));
+  }
+  // 이 브라우저의 목록에서만 지운다 (Dify 서버의 대화 기록은 게이트웨이가 막아 지울 수 없음)
+  function deleteConv(id) {
+    const i = convs().findIndex((c) => c.id === id);
+    try { localStorage.setItem(convKey(), JSON.stringify(convs().filter((c) => c.id !== id))); } catch (e) { return toast("지우지 못했어요"); }
+    if (id === conversationId) resetChat(); else drawConvs();
+    const rest = $("convList").querySelectorAll(".conv-x"); // 지운 자리의 다음 x로 포커스 (없으면 새 대화)
+    (rest[Math.min(i, rest.length - 1)] || $("newChatBtn")).focus();
   }
   function openConv(c) {
     go("home");
