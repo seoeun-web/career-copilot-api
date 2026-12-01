@@ -352,7 +352,7 @@
     drawTodos();
   }
 
-  // ---------- 내 소식: 관심 키워드(1~4개, 동의어는 저장할 때 서버가 채움) → 이번 주 추천(주간 브리핑) + 최신 뉴스(네이버) ----------
+  // ---------- 내 소식: 관심 키워드(1~4개, 동의어는 저장할 때 서버가 채움) → 최신 뉴스(네이버). 주간 브리핑(이번 주 추천)은 화면에서 뺐음 (서버 /home/briefing은 남김) ----------
   // 화면에는 분야가 없다: 키워드는 브리핑 분야 하나(fields 첫 줄, 지금은 AI·개발)의 관심 항목으로 저장된다.
   let newsKw = "", newsShown = "", newsLoaded = false; // newsKw: 요청한 검색어("" = 서버 기본), newsShown: 실제로 보여 준 검색어
   let fid = null, mine = null; // fid: 키워드를 저장하는 분야, mine: 내 관심 행 {items, synonyms, synonyms_auto} 또는 null
@@ -408,59 +408,18 @@
       const chip = el("span", "ichip" + (k === active ? " on" : ""));
       const name = button(k, null, () => loadNews(k), "name");
       name.setAttribute("aria-pressed", String(k === active));
-      chip.append(name);
+      chip.append(name, button("×", `${k} 키워드 삭제`, () => removeKeyword(k), "x"));
       return chip;
     }));
   }
   $("newsMore").onclick = () => loadNews(newsKw);
 
-  async function loadPicks(week) {
-    const list = $("pickList"), sel = $("briefWeek"), note = $("briefNotice");
-    note.hidden = true;
-    $("briefCounts").textContent = "";
-    if (!fid || !mine) { list.replaceChildren(); return; }
-    list.replaceChildren(msgLi("불러오는 중…"));
-    let r;
-    try { r = await api("/home/briefing?" + new URLSearchParams({ field_id: fid, ...(week ? { base_date: week } : {}) })); }
-    catch (err) { list.replaceChildren(msgLi("추천 소식을 불러오지 못했어요: " + err.message)); return; }
-    sel.hidden = r.weeks.length < 2;
-    sel.replaceChildren(...r.weeks.map((w) => Object.assign(el("option", null, w.slice(5).replace("-", "/") + " 주"), { value: w })));
-    const b = r.briefing;
-    if (!b) { list.replaceChildren(msgLi("아직 받은 추천 소식이 없어요. 매주 브리핑이 만들어지면 여기에 보여요.")); return; }
-    sel.value = b.base_date;
-    if (b.notice) { // 이번 주 개인화를 건너뜀 (예: 동의어를 만들지 못함)
-      note.replaceChildren(el("span", null, `${b.notice}: 이번 주에는 추천을 고르지 못했어요. 관심 키워드를 확인해 주세요.`));
-      note.hidden = false;
-      list.replaceChildren();
-      return;
-    }
-    const counts = Object.entries(b.item_counts || {});
-    $("briefCounts").textContent = counts.map(([k, v]) => `${k} ${v}건`).join(" · ");
-    if (!b.picks.length) { list.replaceChildren(msgLi("이번 주는 관련 소식이 없어요.")); return; }
-    list.replaceChildren(...b.picks.map((p) => {
-      const li = el("li"), a = el("a", null, p.title);
-      a.target = "_blank"; a.rel = "noopener";
-      if (/^https?:\/\//i.test(p.url || "")) a.href = p.url;
-      li.append(a, el("div", "news-m", [p.item, p.date].filter(Boolean).join(" · ")));
-      if (p.why) li.append(el("div", "news-s", p.why));
-      if (p.action) li.append(el("div", "pick-act", "해 볼 일: " + p.action));
-      return li;
-    }));
-  }
-  $("briefWeek").onchange = () => loadPicks($("briefWeek").value);
-
-  // 관심 키워드 목록: 키워드마다 저장할 때 찾아 둔 비슷한 말(동의어)을 보여 준다
+  // 키워드는 최신 뉴스의 칩으로 보여 주고 칩의 ×로 지운다 (비슷한 말은 서버가 저장만 하고 화면에는 안 보임)
   function drawKeywords() {
-    const items = activeItems(), full = items.length >= MAX_ITEMS;
+    const full = activeItems().length >= MAX_ITEMS;
     $("kwInput").disabled = $("kwAdd").disabled = full || !fid;
     $("kwInput").placeholder = full ? `관심 키워드는 ${MAX_ITEMS}개까지예요` : "관심 키워드를 적어 주세요 (예: 신입 개발자 채용)";
-    $("kwList").replaceChildren(...(items.length ? items.map((k) => {
-      const li = el("li", "brief-row"), head = el("div", "brief-row-h"), syn = (mine.synonyms || {})[k] || [];
-      head.append(el("strong", null, k), el("span", "home-sub", syn.length ? "비슷한 말: " + syn.join(" · ") : "비슷한 말은 다음 주 브리핑 때 채워져요"));
-      li.append(head, button("삭제", `${k} 삭제`, () => removeKeyword(k)));
-      return li;
-    }) : [el("li", "brief-empty", "아직 관심 키워드가 없어요. 키워드를 추가하면 매주 추천 소식과 최신 뉴스를 모아 드려요.")]));
-    $("briefPanel").hidden = !items.length;
+    drawInterests(newsShown);
   }
   async function saveKeywords(items) {
     const syn = Object.fromEntries(items.filter((k) => ((mine || {}).synonyms || {})[k]).map((k) => [k, mine.synonyms[k]]));
@@ -469,7 +428,6 @@
       : (await api("/home/briefing/interests/" + encodeURIComponent(fid), { method: "DELETE" })).items;
     mine = rows.find((m) => m.field_id === fid) || null;
     drawKeywords();
-    loadPicks();
   }
   $("kwForm").onsubmit = async (e) => {
     e.preventDefault();
@@ -478,7 +436,7 @@
     if (!kw) return;
     if (items.includes(kw)) { msg.textContent = "이미 있는 키워드예요."; return; }
     msg.className = "form-msg";
-    msg.textContent = "비슷한 말을 찾아서 저장하는 중이에요…";
+    msg.textContent = "저장하는 중이에요…";
     $("kwAdd").disabled = true;
     try {
       await saveKeywords([...items, kw]);
@@ -497,7 +455,7 @@
   async function removeKeyword(k) {
     try { await saveKeywords(activeItems().filter((x) => x !== k)); }
     catch (err) { toast("지우지 못했어요: " + err.message); return; }
-    if (newsShown === k || !activeItems().length) loadNews(""); else drawInterests(newsShown);
+    if (newsShown === k || !activeItems().length) loadNews("");
     $("kwInput").focus();
   }
   async function loadBriefing() {
@@ -513,8 +471,6 @@
       msg.textContent = "관심 키워드를 불러오지 못했어요: " + err.message;
     }
     drawKeywords();
-    loadPicks();
-    drawInterests(newsShown);
   }
 
   // ---------- 설정: 계정 ----------
@@ -745,7 +701,7 @@
     go(location.hash.replace(/^#\/?/, "") || "home", false);
     loadMe();
     drawCalendar();
-    loadBriefing(); // 관심 키워드·이번 주 추천. 최신 뉴스는 내 소식 페이지를 열 때 불러온다 (go 참고)
+    loadBriefing(); // 관심 키워드. 최신 뉴스는 내 소식 페이지를 열 때 불러온다 (go 참고)
     loadTelegram();
     const connected = await loadNotion();
     if (connected === false && !onboardSeen() && firstLoginNow) {
