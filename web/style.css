@@ -103,6 +103,8 @@
 .brief-panel .news-list { grid-template-columns: 1fr; }
 @media (max-width: 900px) { .brief-panel { grid-template-columns: 1fr; } }
 .kw-suggest { margin: 10px 0 0; align-items: center; }
+.news-m .alt-link { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; font-weight: 400; }
+.news-m .alt-link:hover { color: var(--accent); }
 .brief-panel .home-news { margin-top: 0; }
 
 /* 에이전트 답변 마크다운 (base.css의 .bubble.md 위에 링크·표·코드·인용만 보탬) */

@@ -1,11 +1,14 @@
 """관심 키워드로 최근 논문 찾기: OpenAlex works 검색 (무료, 키 없음). 홈페이지 '내 소식'의 논문·자료 칸.
 
-받는 것: 제목, 학술지, 연도, 링크(DOI → 출판사 페이지 → OpenAlex 순), 초록 첫 문장(있을 때만). 값을 만들지 않는다.
+받는 것: 제목, 학술지, 연도, 링크, OpenAlex 상세 페이지(항상 열림), 초록 첫 문장(있을 때만). 값을 만들지 않는다.
+링크는 DOI → 논문 사이트 주소 순. DOI는 doi.org에 실제로 등록됐는지 확인하고, 없으면 다음 주소를 쓴다
+(2026-12-01 확인: 등록 안 된 DOI, 개발용 주소 devkiss.kstudy.com이 404였다).
 """
 from __future__ import annotations
 
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 
 import httpx
@@ -14,7 +17,11 @@ from app.sources import ApiError
 
 URL = "https://api.openalex.org/works"
 YEARS, PER_PAGE, CACHE_SEC, SUMMARY_MAX = 5, 6, 3600, 140
-FIELDS = "id,title,doi,publication_year,primary_location,abstract_inverted_index"
+FIELDS = "id,title,doi,publication_year,primary_location,locations,abstract_inverted_index"
+DOI_CHECK = "https://doi.org/api/handles/{doi}"
+# OpenAlex가 주는 주소 중 그대로는 안 열리는 것 → 열리는 주소 (같은 논문 번호)
+HOST_FIX = ((re.compile(r"^https?://devkiss\.kstudy\.com/", re.I), "https://kiss.kstudy.com/"),
+            (re.compile(r"^http://koreascience\.or\.kr(:80)?/", re.I), "https://koreascience.or.kr/"))
 _cache: dict[str, tuple[float, list[dict]]] = {}
 
 
@@ -28,13 +35,45 @@ def _abstract_first(inv: dict | None) -> str | None:
     return first if len(first) <= SUMMARY_MAX else first[:SUMMARY_MAX - 1] + "…"
 
 
+def fix_url(url: str | None) -> str | None:
+    for pat, repl in HOST_FIX:
+        if url and pat.match(url):
+            return pat.sub(repl, url, count=1)
+    return url
+
+
 def item(w: dict) -> dict:
+    """links: 연결 후보(앞이 우선). url은 그 첫째, DOI 확인 뒤 바뀔 수 있다."""
     pl = w.get("primary_location") or {}
+    pages = [pl.get("landing_page_url")] + [loc.get("landing_page_url") for loc in w.get("locations") or []]
+    links = list(dict.fromkeys(u for u in map(fix_url, [w.get("doi")] + pages) if u and u.startswith("http")))
     return {"title": " ".join((w.get("title") or "").split()),
             "venue": (pl.get("source") or {}).get("display_name"),
             "year": w.get("publication_year"),
-            "url": w.get("doi") or pl.get("landing_page_url") or w.get("id"),
-            "summary": _abstract_first(w.get("abstract_inverted_index"))}
+            "url": links[0] if links else w.get("id"),
+            "openalex_url": w.get("id"),
+            "summary": _abstract_first(w.get("abstract_inverted_index")),
+            "links": links}
+
+
+def doi_registered(url: str) -> bool:
+    """doi.org에 등록된 DOI인지. 확인이 안 되면(오류·시간 초과) 등록된 것으로 본다 (멀쩡한 링크를 버리지 않게)."""
+    try:
+        r = httpx.get(DOI_CHECK.format(doi=url.split("doi.org/", 1)[1]), timeout=4)
+        return not (r.status_code == 404 or r.json().get("responseCode") == 100)
+    except Exception:
+        return True
+
+
+def _settle_links(items: list[dict]) -> None:
+    """DOI가 등록되지 않았으면 다음 후보(없으면 OpenAlex 상세)로. 후보 목록은 응답에서 뺀다."""
+    dois = [i for i in items if "doi.org/" in (i["url"] or "")]
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        ok = dict(zip((id(i) for i in dois), pool.map(lambda i: doi_registered(i["url"]), dois)))
+    for i in items:
+        if not ok.get(id(i), True):
+            i["url"] = next((u for u in i["links"] if "doi.org/" not in u), i["openalex_url"])
+        del i["links"]
 
 
 def search(keyword: str, today: date | None = None) -> list[dict]:
@@ -65,6 +104,7 @@ def search(keyword: str, today: date | None = None) -> list[dict]:
             items = [item(w) for w in r.json().get("results") or [] if w.get("title")]
         except ValueError:
             raise ApiError("bad_response", "JSON 파싱 실패")
+        _settle_links(items)
         _cache[key] = (time.time() + CACHE_SEC, items)
         return items
     raise last

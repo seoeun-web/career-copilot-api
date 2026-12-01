@@ -417,7 +417,14 @@
       const li = el("li"), a = el("a", null, n.title);
       a.target = "_blank"; a.rel = "noopener";
       if (/^https?:\/\//i.test(n.url || "")) a.href = n.url;
-      li.append(a, el("div", "news-m", [n.venue, n.year].filter(Boolean).join(" · ")));
+      const meta = el("div", "news-m", [n.venue, n.year].filter(Boolean).join(" · "));
+      if (n.openalex_url && n.openalex_url !== n.url && /^https:\/\/openalex\.org\//.test(n.openalex_url)) {
+        // 논문 사이트가 막히거나 느릴 때도 들어갈 수 있게 (OpenAlex 상세에 다른 출처 링크가 모여 있다)
+        const alt = Object.assign(el("a", "alt-link", "OpenAlex 상세"), { href: n.openalex_url, target: "_blank", rel: "noopener" });
+        alt.setAttribute("aria-label", `'${n.title}' OpenAlex 상세 페이지`);
+        meta.append(meta.textContent ? " · " : "", alt);
+      }
+      li.append(a, meta);
       if (n.summary) li.append(el("div", "news-s", n.summary));
       return li;
     }) : [msgLi(r.reason || "관련 논문을 찾지 못했어요.")]));
