@@ -104,9 +104,9 @@ def exchange_code(code: str, state: str) -> str:
         "user_id": uid, "workspace_id": t["workspace_id"], "workspace_name": t.get("workspace_name"),
         "bot_id": t["bot_id"], "access_token_enc": f.encrypt(t["access_token"].encode()).decode(),
         "refresh_token_enc": f.encrypt(t["refresh_token"].encode()).decode() if t.get("refresh_token") else None,
-        # 다시 연결하면 워크스페이스·허용 페이지가 바뀔 수 있다: 예전 할 일·일정·시험 DB는 잊고 새 연결에서 다시 찾는다
+        # 다시 연결하면 워크스페이스·허용 페이지가 바뀔 수 있다: 예전 할 일·일정·시험 DB와 기록 페이지는 잊고 새 연결에서 다시 찾는다
         "todo_database_id": None, "todo_data_source_id": None, "records_database_id": None, "records_data_source_id": None,
-        "exams_database_id": None, "exams_data_source_id": None})
+        "exams_database_id": None, "exams_data_source_id": None, "profile_page_id": None})
     return uid
 
 
@@ -131,3 +131,16 @@ def token_for(user: User) -> str:
         return _fernet().decrypt(rows[0]["access_token_enc"].encode()).decode()
     except InvalidToken:
         raise UserError(409, "저장된 노션 연결을 읽을 수 없음(키가 바뀜). 노션을 다시 연결하세요")
+
+
+# ---------- 기록 페이지 (notion_user_context가 읽는 범위) ----------
+def profile_settings(user: User) -> dict:
+    """{profile_page_id, bot_id}. 연결 전이면 빈 dict. bot_id는 에이전트가 만든 페이지를 기록에서 빼는 데 쓴다."""
+    rows = _db("GET", f"{TABLE}?user_id=eq.{user.id}&select=profile_page_id,bot_id") or []
+    return rows[0] if rows else {}
+
+
+def set_profile_page(user: User, page_id: str | None) -> None:
+    """기록 페이지 지정(None이면 해제). 페이지 접근 확인은 호출하는 쪽에서 먼저 한다."""
+    if not _db("PATCH", f"{TABLE}?user_id=eq.{user.id}", json={"profile_page_id": page_id}):
+        raise UserError(409, "노션이 연결되지 않음. 홈페이지에서 '노션 연결'을 먼저 하세요")

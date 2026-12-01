@@ -1513,16 +1513,79 @@ def notion_user_context(agent_token: str = Query(..., description=AGENT_TOKEN_DE
                                            "제목이 맞는 페이지를 먼저 읽는다. 비워도 됨"),
                         page_ids: str = Query("", max_length=1000, description="특정 페이지만 읽을 때 page_id를 쉼표로 "
                                               "(앞선 결과의 skipped에서 고른다). 비우면 서버가 골라 읽는다")):
-    """사용자의 경험·스펙·자격·목표를 판단하기 전에 먼저 호출한다. 제목의 언어·표기와 상관없이 허용된 페이지를 모두 찾아
-    관련 제목 우선(같으면 최근 수정 순)으로 최대 8개 본문을 하위 블록·표·인라인 데이터베이스 행까지 읽어 준다.
+    """사용자의 경험·스펙·자격·목표를 판단하기 전에 먼저 호출한다. 사용자가 기록 페이지를 지정했으면 그 페이지와 하위 페이지만,
+    아니면 허용된 페이지 중 에이전트가 만든 페이지(노트 등)를 빼고 관련 제목 우선(같으면 최근 수정 순)으로
+    최대 8개 본문을 하위 블록·표·인라인 데이터베이스 행까지 읽어 준다.
     items의 content에 있는 내용만 '기록에서 확인됨'으로 쓰고, skipped의 페이지는 읽지 않은 것이므로 '기록 없음'의 근거로 쓰지 말 것.
-    답할 때 실제로 읽은 페이지 제목을 밝힐 것."""
+    답할 때 실제로 읽은 페이지 제목을 밝힐 것. record_page_set=false이고 기록과 상관없는 페이지가 섞였으면 reason대로 기록 페이지 지정을 제안할 것."""
+    from app import notion_connect as nc
     from app import notion_profile as npf
-    _, token, fail = _agent_notion(agent_token)
+    user, token, fail = _agent_notion(agent_token)
     if fail:
         return fail
+    try:
+        cfg = nc.profile_settings(user)
+    except Exception as e:  # 열 추가(마이그레이션) 전이거나 DB 오류여도 기록 읽기는 막지 않는다
+        log.warning("notion profile settings skipped: %s", type(e).__name__)
+        cfg = {}
     ids = [i.strip() for i in page_ids.split(",") if i.strip()]
-    return _notion_call(npf.collect, token, focus, ids or None)
+    return _notion_call(npf.collect, token, focus, ids or None,
+                        root_id=cfg.get("profile_page_id"), bot_id=cfg.get("bot_id"))
+
+
+class ProfilePageIn(BaseModel):
+    agent_token: str = Field(description=AGENT_TOKEN_DESC)
+    page_id: str = Field("", max_length=100, description="기록 페이지로 쓸 page_id (notion_pages·notion_user_context 결과의 것). "
+                                                         "비우면 지정 해제")
+
+
+@app.get("/notion/profile-page", dependencies=[Depends(require_key)], operation_id="notion_profile_page_get",
+         summary="사용자가 지정한 노션 기록 페이지(경험·스펙을 정리한 페이지) 확인")
+def notion_profile_page_get(agent_token: str = Query(..., description=AGENT_TOKEN_DESC)):
+    """지정된 기록 페이지가 무엇인지 물을 때 호출. page가 null이면 아직 지정하지 않은 것."""
+    from app import notion_connect as nc
+    from app import notion_profile as npf
+    from app import users
+    user, token, fail = _agent_notion(agent_token)
+    if fail:
+        return fail
+    try:
+        pid = nc.profile_settings(user).get("profile_page_id")
+    except users.UserError as e:
+        return {"status": "notion_error", "reason": e.message}
+    if not pid:
+        return {"status": "ok", "page": None,
+                "reason": "기록 페이지가 지정되지 않았습니다. notion_user_context는 허용된 페이지 중 에이전트가 만든 페이지를 빼고 읽습니다."}
+    r = _notion_call(npf.page_info, token, pid)
+    if r["status"] != "ok":
+        r["reason"] = "지정된 기록 페이지를 열 수 없습니다(연결에서 빠졌거나 삭제됨). 다시 지정하라고 안내하세요. " + r["reason"]
+    return r
+
+
+@app.post("/notion/profile-page", dependencies=[Depends(require_key)], operation_id="notion_profile_page_set",
+          summary="노션 기록 페이지 지정·해제: 이후 notion_user_context는 이 페이지와 하위 페이지만 읽는다")
+def notion_profile_page_set(body: ProfilePageIn):
+    """사용자가 '이 페이지를 내 기록으로 써'라고 하거나, notion_user_context가 기록 페이지 지정을 권할 때 사용한다.
+    notion_pages로 후보를 보여 주고 사용자가 고른 페이지로, 동의를 받은 뒤 한 번만 호출할 것. page_id를 비우면 지정을 해제한다."""
+    from app import notion_connect as nc
+    from app import notion_profile as npf
+    from app import users
+    user, token, fail = _agent_notion(body.agent_token)
+    if fail:
+        return fail
+    pid, page = body.page_id.strip(), None
+    if pid:
+        r = _notion_call(npf.page_info, token, pid)
+        if r["status"] != "ok":
+            return r
+        page = r["page"]
+    try:
+        nc.set_profile_page(user, page["page_id"] if page else None)
+    except users.UserError as e:
+        return {"status": "notion_error", "reason": e.message}
+    return {"status": "ok", "page": page,
+            "reason": (f"기록 페이지를 「{page['title']}」로 지정했습니다. 이제 notion_user_context는 이 페이지와 하위 페이지만 읽습니다."
+                       if page else "기록 페이지 지정을 해제했습니다. notion_user_context는 허용된 페이지 중 에이전트가 만든 페이지를 빼고 읽습니다.")}
 
 
 class NotionCreateIn(BaseModel):
