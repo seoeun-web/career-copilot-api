@@ -1,0 +1,2100 @@
+{
+ "meta": {
+  "notice": "No API key, so this request shares one free daily budget ($0.10) with everyone on your network's IP address. Get a free key with its own $1/day at https://openalex.org/settings/api and add api_key=YOUR_KEY to your requests. An AI agent can get one for its user in one call: POST https://api.openalex.org/api-keys with {\"email\": \"<your user's email>\"}; we email them a link, and the key works once they click it. Docs for agents: https://help.openalex.org/llms.txt",
+  "count": 82,
+  "db_response_time_ms": 27,
+  "page": 1,
+  "per_page": 6,
+  "groups_count": null,
+  "x_query": {
+   "oql": "get works since 2021-01-01 with 놀이치료 in the title, abstract, or full text",
+   "x_new_oql": "get works since 2021-01-01 with 놀이치료 in the title, abstract, or full text",
+   "oqo": {
+    "get_rows": "works",
+    "filter_rows": [
+     {
+      "column_id": "from_publication_date",
+      "value": "2021-01-01"
+     },
+     {
+      "column_id": "fulltext.search",
+      "value": "놀이치료",
+      "operator": "has"
+     }
+    ]
+   },
+   "url": "/works?filter=from_publication_date:2021-01-01,fulltext.search:%EB%86%80%EC%9D%B4%EC%B9%98%EB%A3%8C&per_page=6",
+   "order": "best matches first",
+   "order_default": true
+  },
+  "cost_usd": 0.001
+ },
+ "results": [
+  {
+   "id": "https://openalex.org/W4414737984",
+   "title": "경증치매 노인 놀이치료 프로그램 개발을 위한 요구도 분석 연구",
+   "doi": "https://doi.org/10.20512/kjace.2025.9.30.22",
+   "publication_year": 2025,
+   "publication_date": "2025-09-30",
+   "language": "ko",
+   "primary_location": {
+    "id": "doi:10.20512/kjace.2025.9.30.22",
+    "doi": "https://doi.org/10.20512/kjace.2025.9.30.22",
+    "is_oa": false,
+    "landing_page_url": "https://doi.org/10.20512/kjace.2025.9.30.22",
+    "pdf_url": null,
+    "source": {
+     "id": "https://openalex.org/S4210192279",
+     "display_name": "Korean Association for Adult and Continuing Education",
+     "issn_l": "2093-6095",
+     "issn": [
+      "2093-6095"
+     ],
+     "is_oa": false,
+     "is_in_doaj": false,
+     "is_core": false,
+     "listed_in": [
+      "kci-registered"
+     ],
+     "host_organization": null,
+     "host_organization_name": null,
+     "host_organization_lineage": [],
+     "host_organization_lineage_names": [],
+     "type": "journal"
+    },
+    "license": null,
+    "license_id": null,
+    "version": "publishedVersion",
+    "is_accepted": true,
+    "is_published": true,
+    "raw_source_name": "Korean Association for Adult and Continuing Education",
+    "raw_type": "journal-article"
+   },
+   "abstract_inverted_index": {
+    "This": [
+     0,
+     203
+    ],
+    "study": [
+     1,
+     50,
+     204
+    ],
+    "aimed": [
+     2
+    ],
+    "to": [
+     3,
+     27,
+     39,
+     208,
+     225
+    ],
+    "provide": [
+     4
+    ],
+    "foundational": [
+     5
+    ],
+    "data": [
+     6,
+     85,
+     94
+    ],
+    "for": [
+     7,
+     18,
+     42,
+     106
+    ],
+    "the": [
+     8,
+     49,
+     104,
+     134,
+     144,
+     152,
+     161,
+     171,
+     210,
+     217,
+     226
+    ],
+    "development": [
+     9,
+     211
+    ],
+    "of": [
+     10,
+     68,
+     212,
+     219,
+     228
+    ],
+    "an": [
+     11
+    ],
+    "effective": [
+     12,
+     229
+    ],
+    "and": [
+     13,
+     36,
+     56,
+     61,
+     84,
+     103,
+     128,
+     139,
+     148,
+     157,
+     164,
+     167,
+     185,
+     200,
+     216,
+     230
+    ],
+    "sustainable": [
+     14,
+     231
+    ],
+    "play": [
+     15,
+     45,
+     187
+    ],
+    "therapy": [
+     16,
+     46,
+     188
+    ],
+    "program": [
+     17
+    ],
+    "older": [
+     19,
+     73,
+     178
+    ],
+    "adults": [
+     20,
+     74,
+     179
+    ],
+    "with": [
+     21,
+     65,
+     75,
+     180
+    ],
+    "mild": [
+     22,
+     76,
+     181
+    ],
+    "dementia.": [
+     23
+    ],
+    "The": [
+     24,
+     92,
+     109
+    ],
+    "purpose": [
+     25
+    ],
+    "was": [
+     26
+    ],
+    "analyze": [
+     28
+    ],
+    "needs": [
+     29,
+     101
+    ],
+    "across": [
+     30,
+     121
+    ],
+    "five": [
+     31
+    ],
+    "domains—emotional,": [
+     32
+    ],
+    "cognitive,": [
+     33
+    ],
+    "social,": [
+     34
+    ],
+    "physical,": [
+     35
+    ],
+    "environmental—in": [
+     37
+    ],
+    "order": [
+     38
+    ],
+    "establish": [
+     40
+    ],
+    "evidence": [
+     41,
+     207
+    ],
+    "designing": [
+     43
+    ],
+    "tailored": [
+     44
+    ],
+    "interventions.": [
+     47
+    ],
+    "Specifically,": [
+     48
+    ],
+    "examined": [
+     51
+    ],
+    "discrepancies": [
+     52
+    ],
+    "between": [
+     53
+    ],
+    "perceived": [
+     54
+    ],
+    "importance": [
+     55,
+     113
+    ],
+    "performance": [
+     57,
+     119
+    ],
+    "in": [
+     58,
+     81,
+     133,
+     143,
+     151,
+     160,
+     170
+    ],
+    "each": [
+     59
+    ],
+    "domain": [
+     60
+    ],
+    "identified": [
+     62
+    ],
+    "activity": [
+     63
+    ],
+    "elements": [
+     64
+    ],
+    "higher": [
+     66,
+     117
+    ],
+    "levels": [
+     67
+    ],
+    "demand.": [
+     69
+    ],
+    "Participants": [
+     70
+    ],
+    "were": [
+     71,
+     86,
+     95,
+     115,
+     131
+    ],
+    "30": [
+     72
+    ],
+    "dementia": [
+     77,
+     182,
+     232
+    ],
+    "attending": [
+     78
+    ],
+    "day-care": [
+     79
+    ],
+    "centers": [
+     80
+    ],
+    "Gyeonggi": [
+     82
+    ],
+    "Province,": [
+     83
+    ],
+    "collected": [
+     87,
+     93
+    ],
+    "using": [
+     88
+    ],
+    "a": [
+     89
+    ],
+    "structured": [
+     90
+    ],
+    "questionnaire.": [
+     91
+    ],
+    "analyzed": [
+     96
+    ],
+    "through": [
+     97
+    ],
+    "paired": [
+     98,
+     149
+    ],
+    "t-tests,": [
+     99
+    ],
+    "Borich": [
+     100
+    ],
+    "assessment,": [
+     102
+    ],
+    "Locus": [
+     105
+    ],
+    "Focus": [
+     107
+    ],
+    "model.": [
+     108
+    ],
+    "results": [
+     110
+    ],
+    "indicated": [
+     111
+    ],
+    "that": [
+     112,
+     177,
+     190
+    ],
+    "scores": [
+     114,
+     120
+    ],
+    "significantly": [
+     116
+    ],
+    "than": [
+     118
+    ],
+    "all": [
+     122
+    ],
+    "domains.": [
+     123
+    ],
+    "In": [
+     124
+    ],
+    "detail,": [
+     125
+    ],
+    "emotional": [
+     126,
+     135,
+     192
+    ],
+    "expression": [
+     127
+    ],
+    "reminiscence": [
+     129
+    ],
+    "activities": [
+     130,
+     142,
+     150,
+     159
+    ],
+    "emphasized": [
+     132
+    ],
+    "domain,": [
+     136,
+     146,
+     154,
+     163
+    ],
+    "board": [
+     137
+    ],
+    "games": [
+     138
+    ],
+    "memory": [
+     140
+    ],
+    "stimulation": [
+     141
+    ],
+    "cognitive": [
+     145,
+     194
+    ],
+    "cooperative": [
+     147,
+     158
+    ],
+    "social": [
+     153,
+     196
+    ],
+    "fine": [
+     155
+    ],
+    "motor": [
+     156
+    ],
+    "physical": [
+     162,
+     198
+    ],
+    "reminiscence-stimulating": [
+     165
+    ],
+    "environments": [
+     166
+    ],
+    "space": [
+     168
+    ],
+    "utilization": [
+     169
+    ],
+    "environmental": [
+     172
+    ],
+    "domain.": [
+     173
+    ],
+    "These": [
+     174
+    ],
+    "findings": [
+     175
+    ],
+    "suggest": [
+     176
+    ],
+    "require": [
+     183
+    ],
+    "multidimensional": [
+     184
+    ],
+    "integrated": [
+     186
+    ],
+    "interventions": [
+     189
+    ],
+    "promote": [
+     191
+    ],
+    "stability,": [
+     193
+    ],
+    "maintenance,": [
+     195
+    ],
+    "interaction,": [
+     197
+    ],
+    "functioning,": [
+     199
+    ],
+    "sensory": [
+     201
+    ],
+    "stimulation.": [
+     202
+    ],
+    "provides": [
+     205
+    ],
+    "empirical": [
+     206
+    ],
+    "support": [
+     209
+    ],
+    "session-specific,": [
+     213
+    ],
+    "customized": [
+     214
+    ],
+    "programs": [
+     215
+    ],
+    "integration": [
+     218
+    ],
+    "multiple": [
+     220
+    ],
+    "professional": [
+     221
+    ],
+    "perspectives,": [
+     222
+    ],
+    "thereby": [
+     223
+    ],
+    "contributing": [
+     224
+    ],
+    "advancement": [
+     227
+    ],
+    "intervention": [
+     233
+    ],
+    "programs.": [
+     234
+    ]
+   }
+  },
+  {
+   "id": "https://openalex.org/W3213687391",
+   "title": "A Case Study of Child-centered Play Therapy for Children with Insecure Attachment",
+   "doi": "https://doi.org/10.22143/hss21.12.5.157",
+   "publication_year": 2021,
+   "publication_date": "2021-10-31",
+   "language": "en",
+   "primary_location": {
+    "id": "doi:10.22143/hss21.12.5.157",
+    "doi": "https://doi.org/10.22143/hss21.12.5.157",
+    "is_oa": false,
+    "landing_page_url": "https://doi.org/10.22143/hss21.12.5.157",
+    "pdf_url": null,
+    "source": {
+     "id": "https://openalex.org/S4210205064",
+     "display_name": "The Journal of Humanities and Social sciences 21",
+     "issn_l": "2093-8721",
+     "issn": [
+      "2093-8721",
+      "2951-049X"
+     ],
+     "is_oa": false,
+     "is_in_doaj": false,
+     "is_core": false,
+     "listed_in": [],
+     "host_organization": null,
+     "host_organization_name": null,
+     "host_organization_lineage": [],
+     "host_organization_lineage_names": [],
+     "type": "journal"
+    },
+    "license": null,
+    "license_id": null,
+    "version": "publishedVersion",
+    "is_accepted": true,
+    "is_published": true,
+    "raw_source_name": "The Journal of Humanities and Social sciences 21",
+    "raw_type": "journal-article"
+   },
+   "abstract_inverted_index": {
+    "The": [
+     0,
+     29,
+     74
+    ],
+    "purpose": [
+     1
+    ],
+    "of": [
+     2,
+     21,
+     31,
+     40,
+     46,
+     57,
+     76
+    ],
+    "this": [
+     3,
+     77
+    ],
+    "study": [
+     4,
+     33,
+     78
+    ],
+    "is": [
+     5,
+     98
+    ],
+    "to": [
+     6,
+     111
+    ],
+    "reshape": [
+     7
+    ],
+    "emotional": [
+     8
+    ],
+    "stability": [
+     9
+    ],
+    "and": [
+     10,
+     43,
+     96
+    ],
+    "attachment": [
+     11
+    ],
+    "through": [
+     12
+    ],
+    "child-centered": [
+     13
+    ],
+    "play": [
+     14,
+     58
+    ],
+    "therapy": [
+     15
+    ],
+    "based": [
+     16
+    ],
+    "on": [
+     17,
+     87
+    ],
+    "the": [
+     18,
+     32,
+     37,
+     109
+    ],
+    "person-centered": [
+     19
+    ],
+    "theory": [
+     20
+    ],
+    "children": [
+     22,
+     89
+    ],
+    "who": [
+     23
+    ],
+    "have": [
+     24,
+     107
+    ],
+    "formed": [
+     25
+    ],
+    "an": [
+     26,
+     63,
+     71,
+     91
+    ],
+    "unstable": [
+     27
+    ],
+    "attachment.": [
+     28
+    ],
+    "subjects": [
+     30
+    ],
+    "were": [
+     34,
+     49
+    ],
+    "girls": [
+     35
+    ],
+    "in": [
+     36,
+     70
+    ],
+    "second": [
+     38
+    ],
+    "grade": [
+     39
+    ],
+    "elementary": [
+     41
+    ],
+    "school,": [
+     42
+    ],
+    "a": [
+     44,
+     52,
+     61,
+     68,
+     84,
+     104
+    ],
+    "total": [
+     45
+    ],
+    "20": [
+     47
+    ],
+    "sessions": [
+     48
+    ],
+    "conducted": [
+     50
+    ],
+    "once": [
+     51
+    ],
+    "week": [
+     53
+    ],
+    "for": [
+     54,
+     93
+    ],
+    "50": [
+     55
+    ],
+    "minutes": [
+     56
+    ],
+    "activities.": [
+     59
+    ],
+    "As": [
+     60
+    ],
+    "result,": [
+     62
+    ],
+    "internal": [
+     64
+    ],
+    "change": [
+     65,
+     69,
+     110
+    ],
+    "appeared": [
+     66
+    ],
+    "as": [
+     67,
+     82
+    ],
+    "external": [
+     72
+    ],
+    "behavior.": [
+     73
+    ],
+    "results": [
+     75
+    ],
+    "can": [
+     79
+    ],
+    "be": [
+     80
+    ],
+    "seen": [
+     81
+    ],
+    "having": [
+     83
+    ],
+    "positive": [
+     85
+    ],
+    "effect": [
+     86
+    ],
+    "providing": [
+     88
+    ],
+    "with": [
+     90,
+     103
+    ],
+    "opportunity": [
+     92
+    ],
+    "secure": [
+     94
+    ],
+    "attachment,": [
+     95
+    ],
+    "it": [
+     97
+    ],
+    "thought": [
+     99
+    ],
+    "that": [
+     100
+    ],
+    "close": [
+     101
+    ],
+    "interaction": [
+     102
+    ],
+    "counselor": [
+     105
+    ],
+    "may": [
+     106
+    ],
+    "influenced": [
+     108
+    ],
+    "stable": [
+     112
+    ],
+    "emotions.": [
+     113
+    ]
+   }
+  },
+  {
+   "id": "https://openalex.org/W3186225672",
+   "title": "부모 놀이치료(FT) 및 부모-자녀 관계치료(CPRT)의 연구동향: 국내 학회지 게재논문(2010-2020)을 중심으로",
+   "doi": null,
+   "publication_year": 2021,
+   "publication_date": "2021-06-30",
+   "language": "ko",
+   "primary_location": {
+    "id": "mag:3186225672",
+    "doi": null,
+    "is_oa": false,
+    "landing_page_url": "https://digital.kyobobook.co.kr/digital/article/articleDetail.ink?barcode=4050028418314",
+    "pdf_url": null,
+    "source": {
+     "id": "https://openalex.org/S4210184738",
+     "display_name": "Korean Journal of Child Psychotherapy",
+     "issn_l": "1975-9290",
+     "issn": [
+      "1975-9290",
+      "2508-1470",
+      "2508-1489"
+     ],
+     "is_oa": false,
+     "is_in_doaj": false,
+     "is_core": false,
+     "listed_in": [
+      "kci-registered"
+     ],
+     "host_organization": "https://openalex.org/P4404678899",
+     "host_organization_name": "Korean Association of Child Psychotherapy",
+     "host_organization_lineage": [
+      "https://openalex.org/P4404678899"
+     ],
+     "host_organization_lineage_names": [
+      "Korean Association of Child Psychotherapy"
+     ],
+     "type": "journal"
+    },
+    "license": null,
+    "license_id": null,
+    "version": null,
+    "is_accepted": false,
+    "is_published": false,
+    "raw_source_name": "Korean Journal of Child Psychotherapy",
+    "raw_type": null
+   },
+   "abstract_inverted_index": null
+  },
+  {
+   "id": "https://openalex.org/W4392465109",
+   "title": "Narrative Inquiry based on Play Therapy Supervisor Training",
+   "doi": "https://doi.org/10.17641/kapt.27.1.2",
+   "publication_year": 2024,
+   "publication_date": "2024-02-28",
+   "language": "en",
+   "primary_location": {
+    "id": "doi:10.17641/kapt.27.1.2",
+    "doi": "https://doi.org/10.17641/kapt.27.1.2",
+    "is_oa": false,
+    "landing_page_url": "http://dx.doi.org/10.17641/kapt.27.1.2",
+    "pdf_url": null,
+    "source": {
+     "id": "https://openalex.org/S4306517722",
+     "display_name": "Korean Journal of Play Therapy",
+     "issn_l": "1229-0858",
+     "issn": [
+      "1229-0858",
+      "2384-0153"
+     ],
+     "is_oa": false,
+     "is_in_doaj": false,
+     "is_core": false,
+     "listed_in": [
+      "kci-registered"
+     ],
+     "host_organization": null,
+     "host_organization_name": null,
+     "host_organization_lineage": [],
+     "host_organization_lineage_names": [],
+     "type": "journal"
+    },
+    "license": null,
+    "license_id": null,
+    "version": "publishedVersion",
+    "is_accepted": true,
+    "is_published": true,
+    "raw_source_name": "the Korean Journal of Play Therapy",
+    "raw_type": "journal-article"
+   },
+   "abstract_inverted_index": {
+    "This": [
+     0,
+     127
+    ],
+    "study": [
+     1,
+     128
+    ],
+    "attempted": [
+     2
+    ],
+    "to": [
+     3,
+     147
+    ],
+    "explore": [
+     4
+    ],
+    "and": [
+     5,
+     35,
+     61,
+     104,
+     113,
+     125
+    ],
+    "understand": [
+     6
+    ],
+    "the": [
+     7,
+     28,
+     52,
+     70,
+     72,
+     75,
+     80,
+     100,
+     108,
+     116,
+     121,
+     135,
+     138,
+     141,
+     151
+    ],
+    "meaning": [
+     8,
+     29,
+     73,
+     92
+    ],
+    "of": [
+     9,
+     30,
+     69,
+     74,
+     79,
+     97,
+     115,
+     118,
+     123,
+     140
+    ],
+    "play": [
+     10,
+     16,
+     53
+    ],
+    "therapy": [
+     11,
+     17,
+     54
+    ],
+    "supervisor": [
+     12,
+     18,
+     40,
+     55,
+     59,
+     76,
+     158
+    ],
+    "training": [
+     13,
+     41,
+     60,
+     77,
+     142,
+     152,
+     159
+    ],
+    "experience.": [
+     14
+    ],
+    "As": [
+     15,
+     66
+    ],
+    "trainees,": [
+     19
+    ],
+    "a": [
+     20,
+     67
+    ],
+    "narrative": [
+     21
+    ],
+    "inquiry": [
+     22
+    ],
+    "method": [
+     23
+    ],
+    "that": [
+     24,
+     132
+    ],
+    "can": [
+     25
+    ],
+    "well": [
+     26
+    ],
+    "reveal": [
+     27
+    ],
+    "personal": [
+     31
+    ],
+    "experiences": [
+     32
+    ],
+    "was": [
+     33,
+     82
+    ],
+    "used,": [
+     34
+    ],
+    "three": [
+     36
+    ],
+    "persons": [
+     37
+    ],
+    "who": [
+     38
+    ],
+    "experienced": [
+     39
+    ],
+    "were": [
+     42
+    ],
+    "selected.": [
+     43
+    ],
+    "The": [
+     44
+    ],
+    "research": [
+     45
+    ],
+    "problem": [
+     46
+    ],
+    "is": [
+     47,
+     129
+    ],
+    "as": [
+     48
+    ],
+    "follows.": [
+     49
+    ],
+    "‘What": [
+     50
+    ],
+    "does": [
+     51,
+     63
+    ],
+    "trainee": [
+     56
+    ],
+    "experience": [
+     57,
+     78,
+     89,
+     160
+    ],
+    "in": [
+     58,
+     131,
+     150,
+     161
+    ],
+    "what": [
+     62
+    ],
+    "it": [
+     64,
+     133
+    ],
+    "mean?’": [
+     65
+    ],
+    "result": [
+     68
+    ],
+    "study,": [
+     71
+    ],
+    "participants": [
+     81
+    ],
+    "derived": [
+     83
+    ],
+    "into": [
+     84
+    ],
+    "four": [
+     85
+    ],
+    "meanings:": [
+     86
+    ],
+    "‘Prior": [
+     87
+    ],
+    "supervision": [
+     88
+    ],
+    "adding": [
+     90
+    ],
+    "new": [
+     91
+    ],
+    "within": [
+     93,
+     120
+    ],
+    "role": [
+     94,
+     110
+    ],
+    "confusion,’": [
+     95
+    ],
+    "‘Journey": [
+     96
+    ],
+    "grappling": [
+     98
+    ],
+    "with": [
+     99
+    ],
+    "disparity": [
+     101
+    ],
+    "between": [
+     102
+    ],
+    "ideals": [
+     103
+    ],
+    "reality,’": [
+     105
+    ],
+    "‘Evolution": [
+     106
+    ],
+    "towards": [
+     107
+    ],
+    "mediator": [
+     109
+    ],
+    "through": [
+     111
+    ],
+    "self-reflection,’": [
+     112
+    ],
+    "‘Discovery": [
+     114
+    ],
+    "power": [
+     117
+    ],
+    "growth": [
+     119
+    ],
+    "cycle": [
+     122
+    ],
+    "confusion": [
+     124
+    ],
+    "development’.": [
+     126
+    ],
+    "meaningful": [
+     130
+    ],
+    "laid": [
+     134
+    ],
+    "foundation": [
+     136
+    ],
+    "for": [
+     137
+    ],
+    "development": [
+     139
+    ],
+    "system": [
+     143
+    ],
+    "by": [
+     144,
+     155
+    ],
+    "proposing": [
+     145
+    ],
+    "points": [
+     146
+    ],
+    "be": [
+     148
+    ],
+    "considered": [
+     149
+    ],
+    "process": [
+     153
+    ],
+    "later": [
+     154
+    ],
+    "examining": [
+     156
+    ],
+    "each": [
+     157
+    ],
+    "depth.": [
+     162
+    ]
+   }
+  },
+  {
+   "id": "https://openalex.org/W4200418315",
+   "title": "An analysis of play theme in the play therapy process of preschool child with attachment problems",
+   "doi": "https://doi.org/10.17641/kapt.24.4.5",
+   "publication_year": 2021,
+   "publication_date": "2021-11-30",
+   "language": "en",
+   "primary_location": {
+    "id": "doi:10.17641/kapt.24.4.5",
+    "doi": "https://doi.org/10.17641/kapt.24.4.5",
+    "is_oa": false,
+    "landing_page_url": "https://doi.org/10.17641/kapt.24.4.5",
+    "pdf_url": null,
+    "source": {
+     "id": "https://openalex.org/S4306517722",
+     "display_name": "Korean Journal of Play Therapy",
+     "issn_l": "1229-0858",
+     "issn": [
+      "1229-0858",
+      "2384-0153"
+     ],
+     "is_oa": false,
+     "is_in_doaj": false,
+     "is_core": false,
+     "listed_in": [
+      "kci-registered"
+     ],
+     "host_organization": null,
+     "host_organization_name": null,
+     "host_organization_lineage": [],
+     "host_organization_lineage_names": [],
+     "type": "journal"
+    },
+    "license": null,
+    "license_id": null,
+    "version": "publishedVersion",
+    "is_accepted": true,
+    "is_published": true,
+    "raw_source_name": "Korean Journal of Play Therapy",
+    "raw_type": "journal-article"
+   },
+   "abstract_inverted_index": {
+    "This": [
+     0,
+     112
+    ],
+    "play": [
+     1,
+     117
+    ],
+    "therapy": [
+     2
+    ],
+    "research": [
+     3
+    ],
+    "involved": [
+     4
+    ],
+    "a": [
+     5
+    ],
+    "3-year-old": [
+     6
+    ],
+    "girl": [
+     7
+    ],
+    "with": [
+     8,
+     79,
+     106,
+     115
+    ],
+    "peer": [
+     9
+    ],
+    "relationship": [
+     10
+    ],
+    "and": [
+     11,
+     32,
+     49,
+     53,
+     73,
+     92,
+     101,
+     109,
+     126
+    ],
+    "social": [
+     12
+    ],
+    "adjustment": [
+     13
+    ],
+    "problems": [
+     14
+    ],
+    "due": [
+     15
+    ],
+    "to": [
+     16,
+     103,
+     122
+    ],
+    "attachment": [
+     17,
+     102,
+     123,
+     128
+    ],
+    "issues.": [
+     18,
+     39
+    ],
+    "Using": [
+     19
+    ],
+    "the": [
+     20,
+     59,
+     64,
+     95,
+     116
+    ],
+    "Benedict": [
+     21
+    ],
+    "(2001)’s": [
+     22
+    ],
+    "‘Preschool": [
+     23
+    ],
+    "Children’s": [
+     24
+    ],
+    "Common": [
+     25
+    ],
+    "Play": [
+     26
+    ],
+    "Themes’": [
+     27
+    ],
+    "system,": [
+     28
+    ],
+    "‘regression’,": [
+     29
+    ],
+    "‘attachment’,": [
+     30
+    ],
+    "‘family’": [
+     31
+    ],
+    "‘safety’": [
+     33
+    ],
+    "were": [
+     34,
+     87
+    ],
+    "seen": [
+     35
+    ],
+    "revealed": [
+     36
+    ],
+    "as": [
+     37,
+     58
+    ],
+    "prominent": [
+     38
+    ],
+    "Additionally,": [
+     40
+    ],
+    "mother-child": [
+     41
+    ],
+    "interaction": [
+     42
+    ],
+    "initially": [
+     43
+    ],
+    "improved": [
+     44
+    ],
+    "through": [
+     45,
+     51
+    ],
+    "restoring": [
+     46
+    ],
+    "internal": [
+     47
+    ],
+    "stability": [
+     48
+    ],
+    "trust": [
+     50
+    ],
+    "‘constancy’": [
+     52
+    ],
+    "‘protection’.": [
+     54
+    ],
+    "In": [
+     55,
+     75,
+     94
+    ],
+    "middle-stage": [
+     56,
+     76
+    ],
+    "I,": [
+     57
+    ],
+    "mother’s": [
+     60
+    ],
+    "physical": [
+     61
+    ],
+    "contacts": [
+     62
+    ],
+    "increased,": [
+     63,
+     82
+    ],
+    "child": [
+     65
+    ],
+    "showed": [
+     66,
+     98
+    ],
+    "themes": [
+     67,
+     84,
+     118
+    ],
+    "of": [
+     68,
+     119
+    ],
+    "‘neglect,": [
+     69,
+     88
+    ],
+    "abuse,": [
+     70,
+     89
+    ],
+    "self-punishment’,": [
+     71,
+     90
+    ],
+    "‘self-nurturing’,": [
+     72
+    ],
+    "‘roughhousing’.": [
+     74
+    ],
+    "II,": [
+     77
+    ],
+    "interactions": [
+     78
+    ],
+    "other": [
+     80
+    ],
+    "adults": [
+     81
+    ],
+    "predominant": [
+     83
+    ],
+    "which": [
+     85
+    ],
+    "emerged": [
+     86
+    ],
+    "‘nurturing’": [
+     91
+    ],
+    "‘doing-undoing’.": [
+     93
+    ],
+    "end-stage,": [
+     96
+    ],
+    "she": [
+     97
+    ],
+    "increased": [
+     99
+    ],
+    "proximity": [
+     100
+    ],
+    "her": [
+     104
+    ],
+    "mother": [
+     105
+    ],
+    "‘nurturing’,": [
+     107
+    ],
+    "‘boundary-setting’": [
+     108
+    ],
+    "‘fixing’": [
+     110
+    ],
+    "themes.": [
+     111
+    ],
+    "study": [
+     113
+    ],
+    "dealt": [
+     114
+    ],
+    "preschoolers’": [
+     120
+    ],
+    "related": [
+     121
+    ],
+    "issues,": [
+     124
+    ],
+    "changes,": [
+     125
+    ],
+    "perceived": [
+     127
+    ],
+    "by": [
+     129
+    ],
+    "parents.": [
+     130
+    ]
+   }
+  },
+  {
+   "id": "https://openalex.org/W4289102545",
+   "title": "A Discourse Analysis of Play Therapy in the Media : Focusing on Articles",
+   "doi": "https://doi.org/10.33097/jncta.2022.06.07.1288",
+   "publication_year": 2022,
+   "publication_date": "2022-07-28",
+   "language": "en",
+   "primary_location": {
+    "id": "doi:10.33097/jncta.2022.06.07.1288",
+    "doi": "https://doi.org/10.33097/jncta.2022.06.07.1288",
+    "is_oa": false,
+    "landing_page_url": "https://doi.org/10.33097/jncta.2022.06.07.1288",
+    "pdf_url": null,
+    "source": {
+     "id": "https://openalex.org/S4210210434",
+     "display_name": "The Journal of Next-generation Convergence Technology Association",
+     "issn_l": "2508-8270",
+     "issn": [
+      "2508-8270",
+      "2765-4133"
+     ],
+     "is_oa": false,
+     "is_in_doaj": false,
+     "is_core": false,
+     "listed_in": [
+      "kci-registered"
+     ],
+     "host_organization": null,
+     "host_organization_name": null,
+     "host_organization_lineage": [],
+     "host_organization_lineage_names": [],
+     "type": "journal"
+    },
+    "license": null,
+    "license_id": null,
+    "version": "publishedVersion",
+    "is_accepted": true,
+    "is_published": true,
+    "raw_source_name": "The Journal of Next-generation Convergence Technology Association",
+    "raw_type": "journal-article"
+   },
+   "abstract_inverted_index": {
+    "본": [
+     0,
+     106
+    ],
+    "연구는": [
+     1,
+     107
+    ],
+    "1980년대부터": [
+     2
+    ],
+    "2020년대까지의": [
+     3
+    ],
+    "주요": [
+     4
+    ],
+    "전국지": [
+     5
+    ],
+    "5개의": [
+     6
+    ],
+    "신문기사에": [
+     7
+    ],
+    "나타난": [
+     8
+    ],
+    "아동": [
+     9
+    ],
+    "놀이치료": [
+     10,
+     66,
+     70,
+     79,
+     83
+    ],
+    "관련": [
+     11
+    ],
+    "내용": [
+     12
+    ],
+    "의": [
+     13,
+     58
+    ],
+    "기사를": [
+     14
+    ],
+    "통해": [
+     15,
+     116
+    ],
+    "시대별": [
+     16,
+     44,
+     56,
+     78
+    ],
+    "사회문화적": [
+     17
+    ],
+    "상황": [
+     18
+    ],
+    "속에서": [
+     19
+    ],
+    "어떠한": [
+     20
+    ],
+    "내용으로": [
+     21
+    ],
+    "구성되어": [
+     22
+    ],
+    "있는가를": [
+     23
+    ],
+    "파악하고": [
+     24
+    ],
+    "비판적": [
+     25
+    ],
+    "담론": [
+     26
+    ],
+    "분석": [
+     27
+    ],
+    "방법으로": [
+     28
+    ],
+    "분석하여": [
+     29
+    ],
+    "텍스트": [
+     30
+    ],
+    "표상과": [
+     31
+    ],
+    "담론수행": [
+     32
+    ],
+    "및": [
+     33
+    ],
+    "사회·문화적": [
+     34
+    ],
+    "맥락에서의": [
+     35
+    ],
+    "관계": [
+     36
+    ],
+    "고찰을": [
+     37
+    ],
+    "목표로": [
+     38
+    ],
+    "하였다.": [
+     39
+    ],
+    "연구의": [
+     40
+    ],
+    "결과": [
+     41,
+     47
+    ],
+    "로": [
+     42
+    ],
+    "첫째,": [
+     43
+    ],
+    "기사의": [
+     45,
+     67
+    ],
+    "동향분석": [
+     46
+    ],
+    "큰": [
+     48
+    ],
+    "특징은": [
+     49
+    ],
+    "시대별로": [
+     50
+    ],
+    "연관": [
+     51
+    ],
+    "키워드가": [
+     52
+    ],
+    "상이하다는": [
+     53
+    ],
+    "점이다.": [
+     54
+    ],
+    "둘째,": [
+     55
+    ],
+    "기사": [
+     57
+    ],
+    "담론수행은": [
+     59
+    ],
+    "텍스트의": [
+     60
+    ],
+    "언어학적": [
+     61
+    ],
+    "기술에": [
+     62
+    ],
+    "따른": [
+     63,
+     72,
+     111
+    ],
+    "전략을": [
+     64
+    ],
+    "사용하여": [
+     65
+    ],
+    "이데올로기적": [
+     68
+    ],
+    "역할과": [
+     69
+    ],
+    "발달과정에": [
+     71
+    ],
+    "담론해석을": [
+     73
+    ],
+    "할": [
+     74
+    ],
+    "수": [
+     75
+    ],
+    "있었다.": [
+     76
+    ],
+    "셋째,": [
+     77
+    ],
+    "담론의": [
+     80,
+     108
+    ],
+    "사회·문화적인": [
+     81,
+     87
+    ],
+    "맥락은": [
+     82
+    ],
+    "담론은": [
+     84
+    ],
+    "시기에": [
+     85
+    ],
+    "따라": [
+     86
+    ],
+    "영향을": [
+     88,
+     102
+    ],
+    "받아": [
+     89
+    ],
+    "담론을": [
+     90
+    ],
+    "형성하고": [
+     91
+    ],
+    "그": [
+     92
+    ],
+    "영향으로": [
+     93
+    ],
+    "놀이치료에": [
+     94,
+     117
+    ],
+    "대한": [
+     95,
+     118
+    ],
+    "인식과": [
+     96,
+     120
+    ],
+    "정책으로": [
+     97
+    ],
+    "사회·문": [
+     98
+    ],
+    "화적인": [
+     99
+    ],
+    "맥락에": [
+     100
+    ],
+    "다시": [
+     101
+    ],
+    "미치는": [
+     103
+    ],
+    "것으로": [
+     104
+    ],
+    "나타났다.": [
+     105
+    ],
+    "형성과": [
+     109
+    ],
+    "활용에": [
+     110
+    ],
+    "담론수행과": [
+     112
+    ],
+    "사회·문화": [
+     113
+    ],
+    "적": [
+     114
+    ],
+    "맥락을": [
+     115
+    ],
+    "사회적": [
+     119
+    ],
+    "정책적": [
+     121
+    ],
+    "방안을": [
+     122
+    ],
+    "제공하였다는": [
+     123
+    ],
+    "데에": [
+     124
+    ],
+    "의의가": [
+     125
+    ],
+    "있다.": [
+     126
+    ]
+   }
+  }
+ ],
+ "group_by": []
+}

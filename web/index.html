@@ -150,10 +150,10 @@
       </div>
     </section>
 
-    <!-- 내 소식: 관심 키워드(1~4개)로 최신 뉴스(네이버). 주소는 예전 그대로 #/news -->
+    <!-- 내 소식: 관심 키워드(1~4개)로 최신 뉴스(네이버)와 최근 논문(OpenAlex). 주소는 예전 그대로 #/news -->
     <section class="view" data-view="news" aria-labelledby="newsTitle" hidden>
       <div class="page-head"><div><div><h1 class="title" id="newsTitle">내 소식</h1>
-        <p class="lede">관심 키워드를 적어 두면 그 키워드의 최신 뉴스를 모아 보여 드려요.</p></div></div></div>
+        <p class="lede">관심 키워드를 적어 두면 그 키워드의 최신 뉴스와 최근 논문을 모아 보여 드려요.</p></div></div></div>
 
       <section class="block" aria-labelledby="briefHead">
         <div class="block-head"><h2 id="briefHead">관심 키워드</h2><span class="home-sub">최대 4개 · 아래 최신 뉴스에서 키워드를 눌러 보고, ×로 지워요</span></div>
@@ -171,6 +171,10 @@
           <div class="block-head"><h2 id="newsHead">최신 뉴스</h2><span class="news-head-r"><span class="home-sub" id="newsMeta"></span><button class="btn sm" type="button" id="newsMore">다른 뉴스</button></span></div>
           <div class="ichips" id="interestChips" aria-label="뉴스로 볼 관심 키워드"></div>
           <ul id="newsList" class="news-list" aria-live="polite"></ul>
+        </section>
+        <section class="block home-news" aria-labelledby="paperHead">
+          <div class="block-head"><h2 id="paperHead">논문·자료</h2><span class="home-sub" id="paperMeta"></span></div>
+          <ul id="paperList" class="news-list" aria-live="polite"></ul>
         </section>
       </div>
     </section>

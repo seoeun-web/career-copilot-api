@@ -98,8 +98,10 @@
 .news-list .news-empty { grid-column: 1 / -1; color: var(--muted); font-size: 14px; border: 0; }
 @media (max-width: 900px) { .news-list { grid-template-columns: 1fr; } .cal-day { min-height: 44px; } .cal-ev { font-size: 11px; } }
 
-/* 내 소식: 관심 키워드 입력 / 최신 뉴스 (키워드 칩·× 삭제) */
-.brief-panel { margin-top: 12px; }
+/* 내 소식: 관심 키워드 입력 / 최신 뉴스 (키워드 칩·× 삭제) | 논문·자료 */
+.brief-panel { margin-top: 12px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; align-items: start; }
+.brief-panel .news-list { grid-template-columns: 1fr; }
+@media (max-width: 900px) { .brief-panel { grid-template-columns: 1fr; } }
 .kw-suggest { margin: 10px 0 0; align-items: center; }
 .brief-panel .home-news { margin-top: 0; }
 

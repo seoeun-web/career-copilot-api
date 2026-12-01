@@ -1144,6 +1144,20 @@ def home_news(user=Depends(_login_user), keyword: str = Query("", max_length=30)
             "notice": "네이버는 처음 기사부터 다시 보여 드려요" if page and slot == 0 and pages > 1 else ""}
 
 
+@app.get("/home/papers", include_in_schema=False)
+def home_papers(user=Depends(_login_user), keyword: str = Query("", max_length=30)):
+    """관심 키워드의 최근 5년 논문 (OpenAlex, 관련도순 6건). 검색어 기본값은 최신 뉴스와 같다."""
+    from app import papers as P
+    kw = _news_keyword(user, keyword)
+    try:
+        items = P.search(kw)
+    except Exception as e:  # 논문이 안 돼도 화면은 떠야 한다
+        log.warning("home papers failed: %s", type(e).__name__)
+        return {"keyword": kw, "items": [], "reason": "논문을 불러오지 못했어요. 잠시 후 다시 시도해 주세요"}
+    return {"keyword": kw, "source": "OpenAlex", "fetched_at": datetime.now(src.KST).isoformat(timespec="seconds"),
+            "items": items, "reason": None if items else f"'{kw}'로 최근 {P.YEARS}년 논문을 찾지 못했어요. 다른 키워드로 찾아보세요"}
+
+
 # ======================= 텔레그램 알림 (app/notify.py) =======================
 class MorningIn(BaseModel):
     morning_on: bool

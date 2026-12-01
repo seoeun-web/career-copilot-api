@@ -392,6 +392,7 @@
       const r = await api("/home/news?" + new URLSearchParams({ page: newsPage, ...(keyword ? { keyword } : {}) }));
       newsShown = r.keyword;
       drawInterests(r.keyword);
+      loadPapers(r.keyword);
       $("newsMeta").textContent = `'${r.keyword}' · 최근 7일`;
       if (r.notice) toast(r.notice);
       list.replaceChildren(...(r.items.length ? newsItems(r.items, false)
@@ -399,6 +400,27 @@
     } catch (err) {
       list.replaceChildren(msgLi("뉴스를 불러오지 못했어요: " + err.message));
     }
+  }
+  // 논문·자료: 뉴스와 같은 키워드의 최근 5년 논문 (OpenAlex). '다른 뉴스'로 넘길 때는 다시 부르지 않는다
+  let papersShown = null;
+  async function loadPapers(kw) {
+    if (kw === papersShown) return;
+    papersShown = kw;
+    const list = $("paperList");
+    $("paperMeta").textContent = `'${kw}' · 최근 5년 · OpenAlex`;
+    list.replaceChildren(msgLi("불러오는 중…"));
+    let r;
+    try { r = await api("/home/papers?" + new URLSearchParams({ keyword: kw })); }
+    catch (err) { papersShown = null; return list.replaceChildren(msgLi("논문을 불러오지 못했어요: " + err.message)); }
+    if (kw !== papersShown) return; // 그사이 다른 키워드를 눌렀으면 버린다
+    list.replaceChildren(...(r.items.length ? r.items.map((n) => {
+      const li = el("li"), a = el("a", null, n.title);
+      a.target = "_blank"; a.rel = "noopener";
+      if (/^https?:\/\//i.test(n.url || "")) a.href = n.url;
+      li.append(a, el("div", "news-m", [n.venue, n.year].filter(Boolean).join(" · ")));
+      if (n.summary) li.append(el("div", "news-s", n.summary));
+      return li;
+    }) : [msgLi(r.reason || "관련 논문을 찾지 못했어요.")]));
   }
   // 최신 뉴스는 관심 키워드로 찾는다 (기본: 첫 키워드 — /home/news가 같은 순서로 고름)
   function drawInterests(active) {
