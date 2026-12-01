@@ -58,7 +58,7 @@ body.side-closed .view { padding-left: 64px; }
 .agent-toggle { all: unset; cursor: pointer; display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border: 1px solid var(--line);
   border-radius: 999px; background: var(--panel); font-size: 13.5px; font-weight: 600; color: var(--text); }
 .agent-toggle[aria-expanded="true"] { border-color: var(--text); }
-.view { padding: 28px 40px 72px; margin: 0; }
+.view { padding: 28px clamp(24px, 3vw, 64px) 72px; margin: 0; max-width: none; } /* 화면 폭만큼 넓어짐 (base.css의 1180px 상한을 품) */
 .page-head { margin-bottom: 20px; padding-right: 120px; }
 .page-head .lede { color: var(--text-muted); margin: 4px 0 0; }
 .block, .section { background: none; border: 0; border-radius: 0; padding: 0; }
