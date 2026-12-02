@@ -25,13 +25,15 @@
     });
     let body = null;
     try { body = await res.json(); } catch (e) { /* 본문 없음 */ }
-    if (res.status === 401 && session) { // 서버에서 세션이 끊김(만료·다른 곳에서 로그아웃): 이 브라우저만 로그아웃 → onAuthStateChange가 로그인 화면으로
-      $("auth-notice").textContent = "로그인이 만료됐어요. 다시 로그인하세요.";
-      $("auth-notice").hidden = false;
-      await sb.auth.signOut({ scope: "local" });
-    }
+    if (res.status === 401 && session) await sessionExpired();
     if (!res.ok) throw new Error(errText(body && body.detail) || "요청 실패 (" + res.status + ")");
     return body;
+  }
+  // 서버에서 세션이 끊김(만료·다른 곳에서 로그아웃): 이 브라우저만 로그아웃 → onAuthStateChange가 로그인 화면으로
+  async function sessionExpired() {
+    $("auth-notice").textContent = "로그인이 만료됐어요. 다시 로그인하세요.";
+    $("auth-notice").hidden = false;
+    await sb.auth.signOut({ scope: "local" });
   }
   const fmt = (iso) => (iso ? new Date(iso).toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" }) : "—");
 
@@ -658,6 +660,47 @@
     $("chatScroll").scrollTop = $("chatScroll").scrollHeight;
     return b;
   }
+  // 서버가 Dify 이벤트(Agent 앱·Chatflow 둘 다)를 한 가지 모양으로 바꿔 SSE로 보낸다:
+  // delta(답 조각)·replace(답 통째로 교체)·thought(도구)·step(노드)·reasoning·file·paused·error·done
+  // 끝까지 다 읽었으면 true, 이 브라우저·프록시가 스트리밍을 못 쓰면 false (부르는 쪽이 한 번에 받는 길로 간다).
+  async function streamChat(q, onUpdate) {
+    const res = await fetch("/agent/chat/stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token },
+      body: JSON.stringify({ query: q, conversation_id: conversationId }),
+    });
+    if (!res.ok) {
+      let body = null;
+      try { body = await res.json(); } catch (e) { /* 본문 없음 */ }
+      if (res.status === 401 && session) await sessionExpired();
+      const err = new Error(errText(body && body.detail) || "요청 실패 (" + res.status + ")");
+      err.status = res.status; // 서버가 이유를 알려 준 실패: 다시 시도하지 않는다
+      throw err;
+    }
+    if (!res.body) return false;
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      buf += dec.decode(chunk.value, { stream: true });
+      let cut;
+      while ((cut = buf.indexOf("\n\n")) >= 0) { // 이벤트 한 건은 빈 줄까지
+        const block = buf.slice(0, cut);
+        buf = buf.slice(cut + 2);
+        for (const raw of block.split("\n")) {
+          const line = raw.replace(/\r$/, "");
+          if (!line.startsWith("data:")) continue;
+          let u = null;
+          try { u = JSON.parse(line.slice(5)); } catch (e) { continue; } // 깨진 줄은 건너뛴다
+          onUpdate(u);
+        }
+      }
+    }
+    return true;
+  }
+
   async function ask(q) {
     q = (q || "").trim();
     if (!q) return;
@@ -666,23 +709,81 @@
     turns.push({ k: "user", t: q });
     const b = turn("assistant", "생각하는 중…");
     b.classList.add("thinking-text");
+    const status = document.createElement("p"); // 지금 무엇을 하는 중인지 (도구·노드 이름)
+    status.className = "chat-status";
+    status.setAttribute("role", "status");
+    b.parentNode.insertBefore(status, b);
     $("sendBtn").disabled = true;
+
+    let answer = "", failed = null, got = false;
+    const files = [];
+    const paint = () => { // 조각마다 마크다운을 다시 그리면 깜빡인다: 흐르는 동안은 글자만, 끝나고 한 번 그린다
+      b.classList.remove("thinking-text");
+      b.textContent = answer;
+      $("chatScroll").scrollTop = $("chatScroll").scrollHeight;
+    };
+    const apply = (u) => {
+      got = true;
+      if (u.type === "delta") { answer += u.text || ""; paint(); }
+      else if (u.type === "replace") { answer = u.text || ""; paint(); }
+      else if (u.type === "thought") status.textContent = u.tool ? u.tool + " 도구를 쓰는 중…" : (u.thought || "");
+      else if (u.type === "step") { if (u.state === "running" && u.label) status.textContent = u.label + "…"; }
+      else if (u.type === "reasoning") { if (!answer) status.textContent = "생각하는 중…"; }
+      else if (u.type === "file") { if (/^https?:\/\//i.test(u.url || "")) files.push(u.url); }
+      else if (u.type === "paused") status.textContent = u.message || "입력을 기다리는 중…";
+      else if (u.type === "error") failed = u;
+      else if (u.type === "done") {
+        if (!answer) answer = u.answer || "";
+        conversationId = u.conversation_id || conversationId;
+      }
+      // ping 은 연결 유지용이라 화면에 쓸 게 없다
+    };
+
     try {
-      const r = await api("/agent/chat", { method: "POST", body: JSON.stringify({ query: q, conversation_id: conversationId }) });
-      conversationId = r.conversation_id || conversationId;
+      let streamed = false;
+      try {
+        streamed = await streamChat(q, apply);
+      } catch (err) {
+        if (got || err.status) throw err; // 답이 시작됐거나 서버가 이유를 알려 준 실패는 그대로 알린다
+        streamed = false; // 연결 자체가 안 된 것: 한 번에 받는 길로 다시 해 본다
+      }
+      if (!streamed && !got) {
+        const r = await api("/agent/chat", { method: "POST", body: JSON.stringify({ query: q, conversation_id: conversationId }) });
+        apply({ type: "done", answer: r.answer, conversation_id: r.conversation_id });
+      }
+      if (failed && !answer) throw new Error(failed.message || "에이전트가 응답하지 못했어요");
       $("setConv").textContent = conversationId ? "진행 중" : "없음";
+      const text = answer || "(빈 답변)";
       b.className = "bubble md";
-      b.replaceChildren(window.renderMarkdown ? renderMarkdown(r.answer || "(빈 답변)") : document.createTextNode(r.answer || "(빈 답변)"));
-      turns.push({ k: "assistant", t: r.answer || "(빈 답변)" });
+      b.replaceChildren(window.renderMarkdown ? renderMarkdown(text) : document.createTextNode(text));
+      if (files.length) b.parentNode.appendChild(fileLinks(files));
+      if (failed) toast(failed.message || "답을 끝까지 받지 못했어요"); // 받은 만큼은 보여 주고 이유만 알린다
+      turns.push({ k: "assistant", t: text });
       remember();
-      if (notionConnected && /저장/.test(r.answer || "")) loadRecords(); // 에이전트가 일정을 저장했으면 캘린더에 바로
+      if (notionConnected && /저장/.test(text)) loadRecords(); // 에이전트가 일정을 저장했으면 캘린더에 바로
     } catch (err) {
       b.className = "bubble error";
       b.textContent = err.message;
     } finally {
+      status.remove();
       $("sendBtn").disabled = false;
       $("chatScroll").scrollTop = $("chatScroll").scrollHeight;
     }
+  }
+
+  // 에이전트가 만든 파일(message_file). 답변 마크다운은 img를 허용하지 않으므로 링크로만 건다
+  function fileLinks(urls) {
+    const box = document.createElement("p");
+    box.className = "chat-files";
+    urls.forEach((url, i) => {
+      const a = document.createElement("a");
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = "첨부 " + (i + 1);
+      box.appendChild(a);
+    });
+    return box;
   }
   function resetChat() { conversationId = ""; turns = []; $("chatLog").replaceChildren(); $("setConv").textContent = "없음"; drawConvs(); }
 

@@ -107,6 +107,12 @@
 .news-m .alt-link:hover { color: var(--accent); }
 .brief-panel .home-news { margin-top: 0; }
 
+/* 답이 흐르는 동안 "지금 무엇을 하는 중"(Agent 앱의 도구, Chatflow의 노드 이름). 답이 시작되면 사라진다 */
+.chat-status { margin: 0; min-height: 18px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.chat-status:empty { display: none; }
+.chat-files { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; font-size: 13px; }
+.chat-files a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+
 /* 에이전트 답변 마크다운 (base.css의 .bubble.md 위에 링크·표·코드·인용만 보탬) */
 .bubble.md a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; word-break: break-all; }
 .bubble.md a:hover { color: var(--accent-hover); }

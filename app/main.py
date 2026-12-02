@@ -13,7 +13,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Security
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
@@ -1036,11 +1036,9 @@ def _notion_context(user) -> str:
             "(notion_pages는 저장 위치 찾기용, 예전 대화의 노션 상태는 무시).")
 
 
-@app.post("/agent/chat", include_in_schema=False)
-def agent_chat(body: ChatIn, user=Depends(_login_user)):
-    """홈페이지 대화 → Dify Chatflow. 누구의 요청인지는 서버가 서명한 agent_token을 inputs로 넣어 알린다
-    (LLM이 채우는 값이 아님). Dify 키·주소는 서버 환경변수에만 있다."""
-    import httpx
+def _dify_call(body: ChatIn, user) -> tuple[str, str, dict]:
+    """홈페이지 대화 한 번에 필요한 (주소, 키, 보낼 값). 누구의 요청인지는 서버가 서명한 agent_token을 inputs로 넣어
+    알린다 (LLM이 채우는 값이 아님). Dify 키·주소는 서버 환경변수에만 있다."""
     from app import users
     base, key = os.environ.get("DIFY_API_BASE", "").rstrip("/"), os.environ.get("DIFY_API_KEY", "")
     if not base or not key:
@@ -1050,57 +1048,122 @@ def agent_chat(body: ChatIn, user=Depends(_login_user)):
     if not body.conversation_id:  # 새 대화 첫 메시지에만 (메시지마다 노션을 검색하지 않게)
         ctx = _notion_context(user)
         query = f"{ctx}\n\n{body.query}" if ctx else body.query
+    return f"{base}/chat-messages", key, {"query": query, "inputs": {"agent_token": token},
+                                          "conversation_id": body.conversation_id, "user": user.id}
+
+
+@app.post("/agent/chat", include_in_schema=False)
+def agent_chat(body: ChatIn, user=Depends(_login_user)):
+    """홈페이지 대화 → Dify. 답이 다 될 때까지 기다렸다가 한 번에 돌려준다 (스트리밍이 막힌 환경의 대비책)."""
+    import httpx
+    url, key, payload = _dify_call(body, user)
     try:
-        status, d = _dify_stream(f"{base}/chat-messages", key, {"query": query, "inputs": {"agent_token": token},
-                                                               "conversation_id": body.conversation_id, "user": user.id})
+        status, d = _dify_stream(url, key, payload)
     except httpx.HTTPError:
         raise HTTPException(503, "에이전트 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요")
-    if status == 404 and body.conversation_id:
-        raise HTTPException(409, "이전 대화를 찾지 못했어요. 새로고침 후 다시 시작해 주세요")
-    if status == 504:
-        raise HTTPException(504, "답을 만드는 데 너무 오래 걸려 멈췄어요. 질문을 나눠서 다시 물어봐 주세요")
     if status != 200:
-        log.warning("dify chat failed: HTTP %s", status)
-        raise HTTPException(502, f"에이전트가 응답하지 못했어요 (HTTP {status})")
+        raise HTTPException(*_dify_fail(status, body.conversation_id))
     return d
+
+
+@app.post("/agent/chat/stream", include_in_schema=False)
+def agent_chat_stream(body: ChatIn, user=Depends(_login_user)):
+    """홈페이지 대화 → Dify. 답 조각과 진행 상황을 생기는 대로 화면에 흘려보낸다 (SSE).
+
+    HTTP 상태는 본문보다 먼저 나가므로, Dify 호출이 실패해도 200으로 열고 본문에 error 를 실어 알린다."""
+    import httpx
+    url, key, payload = _dify_call(body, user)
+
+    def gen():
+        try:
+            for u in _dify_updates(url, key, payload):
+                if u.get("type") != "open":
+                    yield _sse(u)
+                    continue
+                if u["status"] != 200:
+                    status, detail = _dify_fail(u["status"], body.conversation_id)
+                    yield _sse({"type": "error", "code": str(status), "message": detail})
+                    return
+        except httpx.HTTPError:
+            yield _sse({"type": "error", "code": "connect",
+                        "message": "에이전트 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요"})
+
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             # 중간에 모아 두면 흘려보내는 뜻이 없다: 프록시·브라우저 캐시를 끈다
+                             headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})
+
+
+def _sse(update: dict) -> str:
+    """화면으로 보낼 갱신 한 건. Dify가 쓰는 것과 같은 `data: {JSON}` 모양으로 보낸다."""
+    return "data: " + json.dumps(update, ensure_ascii=False) + "\n\n"
+
+
+def _dify_fail(status: int, conversation_id: str) -> tuple[int, str]:
+    """Dify 호출 실패 → 사람이 읽을 (상태, 문구)."""
+    if status == 404 and conversation_id:
+        return 409, "이전 대화를 찾지 못했어요. 새로고침 후 다시 시작해 주세요"
+    if status == 504:
+        return 504, "답을 만드는 데 너무 오래 걸려 멈췄어요. 질문을 나눠서 다시 물어봐 주세요"
+    log.warning("dify chat failed: HTTP %s", status)
+    return 502, f"에이전트가 응답하지 못했어요 (HTTP {status})"
 
 
 CHAT_DEADLINE = 270  # Vercel 함수 한도 300초보다 먼저 끝내고 알린다
 
 
-def _dify_stream(url: str, key: str, payload: dict) -> tuple[int, dict]:
-    """Dify 스트리밍 호출 → (상태, {answer, conversation_id}). 블로킹 호출은 답이 다 될 때까지 한 바이트도 안 와서
-    Cloudflare 터널(100초 무응답이면 끊음)을 넘는 긴 답이 끊긴다. 스트리밍은 Dify가 10초마다 ping을 보내 연결이 유지된다."""
+def _dify_updates(url: str, key: str, payload: dict):
+    """Dify 스트리밍 호출 → 화면용 갱신(app/dify_stream.py 의 모양)을 하나씩.
+
+    첫 항목은 항상 {"type": "open", "status": HTTP 상태} 다 (200이 아니면 거기서 끝난다).
+    블로킹 호출은 답이 다 될 때까지 한 바이트도 안 와서 Cloudflare 터널(100초 무응답이면 끊음)을 넘는 긴 답이
+    끊긴다. 스트리밍은 Dify가 10초마다 ping을 보내 연결이 유지된다."""
     import time
     import httpx
+    from app import dify_stream as DS
     deadline = time.monotonic() + CHAT_DEADLINE
+    reply = DS.Reply(payload.get("conversation_id") or "")
     with httpx.stream("POST", url, headers={"Authorization": f"Bearer {key}"}, json={**payload, "response_mode": "streaming"},
                       timeout=httpx.Timeout(30, read=60)) as r:
         if r.status_code != 200:
-            r.read()
-            return r.status_code, {}
-        parts, conv, final = [], payload.get("conversation_id") or "", None
-        for line in r.iter_lines():
+            r.read()  # 본문을 버려 연결을 정리한다 (키가 로그에 남지 않게 내용은 읽지 않는다)
+            yield {"type": "open", "status": r.status_code}
+            return
+        yield {"type": "open", "status": 200}
+        for e in DS.sse_events(r.iter_lines()):
             if time.monotonic() > deadline:
+                yield {"type": "error", "code": "timeout", "message": "답이 너무 오래 걸려 멈췄어요"}
+                return
+            if e.get("event") == "ping":  # 화면 쪽 프록시도 끊기지 않게 그대로 전달한다
+                yield {"type": "ping"}
+                continue
+            yield from reply.feed(e)
+    if reply.done:  # message_end·error 로 이미 끝을 알렸다
+        return
+    if reply.error and not reply.answer:  # 답 한 조각도 없이 워크플로가 실패했다
+        yield {"type": "error", **reply.error}
+        return
+    yield reply.result()  # message_end 없이 끊겨도 받은 만큼은 답으로 준다
+
+
+def _dify_stream(url: str, key: str, payload: dict) -> tuple[int, dict]:
+    """Dify 스트리밍 호출 → (상태, {answer, conversation_id}). 조각을 다 모아 한 번에 돌려준다."""
+    status, done = 0, None
+    for u in _dify_updates(url, key, payload):
+        kind = u.get("type")
+        if kind == "open":
+            status = u["status"]
+            if status != 200:
+                return status, {}
+        elif kind == "error":
+            if u.get("code") == "timeout":
                 return 504, {}
-            if not line.startswith("data:"):
-                continue
-            try:
-                e = json.loads(line[5:])
-            except ValueError:
-                continue
-            conv = e.get("conversation_id") or conv
-            ev = e.get("event")
-            if ev in ("message", "agent_message"):
-                parts.append(e.get("answer") or "")
-            elif ev == "message_replace":
-                parts = [e.get("answer") or ""]
-            elif ev == "workflow_finished":
-                final = ((e.get("data") or {}).get("outputs") or {}).get("answer")
-            elif ev == "error":
-                log.warning("dify chat stream error: %s", e.get("code"))
-                return 502, {}
-    return 200, {"answer": "".join(parts) or final or "", "conversation_id": conv}
+            log.warning("dify chat stream error: %s", u.get("code"))
+            return 502, {}
+        elif kind == "done":
+            done = u
+    if done is None:
+        return 502, {}
+    return status, {"answer": done["answer"], "conversation_id": done["conversation_id"]}
 
 
 # ======================= 홈 화면: 최신 뉴스, 할 일(사용자 노션) =======================

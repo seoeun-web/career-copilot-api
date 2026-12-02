@@ -147,6 +147,82 @@ def test_new_chat_tells_agent_current_notion(monkeypatch):
     assert sent[3] == "안녕"  # 노션 확인이 실패해도 대화는 그대로
 
 
+def updates(resp):
+    """/agent/chat/stream 응답(SSE) → 갱신 dict 목록."""
+    return [json.loads(line[6:]) for line in resp.text.splitlines() if line.startswith("data: ")]
+
+
+def test_chat_stream_relays_agent_app_events(monkeypatch):
+    """Agent 앱: agent_message(답 조각)·agent_thought(도구)를 생기는 대로 화면에 보낸다."""
+    monkeypatch.setenv("DIFY_API_BASE", "https://dify.example.invalid/v1")
+    monkeypatch.setenv("DIFY_API_KEY", "app-dify-secret")
+    sent = {}
+    import httpx
+    monkeypatch.setattr(httpx, "stream", fake_stream([
+        'data: {"event": "agent_thought", "conversation_id": "c1", "position": 1, "thought": "찾아볼게요", "tool": "exam_schedule"}', "",
+        "event: ping", "",
+        'data: {"event": "agent_message", "conversation_id": "c1", "message_id": "m1", "answer": "3월"}', "",
+        'data: {"event": "agent_message", "conversation_id": "c1", "message_id": "m1", "answer": "입니다"}', "",
+        'data: {"event": "message_end", "conversation_id": "c1", "message_id": "m1", "metadata": {"usage": {"total_tokens": 7}}}', ""], sent))
+    r = c.post("/agent/chat/stream", headers=H, json={"query": "정보처리기사 일정"})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+    got = updates(r)
+    assert [u["type"] for u in got] == ["thought", "ping", "delta", "delta", "done"]
+    assert got[0]["tool"] == "exam_schedule"
+    assert got[-1] == {"type": "done", "answer": "3월입니다", "conversation_id": "c1", "message_id": "m1",
+                       "metadata": {"usage": {"total_tokens": 7}}, "files": []}
+    assert sent["body"]["response_mode"] == "streaming" and sent["body"]["user"] == "uid-a"
+    assert "app-dify-secret" not in r.text
+
+
+def test_chat_stream_relays_chatflow_events(monkeypatch):
+    """Chatflow: node_started/node_finished 로 진행 상황을, message 로 답 조각을 보낸다."""
+    monkeypatch.setenv("DIFY_API_BASE", "https://dify.example.invalid/v1")
+    monkeypatch.setenv("DIFY_API_KEY", "k")
+    sent = {}
+    import httpx
+    monkeypatch.setattr(httpx, "stream", fake_stream([
+        'data: {"event": "workflow_started", "conversation_id": "c1", "workflow_run_id": "run-1", "data": {"id": "run-1"}}', "",
+        'data: {"event": "node_started", "conversation_id": "c1", "data": {"node_id": "llm-1", "node_type": "llm", "title": "답 쓰기"}}', "",
+        'data: {"event": "message", "conversation_id": "c1", "answer": "안녕"}', "",
+        'data: {"event": "node_finished", "conversation_id": "c1", "data": {"node_id": "llm-1", "node_type": "llm", "title": "답 쓰기", "status": "succeeded"}}', "",
+        'data: {"event": "workflow_finished", "conversation_id": "c1", "workflow_run_id": "run-1", "data": {"status": "succeeded", "outputs": {"answer": "안녕"}}}', "",
+        'data: {"event": "message_end", "conversation_id": "c1", "message_id": "m1"}', ""], sent))
+    got = updates(c.post("/agent/chat/stream", headers=H, json={"query": "안녕"}))
+    assert [u["type"] for u in got] == ["step", "step", "delta", "step", "step", "done"]
+    assert got[1]["label"] == "답 쓰기" and got[1]["state"] == "running" and got[3]["state"] == "done"
+    assert got[-1]["answer"] == "안녕"
+
+
+def test_chat_stream_tells_failures_in_the_body(monkeypatch):
+    """스트리밍은 HTTP 상태가 먼저 나가므로, 실패해도 200으로 열고 본문 error 로 알린다."""
+    import httpx
+    sent = {}
+    r = c.post("/agent/chat/stream", headers=H, json={"query": "안녕"})
+    assert r.status_code == 503  # Dify 주소·키가 없는 것은 열기 전에 안다
+
+    monkeypatch.setenv("DIFY_API_BASE", "https://dify.example.invalid/v1")
+    monkeypatch.setenv("DIFY_API_KEY", "k")
+    monkeypatch.setattr(httpx, "stream", fake_stream([], sent, status=404))
+    r = c.post("/agent/chat/stream", headers=H, json={"query": "안녕", "conversation_id": "old"})
+    assert r.status_code == 200 and updates(r) == [{"type": "error", "code": "409",
+                                                    "message": "이전 대화를 찾지 못했어요. 새로고침 후 다시 시작해 주세요"}]
+
+    monkeypatch.setattr(httpx, "stream", fake_stream(['data: {"event": "error", "code": "invalid_param", "message": "Model not found"}'], sent))
+    assert updates(c.post("/agent/chat/stream", headers=H, json={"query": "안녕"})) == [
+        {"type": "error", "code": "invalid_param", "message": "Model not found"}]
+
+    def boom(*a, **kw):
+        raise httpx.ConnectError("no route")
+    monkeypatch.setattr(httpx, "stream", boom)
+    assert updates(c.post("/agent/chat/stream", headers=H, json={"query": "안녕"}))[0]["code"] == "connect"
+    assert c.post("/agent/chat/stream", json={"query": "x"}).status_code == 401
+
+
+def test_chat_stream_is_not_in_the_dify_openapi():
+    assert '"/agent/chat/stream"' not in c.get("/openapi.json").text
+
+
 def test_health_keys_needs_key(monkeypatch):
     from app import news as NEWS
     assert c.get("/health/keys").status_code in (401, 503)
