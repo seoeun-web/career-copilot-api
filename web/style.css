@@ -110,6 +110,18 @@
 .chat-files { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; font-size: 13px; }
 .chat-files a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 
+/* 노션 쓰기 확인 카드: 삭제·이동·덮어쓰기는 항상, 새로 만들기는 방금 웹 도구를 쓴 뒤에만 뜬다. 주의를 끌되
+   오류처럼 보이지 않게 경고색(--warn) 계열로, 진행 패널(다크)과는 달리 페이지 톤 그대로 쓴다 */
+.confirm-card { margin: 0 0 8px; padding: 12px 14px; border: 1px solid var(--warn-line); border-radius: 12px;
+  background: var(--warn-soft); font-size: 13.5px; max-width: 70ch; }
+.confirm-head { margin: 0 0 6px; font-weight: 650; color: var(--warn); }
+.confirm-lines { margin: 0 0 10px; padding-left: 18px; color: var(--text-2); }
+.confirm-lines li { margin: 2px 0; word-break: break-word; }
+.confirm-row { display: flex; gap: 8px; }
+.confirm-row .btn[disabled] { opacity: .5; }
+.confirm-done { margin: 0; color: var(--text-2); }
+.confirm-done.err { color: var(--danger); }
+
 /* ---------- AgentSteps: 답변 위 진행 상황 드롭다운 ----------
    페이지는 밝은 테마지만, 이 패널만 에디터(Figma 다크 UI) 느낌의 어두운 색으로 고정한다 —
    "지금 에이전트 내부가 돌아가는 중"이라는 느낌을 나머지 화면과 또렷이 구분하려는 의도적 선택이다. */

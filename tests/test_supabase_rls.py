@@ -163,10 +163,43 @@ def test_briefing_through_app_code(users, monkeypatch):
     assert B.deep_search_status(ub)["items"] == []
 
 
+def test_pending_actions_rls_blocks_other_users(users):
+    """노션 쓰기 확인(HITL): 본인 확인 대기만 보고 바꿀 수 있다. 실행은 서버(service_role)만 한다."""
+    a, b = users["a"], users["b"]
+    row = {"kind": "notion_move", "params": {}, "preview": {}, "expires_at": "2099-01-01T00:00:00Z"}
+    rb = rest("POST", "pending_actions", ADMIN, json={**row, "user_id": b["id"]})
+    assert rb.status_code == 201, rb.text[:200]
+    pid = rb.json()[0]["id"]
+
+    assert rest("GET", f"pending_actions?id=eq.{pid}", a["h"]).json() == []  # A 눈에는 안 보임
+    assert rest("PATCH", f"pending_actions?id=eq.{pid}", a["h"], json={"status": "approved"}).json() == []  # A가 못 바꿈
+    assert rest("GET", f"pending_actions?id=eq.{pid}", b["h"]).json()[0]["status"] == "pending"  # B는 그대로 봄
+
+    # 본인 것은 상태를 바꿀 수 있다 (서버 코드가 status=eq.pending 조건으로 원자적으로 한다 — 여기선 RLS만 본다)
+    ok = rest("PATCH", f"pending_actions?id=eq.{pid}&status=eq.pending", b["h"], json={"status": "rejected"})
+    assert ok.status_code == 200 and ok.json()[0]["status"] == "rejected"
+
+    # service_role이 아니면 애초에 만들 수 없다(쓰기 권한이 없음 — insert 정책 자체가 없다)
+    insert = rest("POST", "pending_actions", a["h"], json={**row, "user_id": a["id"]})
+    assert insert.status_code in (401, 403)
+
+    bad = rest("POST", "web_tool_calls", a["h"], json={"user_id": a["id"], "called_at": "2099-01-01T00:00:00Z"})
+    assert bad.status_code in (401, 403)  # 서버(service_role)만 쓰는 표: 로그인 사용자는 접근 자체가 안 된다
+    assert rest("GET", "web_tool_calls?select=*", a["h"]).status_code in (401, 403) or rest("GET", "web_tool_calls?select=*", a["h"]).json() == []
+
+
+def test_anon_has_no_access_to_pending_actions(users):
+    r = rest("GET", "pending_actions?select=*", {"apikey": ANON})
+    assert r.status_code in (401, 403) or r.json() == []
+
+
 def test_deleting_auth_user_cascades_all_rows(users):
     a = users["a"]
     rest("POST", "user_certificates", a["h"], json={"name": "SQLD"})
+    rest("POST", "pending_actions", ADMIN, json={"user_id": a["id"], "kind": "notion_move", "params": {}, "preview": {},
+                                                 "expires_at": "2099-01-01T00:00:00Z"})
     assert httpx.delete(f"{URL}/auth/v1/admin/users/{a['id']}", headers=ADMIN, timeout=30).status_code == 200
     for table, col in (("profiles", "id"), ("user_keywords", "user_id"), ("user_certificates", "user_id"), ("user_settings", "user_id"),
-                       ("user_interests", "user_id"), ("briefings", "user_id"), ("deep_search_requests", "user_id")):
+                       ("user_interests", "user_id"), ("briefings", "user_id"), ("deep_search_requests", "user_id"),
+                       ("pending_actions", "user_id")):
         assert rest("GET", f"{table}?{col}=eq.{a['id']}", ADMIN).json() == [], table

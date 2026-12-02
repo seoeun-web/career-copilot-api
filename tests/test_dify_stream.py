@@ -250,6 +250,44 @@ def test_chatflow_node_detail_survives_into_node_finished_even_without_inputs():
     assert r.steps[0]["detail"] == "자기 소개" and r.steps[0]["state"] == "done"
 
 
+# ---------- 프롬프트 유출 표식(canary) ----------
+
+def test_canary_in_the_answer_cuts_the_stream_and_replaces_it():
+    r = DS.Reply(canary="CCPY-SECRET-1")
+    updates = []
+    for e in DS.sse_events(wire({**C, "event": "message", "answer": "평범한 답"},
+                                {**C, "event": "message", "answer": " CCPY-SECRET-1 더 왔다"},
+                                {**C, "event": "message", "answer": "이건 안 보여야"})):
+        if r.done:
+            break  # app/main.py의 _dify_updates가 하는 것과 같다: done이 되면 더 이상 먹이지 않는다
+        updates += r.feed(e)
+    assert [u["type"] for u in updates] == ["delta", "replace"]
+    assert r.answer == r.LEAK_MESSAGE and "CCPY-SECRET-1" not in r.answer
+    assert r.error == {"code": "prompt_leak", "message": r.LEAK_MESSAGE} and r.done
+
+
+def test_canary_split_across_chunks_is_still_caught():
+    """조각이 나뉘어 와도 answer에 다 모인 뒤 검사하므로 결국 걸린다 (앞서 보인 조각까지 지우진 못하지만)."""
+    r = DS.Reply(canary="CCPY-SECRET-1")
+    for text in ("CCPY-", "SECRET", "-1"):
+        if r.done:
+            break
+        r.feed({**C, "event": "message", "answer": text})
+    assert r.done and r.error["code"] == "prompt_leak"
+
+
+def test_no_canary_configured_means_no_check():
+    r = DS.collect(wire({**C, "event": "message", "answer": "아무 말"}))  # canary="" (기본값)
+    assert r.answer == "아무 말" and r.error is None
+
+
+def test_canary_also_catches_message_replace_and_text_chunk():
+    r1 = DS.collect(wire({**C, "event": "message_replace", "answer": "CCPY-X"}), canary="CCPY-X")
+    assert r1.error and r1.error["code"] == "prompt_leak"
+    r2 = DS.collect(wire({**C, "event": "text_chunk", "data": {"text": "CCPY-X"}}), canary="CCPY-X")
+    assert r2.error and r2.error["code"] == "prompt_leak"
+
+
 def test_result_keeps_what_arrived_before_the_stream_was_cut():
     """message_end 없이 끊겨도 받은 조각은 답으로 남는다."""
     r = DS.collect(wire({**C, "event": "message", "answer": "여기까지"}), conversation_id="conv-0")

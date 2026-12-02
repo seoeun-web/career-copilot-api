@@ -43,6 +43,7 @@ curl -H "X-API-Key: <SERVER_API_KEY 값>" "http://localhost:8000/training/search
 | `NOTION_TOKEN_KEY` | ✅ | ✅ | — | 사용자 노션 토큰 암호화 키(Fernet). 바꾸면 모든 사용자가 노션을 다시 연결해야 함 |
 | `AGENT_TOKEN_SECRET` | ✅ | ✅ | — | 노션 연결 state·Dify용 사용자 토큰 서명 비밀값 (임의의 긴 문자열) |
 | `HOME_URL` | ✅ | ✅ | — | 노션 연결 후 돌아갈 홈페이지 주소 (`?notion=connected|cancelled|error`가 붙음) |
+| `PROMPT_LEAK_CANARY` | 선택 | 선택 | — | 시스템 프롬프트 유출 감시용 표식 문자열. 설정법은 [`docs/agent-system-prompt.md`](docs/agent-system-prompt.md) 참고. 안 넣으면 감시가 꺼짐 |
 
 `.env`는 `.gitignore`·`.vercelignore`에 포함되어 있습니다.
 

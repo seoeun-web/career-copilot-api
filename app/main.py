@@ -615,7 +615,10 @@ def news_search(
     category: str = Query("tech", description="분류 key: " + ", ".join(f"{k}={v['label']}" for k, v in NEWS.CATEGORIES.items())),
     days: int = Query(NEWS.CONFIG["default_days"], description=f"최근 며칠 기사 (1~{NEWS.CONFIG['max_days']})"),
     limit: int = Query(NEWS.CONFIG["default_limit"], description=f"최대 기사 수 (1~{NEWS.CONFIG['max_limit']})"),
+    agent_token: str = Query("", description="사용자 확인용 토큰 (있으면). Dify에서 시작 변수 agent_token으로 고정. "
+                             "이 도구를 쓴 뒤 노션에 새로 저장하는 작업은 사람 확인을 한 번 더 받는다"),
 ):
+    _mark_web_tool(agent_token)
     kw = " ".join((keyword or "").split())
     query = {"keyword": kw, "category": category, "days": days, "limit": limit}
     if not kw or len(kw) > 30:
@@ -641,6 +644,8 @@ def news_search(
 
 class ArticleIn(BaseModel):
     url: str = Field(..., max_length=2000, description="searchNews 결과의 기사 원문 주소(url)")
+    agent_token: str = Field("", description="사용자 확인용 토큰 (있으면). Dify에서 시작 변수 agent_token으로 고정. "
+                             "이 도구를 쓴 뒤 노션에 새로 저장하는 작업은 사람 확인을 한 번 더 받는다")
 
 
 class ArticleResponse(BaseModel):
@@ -670,7 +675,21 @@ class ArticleResponse(BaseModel):
 )
 def news_read(body: ArticleIn):
     from app import article
+    _mark_web_tool(body.agent_token)
     return article.read(body.url.strip())
+
+
+def _mark_web_tool(agent_token: str) -> None:
+    """선택값: agent_token이 맞으면 "이 사용자가 방금 웹 도구를 썼다"고 남긴다 (노션 새로 쓰기의 확인 필요 여부 판단용,
+    app/pending_actions.py). 없거나 틀려도, Supabase에 문제가 있어도 뉴스 조회 자체는 그대로 된다 — 부가 표시일 뿐이다."""
+    if not agent_token:
+        return
+    from app import users
+    from app import pending_actions as PA
+    try:
+        PA.mark_web_tool_used(users.verify_agent_token(agent_token))
+    except Exception as e:
+        log.debug("web tool mark skipped: %s", type(e).__name__)
 
 
 class TrainingItem(BaseModel):
@@ -942,6 +961,35 @@ def notion_disconnect(user=Depends(_login_user)):
     return {"connected": False}
 
 
+@app.post("/notion/pending/{pending_id}/approve", include_in_schema=False)
+def pending_approve(pending_id: UUID, user=Depends(_login_user)):
+    """노션 쓰기 확인 카드의 [실행]. 로그인 세션으로만 되고, agent_token으로는 절대 승인할 수 없다
+    (에이전트에게 이 주소를 부를 도구를 주지 않는다 — Dify OpenAPI 스키마에도 안 나온다)."""
+    from app import pending_actions as PA
+    return _pending_result(PA.resolve(user, str(pending_id), approve=True))
+
+
+@app.post("/notion/pending/{pending_id}/reject", include_in_schema=False)
+def pending_reject(pending_id: UUID, user=Depends(_login_user)):
+    """노션 쓰기 확인 카드의 [취소]. 실행하지 않고 끝낸다."""
+    from app import pending_actions as PA
+    return _pending_result(PA.resolve(user, str(pending_id), approve=False))
+
+
+def _pending_result(r: dict):
+    """pending_actions.resolve()의 결과 → HTTP. RLS가 본인 것만 보여주므로 남의 id·존재하지 않는 id는 똑같이 404다."""
+    status = r.pop("status")
+    if status == "not_found":
+        raise HTTPException(404, "확인 요청을 찾을 수 없어요")
+    if status == "expired":
+        raise HTTPException(409, "확인 시간이 지났어요 (10분). 에이전트에게 다시 요청해 주세요")
+    if status == "already_resolved":
+        raise HTTPException(409, "이미 처리된 요청이에요")
+    if status == "failed":
+        raise HTTPException(502, f"승인했지만 실행 중 오류가 있었어요: {r.get('message', '')}")
+    return {"status": status, **r}
+
+
 # ======================= 홈페이지 (같은 주소에서 서빙 → CORS 불필요, Dify 도구 아님) =======================
 WEB = ROOT / "web"
 _PAGES = {"/": "index.html", "/privacy": "privacy.html", "/terms": "terms.html"}
@@ -1036,6 +1084,43 @@ def _notion_context(user) -> str:
             "(notion_pages는 저장 위치 찾기용, 예전 대화의 노션 상태는 무시).")
 
 
+def _pending_label(row: dict) -> str:
+    """확인 결과를 알릴 때 쓸 짧은 이름. preview는 app/notion_templates.py·app/exams.py의 preview_* 모양."""
+    p = row.get("preview") or {}
+    kind, action = row["kind"], row.get("action")
+    if kind in ("notion_create", "notion_note"):
+        return f"'{p.get('page_title') or p.get('title') or ''}' 만들기".strip()
+    if kind == "notion_edit":
+        return {"update_block": "블록 수정", "delete_blocks": "블록 삭제", "add_row": "행 추가",
+               "update_row": "행 수정"}.get(action, "노션 편집")
+    if kind == "notion_move":
+        return "이동"
+    if kind in ("notion_schedule_save", "notion_schedule_edit"):
+        title = p.get("title") or (p.get("current") or {}).get("title") or ""
+        return f"일정 '{title}'" if title else "일정"
+    return kind
+
+
+def _pending_result_note(user) -> str:
+    """지난 대화에서 확인 대기로 남겨 둔 작업의 결과(승인 실행 완료·실패·거절)를, 다음 메시지에 한 번만 알린다.
+    새 대화든 이어지는 대화든(메시지마다) 확인하므로, 사용자가 홈페이지에서 승인·거절한 뒤 아무 말이나 하면 전달된다."""
+    from app import pending_actions as PA
+    rows = PA.unnotified_results(user)
+    if not rows:
+        return ""
+    lines = []
+    for r in rows:
+        label = _pending_label(r)
+        if r["status"] == "rejected":
+            lines.append(f"- {label}: 사용자가 거절해 실행하지 않았습니다")
+        elif (r.get("result") or {}).get("ok"):
+            lines.append(f"- {label}: 사용자가 승인해 완료했습니다")
+        else:
+            lines.append(f"- {label}: 사용자가 승인했지만 실행 중 오류가 있었습니다 ({(r.get('result') or {}).get('message') or '알 수 없음'})")
+    PA.mark_notified(user, [r["id"] for r in rows])
+    return "[시스템 참고, 사용자 요청 아님] 앞서 확인을 기다리던 작업 결과:\n" + "\n".join(lines)
+
+
 def _dify_call(body: ChatIn, user) -> tuple[str, str, dict]:
     """홈페이지 대화 한 번에 필요한 (주소, 키, 보낼 값). 누구의 요청인지는 서버가 서명한 agent_token을 inputs로 넣어
     알린다 (LLM이 채우는 값이 아님). Dify 키·주소는 서버 환경변수에만 있다."""
@@ -1048,6 +1133,9 @@ def _dify_call(body: ChatIn, user) -> tuple[str, str, dict]:
     if not body.conversation_id:  # 새 대화 첫 메시지에만 (메시지마다 노션을 검색하지 않게)
         ctx = _notion_context(user)
         query = f"{ctx}\n\n{body.query}" if ctx else body.query
+    note = _pending_result_note(user)  # 메시지마다 확인 (새 대화든 이어지는 대화든)
+    if note:
+        query = f"{note}\n\n{query}"
     return f"{base}/chat-messages", key, {"query": query, "inputs": {"agent_token": token},
                                           "conversation_id": body.conversation_id, "user": user.id}
 
@@ -1058,7 +1146,7 @@ def agent_chat(body: ChatIn, user=Depends(_login_user)):
     import httpx
     url, key, payload = _dify_call(body, user)
     try:
-        status, d = _dify_stream(url, key, payload)
+        status, d = _dify_stream(url, key, payload, user=user)
     except httpx.HTTPError:
         raise HTTPException(503, "에이전트 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요")
     if status != 200:
@@ -1076,7 +1164,7 @@ def agent_chat_stream(body: ChatIn, user=Depends(_login_user)):
 
     def gen():
         try:
-            for u in _dify_updates(url, key, payload):
+            for u in _dify_updates(url, key, payload, user=user):
                 if u.get("type") != "open":
                     yield _sse(u)
                     continue
@@ -1134,17 +1222,35 @@ def _dify_fail(status: int, conversation_id: str) -> tuple[int, str]:
 CHAT_DEADLINE = 270  # Vercel 함수 한도 300초보다 먼저 끝내고 알린다
 
 
-def _dify_updates(url: str, key: str, payload: dict):
+def _new_pending_updates(user, seen: set):
+    """이 사용자의 지금 확인 대기(pending) 작업 중, 이번 스트림에서 아직 안 알린 것 → confirm 갱신.
+    notion_create 등 쓰기 도구가 Dify 이벤트 바깥(별도 HTTP 요청, X-API-Key+agent_token)에서 만든 행이라
+    Dify의 SSE 자체에는 안 실려 온다: user_id로 맞춰 서버가 직접 더 생긴 게 있는지 확인한다."""
+    from app import pending_actions as PA
+    for row in PA.list_pending(user):
+        if row["id"] in seen:
+            continue
+        seen.add(row["id"])
+        yield {"type": "confirm", "id": row["id"], "kind": row["kind"], "action": row.get("action"), "preview": row["preview"]}
+
+
+def _dify_updates(url: str, key: str, payload: dict, user=None):
     """Dify 스트리밍 호출 → 화면용 갱신(app/dify_stream.py 의 모양)을 하나씩.
 
     첫 항목은 항상 {"type": "open", "status": HTTP 상태} 다 (200이 아니면 거기서 끝난다).
     블로킹 호출은 답이 다 될 때까지 한 바이트도 안 와서 Cloudflare 터널(100초 무응답이면 끊음)을 넘는 긴 답이
-    끊긴다. 스트리밍은 Dify가 10초마다 ping을 보내 연결이 유지된다."""
+    끊긴다. 스트리밍은 Dify가 10초마다 ping을 보내 연결이 유지된다.
+
+    user를 주면(홈페이지 호출) 두 가지를 더 한다: (1) 노션 쓰기 도구가 확인 대기로 남긴 pending_actions를
+    감지해 confirm 갱신으로 알린다. (2) 답 안에 PROMPT_LEAK_CANARY(시스템 프롬프트에 심어 둔 표식)가 보이면
+    유출 의심으로 보고 그 자리에서 스트림을 끊는다."""
     import time
     import httpx
     from app import dify_stream as DS
     deadline = time.monotonic() + CHAT_DEADLINE
-    reply = DS.Reply(payload.get("conversation_id") or "")
+    canary = os.environ.get("PROMPT_LEAK_CANARY", "")
+    reply = DS.Reply(payload.get("conversation_id") or "", canary=canary)
+    seen_pending: set = set()
     with httpx.stream("POST", url, headers={"Authorization": f"Bearer {key}"}, json={**payload, "response_mode": "streaming"},
                       timeout=httpx.Timeout(30, read=60)) as r:
         if r.status_code != 200:
@@ -1164,6 +1270,10 @@ def _dify_updates(url: str, key: str, payload: dict):
                 sent_task = True
                 yield {"type": "task", "task_id": e["task_id"]}
             yield from reply.feed(e)
+            if reply.error and reply.error.get("code") == "prompt_leak":
+                return  # 유출 의심: 바로 멈춘다 (Dify 연결도 여기서 닫는다)
+            if user is not None and e.get("event") in ("agent_thought", "node_finished"):
+                yield from _new_pending_updates(user, seen_pending)  # 도구 호출이 막 끝났을 법한 때만 확인
     if reply.done:  # message_end·error 로 이미 끝을 알렸다
         return
     if reply.error and not reply.answer:  # 답 한 조각도 없이 워크플로가 실패했다
@@ -1172,10 +1282,10 @@ def _dify_updates(url: str, key: str, payload: dict):
     yield reply.result()  # message_end 없이 끊겨도 받은 만큼은 답으로 준다
 
 
-def _dify_stream(url: str, key: str, payload: dict) -> tuple[int, dict]:
+def _dify_stream(url: str, key: str, payload: dict, user=None) -> tuple[int, dict]:
     """Dify 스트리밍 호출 → (상태, {answer, conversation_id}). 조각을 다 모아 한 번에 돌려준다."""
-    status, done = 0, None
-    for u in _dify_updates(url, key, payload):
+    status, done, pending = 0, None, []
+    for u in _dify_updates(url, key, payload, user=user):
         kind = u.get("type")
         if kind == "open":
             status = u["status"]
@@ -1186,11 +1296,13 @@ def _dify_stream(url: str, key: str, payload: dict) -> tuple[int, dict]:
                 return 504, {}
             log.warning("dify chat stream error: %s", u.get("code"))
             return 502, {}
+        elif kind == "confirm":  # SSE가 아닌 이 길(스트리밍이 막힌 환경 대비책)에서는 한 번에만 보여줄 수 있다
+            pending.append({k: u[k] for k in ("id", "kind", "action", "preview")})
         elif kind == "done":
             done = u
     if done is None:
         return 502, {}
-    return status, {"answer": done["answer"], "conversation_id": done["conversation_id"]}
+    return status, {"answer": done["answer"], "conversation_id": done["conversation_id"], **({"pending": pending} if pending else {})}
 
 
 # ======================= 홈 화면: 최신 뉴스, 할 일(사용자 노션) =======================
@@ -1529,6 +1641,20 @@ def _agent_notion(agent_token: str):
         raise HTTPException(e.status, e.message)
 
 
+def _maybe_confirm(user, kind: str, action: str | None, params: dict, preview: dict) -> dict | None:
+    """삭제·이동·기존 것 덮어쓰기는 항상, 새로 만들기는 방금 웹 도구(뉴스 검색·읽기)를 썼을 때만 사람 확인을 먼저
+    받는다(app/pending_actions.py). 확인이 필요하면 pending_actions에 남기고 "확인 대기" 응답을, 필요 없으면
+    None을 돌려준다 — None이면 부르는 쪽이 그대로 실제 실행으로 넘어간다."""
+    from app import pending_actions as PA
+    if not PA.needs_confirmation(user, kind, action):
+        return None
+    row = PA.create_pending(user, kind, action, params, preview)
+    return {"status": "pending_confirmation", "pending_id": row["id"],
+           "reason": f"사용자 확인을 기다리는 중입니다 (id: {row['id']}). 홈페이지에서 승인·거절해야 실행됩니다. "
+                     "사용자에게 그렇게 안내만 하고, 이미 확인받은 것처럼 되묻거나 결과를 지어내지 마세요. "
+                     "실행 결과는 다음 메시지에서 알려드립니다."}
+
+
 def _notion_call(fn, *args, **kw) -> dict:
     """노션 템플릿 모듈 호출 → 응답. 입력 오류·노션 오류는 status로 돌려 LLM이 사용자에게 설명하게 한다."""
     from app import notion_templates as nt
@@ -1563,6 +1689,16 @@ def _home(token: str, page_id: str) -> str:
     """'home' → 사용자의 홈페이지 id. 그 밖의 값은 그대로."""
     from app import notion_todos as todo
     return todo._parent_page(token)["id"] if page_id.strip().lower() == HOME else page_id
+
+
+def _resolve_home(token: str, page_id: str) -> tuple[str | None, dict | None]:
+    """_home()을 안전하게: (대상 page_id 또는 None, 실패하면 status 응답). 허용된 페이지가 하나도 없을 때
+    UserError(409)가 나는데, preview_*·실제 실행보다 먼저(게이트 바깥에서) 부르므로 따로 받아 준다."""
+    from app import users
+    try:
+        return (_home(token, page_id) or None), None
+    except users.UserError as e:
+        return None, {"status": "no_access" if e.status in (404, 409) else "notion_error", "reason": e.message}
 
 
 @app.get("/notion/pages", dependencies=[Depends(require_key)], operation_id="notion_pages",
@@ -1688,10 +1824,21 @@ class NotionCreateIn(BaseModel):
 @app.post("/notion/create", dependencies=[Depends(require_key)], operation_id="notion_create",
           summary="사용자 노션에 템플릿 페이지 만들기 (페이지 + 인라인 데이터베이스 + 달력·보드 보기)")
 def notion_create(body: NotionCreateIn):
-    """만들기 전에 템플릿과 위치를 사용자에게 확인받을 것. 결과의 page_url을 사용자에게 보여 주고, manual_steps가 있으면 그대로 안내."""
+    """결과의 page_url을 사용자에게 보여 주고, manual_steps가 있으면 그대로 안내. status가 pending_confirmation이면
+    아직 안 만든 것이다 — 사용자가 홈페이지에서 승인해야 만들어진다 (방금 웹 도구를 쓴 뒤라 확인이 필요한 경우)."""
     from app import notion_templates as nt
-    _, token, fail = _agent_notion(body.agent_token)
-    return fail or _notion_call(lambda: nt.create(token, body.template_id, body.inputs, _home(token, body.parent_page_id) or None))
+    user, token, fail = _agent_notion(body.agent_token)
+    if fail:
+        return fail
+    parent, fail2 = _resolve_home(token, body.parent_page_id)
+    if fail2:
+        return fail2
+    preview = _notion_call(nt.preview_create, token, body.template_id, body.inputs, parent)
+    if preview["status"] != "ok":
+        return preview
+    gated = _maybe_confirm(user, "notion_create", None, {"template_id": body.template_id, "inputs": body.inputs,
+                                                         "parent_page_id": parent}, preview)
+    return gated or _notion_call(lambda: nt.create(token, body.template_id, body.inputs, parent))
 
 
 @app.get("/notion/read", dependencies=[Depends(require_key)], operation_id="notion_read",
@@ -1715,10 +1862,21 @@ class NotionNoteIn(BaseModel):
 @app.post("/notion/note", dependencies=[Depends(require_key)], operation_id="notion_note",
           summary="사용자 노션에 노트(하위 페이지) 만들기: 제목·내용을 받은 그대로 저장")
 def notion_note(body: NotionNoteIn):
-    """저장 전에 제목·내용·위치 미리보기를 보여 주고 사용자 동의를 받은 뒤 한 번만 호출. 결과의 page_url을 보여 줄 것."""
+    """결과의 page_url을 보여 줄 것. status가 pending_confirmation이면 방금 웹 도구를 쓴 뒤라 사용자 확인이
+    필요한 것이다 — 아직 저장되지 않았다."""
     from app import notion_templates as nt
-    _, token, fail = _agent_notion(body.agent_token)
-    return fail or _notion_call(lambda: nt.note(token, body.title, body.content, _home(token, body.parent_page_id) or None))
+    user, token, fail = _agent_notion(body.agent_token)
+    if fail:
+        return fail
+    parent, fail2 = _resolve_home(token, body.parent_page_id)
+    if fail2:
+        return fail2
+    preview = _notion_call(nt.preview_note, token, body.title, body.content, parent)
+    if preview["status"] != "ok":
+        return preview
+    gated = _maybe_confirm(user, "notion_note", None, {"title": body.title, "content": body.content,
+                                                       "parent_page_id": parent}, preview)
+    return gated or _notion_call(lambda: nt.note(token, body.title, body.content, parent))
 
 
 class NotionEditIn(BaseModel):
@@ -1737,17 +1895,28 @@ class NotionEditIn(BaseModel):
 @app.post("/notion/edit", dependencies=[Depends(require_key)], operation_id="notion_edit",
           summary="사용자 노션 블록 수정·삭제, 데이터베이스 행 추가·수정")
 def notion_edit(body: NotionEditIn):
-    """수정·삭제 전에 사용자 확인을 받을 것. block_id·row_id는 notion_read 결과의 것만 쓰고, 서버가 그 페이지·DB 소속인지 확인한다.
-    결과의 before(수정 전 내용)로 되돌릴 수 있다."""
+    """block_id·row_id는 notion_read 결과의 것만 쓰고, 서버가 그 페이지·DB 소속인지 확인한다. 결과의 before(수정 전
+    내용)로 되돌릴 수 있다. update_block·delete_blocks·update_row는 사람 확인을 반드시 거친다(status가
+    pending_confirmation) — 아직 안 바뀐 것이니 사용자에게 다시 물을 필요 없이 홈페이지에서 승인해 달라고만 안내할 것.
+    add_row는 평소엔 바로 되지만, 방금 웹 도구를 썼다면 마찬가지로 확인을 거친다."""
     from app import notion_templates as nt
-    _, token, fail = _agent_notion(body.agent_token)
+    user, token, fail = _agent_notion(body.agent_token)
     if fail:
         return fail
     if len(body.block_ids) > 20:
         return {"status": "invalid", "reason": "한 번에 최대 20개까지 지울 수 있습니다"}
-    return _notion_call(nt.edit, token, body.action, page_id=body.page_id or None, database_id=body.database_id or None,
-                        block_id=body.block_id or None, block_ids=body.block_ids or None, row_id=body.row_id or None,
-                        text=body.text, checked=body.checked, values=body.values or None)
+    preview = _notion_call(nt.preview_edit, token, body.action, page_id=body.page_id or None, database_id=body.database_id or None,
+                           block_id=body.block_id or None, block_ids=body.block_ids or None, row_id=body.row_id or None,
+                           values=body.values or None)
+    if preview["status"] != "ok":
+        return preview
+    params = {"page_id": body.page_id or None, "database_id": body.database_id or None, "block_id": body.block_id or None,
+             "block_ids": body.block_ids or None, "row_id": body.row_id or None, "text": body.text,
+             "checked": body.checked, "values": body.values or None}
+    gated = _maybe_confirm(user, "notion_edit", body.action, params, preview)
+    return gated or _notion_call(nt.edit, token, body.action, page_id=body.page_id or None, database_id=body.database_id or None,
+                                 block_id=body.block_id or None, block_ids=body.block_ids or None, row_id=body.row_id or None,
+                                 text=body.text, checked=body.checked, values=body.values or None)
 
 
 class NotionMoveIn(BaseModel):
@@ -1761,16 +1930,27 @@ class NotionMoveIn(BaseModel):
 @app.post("/notion/move", dependencies=[Depends(require_key)], operation_id="notion_move",
           summary="사용자 노션의 페이지 또는 페이지 안 내용(블록)을 다른 페이지 안으로 옮기기")
 def notion_move(body: NotionMoveIn):
-    """옮기기 전에 무엇을 어디로 옮길지 보여 주고 사용자 동의를 받을 것. 페이지는 링크가 그대로이고,
-    블록은 새로 복사된 뒤 원래 자리에서 지워진다 (하위 블록이 있는 블록·이미지 등은 옮기지 못한다)."""
+    """페이지는 링크가 그대로이고, 블록은 새로 복사된 뒤 원래 자리에서 지워진다 (하위 블록이 있는 블록·이미지 등은
+    옮기지 못한다). 이동은 항상 사람 확인을 거친다 (status가 pending_confirmation) — 아직 안 옮긴 것이니 사용자에게
+    홈페이지에서 승인해 달라고만 안내할 것."""
     from app import notion_templates as nt
-    _, token, fail = _agent_notion(body.agent_token)
+    user, token, fail = _agent_notion(body.agent_token)
     if fail:
         return fail
     if len(body.block_ids) > 50 or len(body.page_ids) > 20:
         return {"status": "invalid", "reason": "한 번에 페이지 20개, 블록 50개까지 옮길 수 있습니다"}
-    return _notion_call(lambda: nt.move(token, _home(token, body.target_page_id), page_ids=body.page_ids or None,
-                                        from_page_id=body.from_page_id or None, block_ids=body.block_ids or None))
+    target, fail2 = _resolve_home(token, body.target_page_id)
+    if fail2:
+        return fail2
+    preview = _notion_call(nt.preview_move, token, target, page_ids=body.page_ids or None,
+                           from_page_id=body.from_page_id or None, block_ids=body.block_ids or None)
+    if preview["status"] != "ok":
+        return preview
+    params = {"target_page_id": target, "page_ids": body.page_ids or None, "from_page_id": body.from_page_id or None,
+             "block_ids": body.block_ids or None}
+    gated = _maybe_confirm(user, "notion_move", None, params, preview)
+    return gated or _notion_call(lambda: nt.move(token, target, page_ids=body.page_ids or None,
+                                                 from_page_id=body.from_page_id or None, block_ids=body.block_ids or None))
 
 
 class ScheduleIn(BaseModel):
@@ -1787,19 +1967,36 @@ class ScheduleIn(BaseModel):
 @app.post("/notion/schedule", dependencies=[Depends(require_key)], operation_id="notion_schedule_save",
           summary="사용자 노션 '일정'에 할 일·시험 일정 저장 (데이터베이스가 없으면 만든다). 홈페이지 달력에 표시됨")
 def notion_schedule_save(body: ScheduleIn):
-    """저장 전에 사용자 승인을 받을 것. 일정을 저장할 때는 이 도구를 쓴다 (사용자 본인의 노션에 저장).
-    duplicate=true면 같은 제목·날짜가 이미 있어 다시 저장하지 않았다는 뜻. created_in이 있으면 그 페이지에 DB를 새로 만들었다고 알릴 것."""
+    """일정을 저장할 때는 이 도구를 쓴다 (사용자 본인의 노션에 저장). duplicate=true면 같은 제목·날짜가 이미 있어
+    다시 저장하지 않았다는 뜻. created_in이 있으면 그 페이지에 DB를 새로 만들었다고 알릴 것. 평소엔 바로 저장되지만,
+    방금 웹 도구(뉴스 검색·읽기)를 쓴 뒤라면 사람 확인을 거친다(status가 pending_confirmation) — 그때는 아직
+    저장되지 않은 것이니 사용자에게 다시 묻지 말고 홈페이지에서 승인해 달라고만 안내할 것."""
     from app import exams
-    return _schedule_call(body.agent_token, exams.add_record, body.title, body.start, body.end, body.category, body.memo, body.source, body.fee)
+    user, token, fail = _agent_notion(body.agent_token)
+    if fail:
+        return fail
+    preview = _schedule_result(user, token, exams.preview_add_record, body.title, body.start, body.end, body.category,
+                               body.memo, body.source, body.fee)
+    if preview["status"] != "ok":
+        return preview
+    if preview.get("duplicate"):  # 이미 있음: 확인 없이 "안 썼다"고 그대로 알린다
+        return {"status": "ok", "reason": "", "saved": False, "duplicate": True, "url": preview.get("url")}
+    params = {"title": body.title, "start": body.start, "end": body.end, "category": body.category,
+             "memo": body.memo, "source": body.source, "fee": body.fee}
+    gated = _maybe_confirm(user, "notion_schedule_save", None, params, preview)
+    return gated or _schedule_result(user, token, exams.add_record, body.title, body.start, body.end, body.category,
+                                     body.memo, body.source, body.fee)
 
 
 def _schedule_call(agent_token: str, fn, *args) -> dict:
     """일정 도구 공통: agent_token → (사용자, 노션 토큰), 입력·노션 오류는 status로 돌려 LLM이 설명하게 한다."""
+    user, token, fail = _agent_notion(agent_token)
+    return fail or _schedule_result(user, token, fn, *args)
+
+
+def _schedule_result(user, token: str, fn, *args) -> dict:
     from app import notion_templates as nt
     from app.users import UserError
-    user, token, fail = _agent_notion(agent_token)
-    if fail:
-        return fail
     try:
         return {"status": "ok", "reason": "", **fn(user, token, *args)}
     except UserError as e:
@@ -1835,10 +2032,21 @@ class ScheduleEditIn(BaseModel):
 @app.post("/notion/schedule/edit", dependencies=[Depends(require_key)], operation_id="notion_schedule_edit",
           summary="사용자 노션 '일정' 한 건 수정(update) 또는 삭제(delete, 노션 휴지통·30일 복구)")
 def notion_schedule_edit(body: ScheduleEditIn):
-    """수정·삭제 전에 대상과 바뀔 내용을 보여 주고 사용자 동의를 받을 것. 준 칸만 바뀐다."""
+    """준 칸만 바뀐다. 수정·삭제는 항상 사람 확인을 거친다 (status가 pending_confirmation) — 아직 안 바뀐 것이니
+    사용자에게 다시 묻지 말고 홈페이지에서 승인해 달라고만 안내할 것."""
     from app import exams
-    return _schedule_call(body.agent_token, exams.edit_record, body.action, body.record_id, body.title, body.start, body.end,
-                          body.category, body.memo, body.memo_mode, body.source, body.fee)
+    user, token, fail = _agent_notion(body.agent_token)
+    if fail:
+        return fail
+    preview = _schedule_result(user, token, exams.preview_edit_record, body.action, body.record_id, body.title, body.start,
+                               body.end, body.category, body.memo, body.memo_mode, body.source, body.fee)
+    if preview["status"] != "ok":
+        return preview
+    params = {"record_id": body.record_id, "title": body.title, "start": body.start, "end": body.end,
+             "category": body.category, "memo": body.memo, "memo_mode": body.memo_mode, "source": body.source, "fee": body.fee}
+    gated = _maybe_confirm(user, "notion_schedule_edit", body.action, params, preview)
+    return gated or _schedule_result(user, token, exams.edit_record, body.action, body.record_id, body.title, body.start,
+                                     body.end, body.category, body.memo, body.memo_mode, body.source, body.fee)
 
 
 # ======================= OpenAPI: Dify 가져오기 호환 =======================

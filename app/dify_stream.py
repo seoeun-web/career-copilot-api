@@ -125,9 +125,17 @@ class Reply:
 
     "detail"은 화면 진행 목록 한 줄에 쓸 짧은 대상 이름(예: 읽은 노션 페이지 제목)이다. _short_detail()을 거쳐
     허용한 키의 짧은 문자열만 담기므로, 도구 입력·노드 입력의 나머지(본문·토큰·검색 결과 원문)는 여기 없다.
-    """
 
-    def __init__(self, conversation_id: str = ""):
+    canary를 주면(시스템 프롬프트에 심어 둔 표식 문자열) 답 안에서 그 문자열을 계속 찾는다. 나타나면 시스템
+    프롬프트 유출 의심으로 보고 지금까지 보인 내용을 "답을 보여줄 수 없다"로 바꿔치기(replace)하고 스트림을
+    끝낸다(done=True, error.code="prompt_leak") — 부르는 쪽(app/main.py)은 이 코드를 보면 Dify 연결 자체를
+    끊어 더 이상 아무것도 내보내지 않는다. 다만 canary가 여러 delta 조각에 걸쳐 나뉘어 오면, 그 조각들이 화면에
+    잠깐 보인 뒤에 지워질 수 있다(완전히 안 보이게 하려면 전체를 버퍼링해야 하는데, 그러면 실시간 스트리밍이
+    안 된다 — 절충).
+    """
+    LEAK_MESSAGE = "답변을 보여드릴 수 없어요 (내부 정보가 노출된 것으로 보여요)"
+
+    def __init__(self, conversation_id: str = "", canary: str = ""):
         self.answer = ""
         self.reasoning = ""
         self.conversation_id = conversation_id
@@ -140,6 +148,17 @@ class Reply:
         self.error: dict[str, Any] | None = None
         self.done = False
         self._outputs: dict[str, Any] = {}  # workflow_finished 의 outputs (답 조각이 없을 때 쓸 답)
+        self._canary = canary
+
+    def _leak_check(self) -> list[dict[str, Any]] | None:
+        """answer를 막 바꾼 뒤 호출. 유출 의심이면 전체를 경고 문구로 바꿔치는 갱신을 돌려주고(그 외엔 None),
+        done·error를 세팅해 부르는 쪽이 스트림을 끊게 한다."""
+        if not self._canary or self._canary not in self.answer:
+            return None
+        self.answer = self.LEAK_MESSAGE
+        self.error = {"code": "prompt_leak", "message": self.LEAK_MESSAGE}
+        self.done = True
+        return [{"type": "replace", "text": self.answer}]
 
     # ---------- 결과 ----------
 
@@ -173,20 +192,20 @@ class Reply:
         if ev in ANSWER_EVENTS:
             text = e.get("answer") or ""
             self.answer += text
-            return [{"type": "delta", "text": text}] if text else []
+            return self._leak_check() or ([{"type": "delta", "text": text}] if text else [])
 
         if ev == "message_replace":  # 답 전체를 바꿔서 다시 보냄
             self.answer = e.get("answer") or ""
-            return [{"type": "replace", "text": self.answer}]
+            return self._leak_check() or [{"type": "replace", "text": self.answer}]
 
         if ev == "text_chunk":  # Workflow(완성형) 앱의 답 조각. Chatflow 는 message 를 쓴다
             text = (e.get("data") or {}).get("text") or ""
             self.answer += text
-            return [{"type": "delta", "text": text}] if text else []
+            return self._leak_check() or ([{"type": "delta", "text": text}] if text else [])
 
         if ev == "text_replace":
             self.answer = (e.get("data") or {}).get("text") or ""
-            return [{"type": "replace", "text": self.answer}]
+            return self._leak_check() or [{"type": "replace", "text": self.answer}]
 
         if ev == "reasoning_chunk":  # 생각 과정. 답이 아니므로 answer 와 섞지 않는다
             text = (e.get("data") or {}).get("reasoning") or ""
@@ -278,9 +297,9 @@ class Reply:
         return [{"type": "step", **step}]
 
 
-def collect(lines: Iterable[str | bytes], conversation_id: str = "") -> Reply:
+def collect(lines: Iterable[str | bytes], conversation_id: str = "", canary: str = "") -> Reply:
     """SSE 줄을 끝까지 읽어 Reply 하나로. 조각조각 보여 줄 필요 없는 곳(요약·키워드 만들기)에서 쓴다."""
-    reply = Reply(conversation_id)
+    reply = Reply(conversation_id, canary=canary)
     for e in sse_events(lines):
         reply.feed(e)
     return reply

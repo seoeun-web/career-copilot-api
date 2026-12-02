@@ -712,6 +712,8 @@
     b.classList.add("thinking-text");
     const steps = AgentSteps.create({ onStop: () => doStop(), onRetry: () => retry() });
     b.parentNode.insertBefore(steps.el, b);
+    const confirmBox = document.createElement("div"); // 노션 쓰기 확인 카드들 (진행 패널과 답변 사이)
+    b.parentNode.insertBefore(confirmBox, b);
     $("sendBtn").disabled = true;
 
     let answer = "", failed = null, got = false, userStopped = false;
@@ -727,6 +729,7 @@
       if (u.type === "delta") { answer += u.text || ""; paint(); }
       else if (u.type === "replace") { answer = u.text || ""; paint(); }
       else if (u.type === "file") { if (/^https?:\/\//i.test(u.url || "")) files.push(u.url); }
+      else if (u.type === "confirm") renderConfirm(u, confirmBox);
       else if (u.type === "error") failed = u;
       else if (u.type === "done") {
         if (!answer) answer = u.answer || "";
@@ -774,6 +777,7 @@
         if (outcome !== "stopped" && !streamed && !got) {
           const r = await api("/agent/chat", { method: "POST", body: JSON.stringify({ query: q, conversation_id: conversationId }) });
           apply({ type: "done", answer: r.answer, conversation_id: r.conversation_id });
+          (r.pending || []).forEach((p) => apply({ type: "confirm", ...p })); // 스트리밍이 안 될 때도 확인 카드는 보여준다
         }
         if (outcome !== "stopped" && failed && !answer) throw new Error(failed.message || "에이전트가 응답하지 못했어요");
 
@@ -801,6 +805,99 @@
       }
     }
     await run();
+  }
+
+  // ---------- 노션 쓰기 확인 카드: 삭제·이동·덮어쓰기는 항상, 새로 만들기는 방금 웹 도구를 쓴 뒤에만 뜬다 ----------
+  function fmtVal(v) {
+    if (v == null) return "(없음)";
+    if (typeof v === "object") return "start" in v ? (v.end ? `${v.start} ~ ${v.end}` : v.start) : JSON.stringify(v);
+    return String(v);
+  }
+  function confirmLabel(u) {
+    const p = u.preview || {};
+    if (u.kind === "notion_create" || u.kind === "notion_note") return `'${p.page_title || p.title || ""}' 만들기`;
+    if (u.kind === "notion_edit") {
+      return { update_block: "블록 수정", delete_blocks: "블록 삭제", add_row: "행 추가", update_row: "행 수정" }[u.action] || "노션 편집";
+    }
+    if (u.kind === "notion_move") return "이동";
+    if (u.kind === "notion_schedule_save" || u.kind === "notion_schedule_edit") {
+      const title = p.title || (p.current && p.current.title) || "";
+      return title ? `일정 '${title}'` : "일정";
+    }
+    return u.kind;
+  }
+  // preview 모양은 app/notion_templates.py·app/exams.py의 preview_* 함수가 돌려주는 그대로다 (kind·action마다 다름)
+  function confirmLines(u) {
+    const p = u.preview || {}, lines = [];
+    if (u.kind === "notion_create") {
+      lines.push(`위치: ${p.target_title || ""}`);
+      if (p.page_title) lines.push(`제목: ${p.page_title}`);
+    } else if (u.kind === "notion_note") {
+      lines.push(`위치: ${p.target_title || ""}`);
+      if (p.content_preview) lines.push(`내용: ${p.content_preview}`);
+    } else if (u.kind === "notion_edit") {
+      if (u.action === "update_block") lines.push(`지금 내용: ${p.before || ""}`);
+      else if (u.action === "delete_blocks") (p.blocks || []).forEach((b) => lines.push(`지울 내용: ${b.preview || ""}`));
+      else if (u.action === "add_row") Object.entries(p.values || {}).forEach(([k, v]) => lines.push(`${k}: ${fmtVal(v)}`));
+      else if (u.action === "update_row") {
+        Object.entries(p.after || {}).forEach(([k, v]) => lines.push(`${k}: ${fmtVal((p.before || {})[k])} → ${fmtVal(v)}`));
+      }
+    } else if (u.kind === "notion_move") {
+      lines.push(`대상: ${p.target_title || ""}`);
+      (p.pages || []).forEach((x) => lines.push(`페이지: ${x.title || ""}`));
+      (p.blocks || []).forEach((x) => lines.push(`내용: ${x.preview || ""}`));
+    } else if (u.kind === "notion_schedule_save") {
+      lines.push(`${p.title || ""} · ${fmtVal({ start: p.start, end: p.end })} · ${p.category || ""}`);
+      if (p.memo) lines.push(`메모: ${p.memo}`);
+    } else if (u.kind === "notion_schedule_edit") {
+      const cur = p.current || {};
+      if (p.action === "delete") lines.push(`삭제할 일정: ${cur.title || ""} (${fmtVal(cur.date)})`);
+      else Object.entries(p.changes || {}).forEach(([k, v]) => lines.push(`${k}: ${fmtVal(cur[k])} → ${fmtVal(v)}`));
+    }
+    return lines;
+  }
+  function renderConfirm(u, box) {
+    const card = document.createElement("div");
+    card.className = "confirm-card";
+    const head = document.createElement("p");
+    head.className = "confirm-head";
+    head.textContent = confirmLabel(u);
+    card.appendChild(head);
+    const lines = confirmLines(u);
+    if (lines.length) {
+      const ul = document.createElement("ul");
+      ul.className = "confirm-lines";
+      lines.forEach((l) => { const li = document.createElement("li"); li.textContent = l; ul.appendChild(li); });
+      card.appendChild(ul);
+    }
+    const row = document.createElement("div");
+    row.className = "confirm-row";
+    const okBtn = document.createElement("button");
+    okBtn.type = "button"; okBtn.className = "btn sm primary"; okBtn.textContent = "실행";
+    const noBtn = document.createElement("button");
+    noBtn.type = "button"; noBtn.className = "btn sm ghost"; noBtn.textContent = "취소";
+    row.append(okBtn, noBtn);
+    card.appendChild(row);
+    box.appendChild(card);
+
+    async function act(approve) {
+      okBtn.disabled = noBtn.disabled = true;
+      try {
+        const r = await api(`/notion/pending/${u.id}/${approve ? "approve" : "reject"}`, { method: "POST" });
+        row.remove();
+        const done = document.createElement("p");
+        done.className = "confirm-done" + (approve && r.status === "failed" ? " err" : "");
+        done.textContent = !approve ? "취소했어요"
+          : r.status === "failed" ? `실행하지 못했어요: ${r.message || ""}` : "실행했어요";
+        card.appendChild(done);
+        if (approve && r.status === "done" && notionConnected) loadRecords(); // 일정·페이지가 바뀌었을 수 있으니 캘린더 새로고침
+      } catch (err) {
+        okBtn.disabled = noBtn.disabled = false;
+        toast(err.message || "처리하지 못했어요");
+      }
+    }
+    okBtn.onclick = () => act(true);
+    noBtn.onclick = () => act(false);
   }
 
   // 에이전트가 만든 파일(message_file). 답변 마크다운은 img를 허용하지 않으므로 링크로만 건다
