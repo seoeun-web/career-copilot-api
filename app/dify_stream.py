@@ -24,6 +24,37 @@ NODE_OK = ("succeeded",)
 # 워크플로가 답을 낸 것으로 보는 상태. partial-succeeded는 일부 노드가 실패했어도 출력은 있다
 WORKFLOW_OK = ("succeeded", "partial-succeeded")
 
+# 도구 입력(tool_input)·노드 입력(inputs)에서 "어떤 대상을 다루는 중인지" 보여 줘도 되는 값만 꺼낸다.
+# 본문·검색어 원문 전체·토큰 같은 민감하거나 긴 값은 절대 여기 들어가지 않게, 짧은 이름류 키만 허용한다.
+_DETAIL_KEYS = ("page_title", "title", "name", "page", "subject", "qual", "keyword", "query", "q")
+_DETAIL_MAX = 40
+
+
+def _short_detail(raw: str | dict | None) -> str:
+    """화면 한 줄에 보여줄 짧은 대상 (예: 페이지 제목). 없거나 못 믿을 모양이면 빈 문자열."""
+    if isinstance(raw, str):
+        if not raw:
+            return ""
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return ""
+    if not isinstance(raw, dict):
+        return ""
+    for key in _DETAIL_KEYS:
+        v = raw.get(key)
+        if isinstance(v, str) and v.strip():
+            v = v.strip()
+            return v if len(v) <= _DETAIL_MAX else v[: _DETAIL_MAX - 1] + "…"
+    return ""
+
+
+def _merge_keep(prev: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
+    """prev 를 new 값으로 갱신하되, new 쪽이 빈 값(falsy)이면 prev 값을 그대로 둔다
+    (예: node_finished 에 inputs 가 안 실려 와도 node_started 때 꺼낸 detail을 잃지 않는다)."""
+    prev.update({k: v for k, v in new.items() if v not in (None, "", {}, [])})
+    return prev
+
 
 def _record(data: list[str], name: str) -> dict[str, Any] | None:
     """SSE 한 건(모아 둔 data 줄 + event 이름) → 이벤트 dict. 비거나 JSON이 아니면 None."""
@@ -85,12 +116,15 @@ class Reply:
     - {"type": "delta",     "text"}                        답 조각 (이어 붙인다)
     - {"type": "replace",   "text"}                        답 전체를 갈아끼움 (Dify 민감어 치환)
     - {"type": "reasoning", "text"}                        생각 과정. 답이 아니므로 answer 에 넣지 않는다
-    - {"type": "thought",   "position", "thought", "tool", "tool_input", "observation"}   Agent 앱
-    - {"type": "step",      "id", "label", "node_type", "state", "status", "error"}       Chatflow
+    - {"type": "thought",   "position", "thought", "tool", "tool_input", "observation", "detail"}   Agent 앱
+    - {"type": "step",      "id", "label", "node_type", "state", "status", "error", "detail"}       Chatflow
     - {"type": "file",      "url", "kind", "belongs_to"}
     - {"type": "paused",    "message", "node_title"}       사람 입력을 기다리며 멈춤
     - {"type": "error",     "code", "message"}
     - {"type": "done",      "answer", "conversation_id", "message_id", "metadata", "files"}
+
+    "detail"은 화면 진행 목록 한 줄에 쓸 짧은 대상 이름(예: 읽은 노션 페이지 제목)이다. _short_detail()을 거쳐
+    허용한 키의 짧은 문자열만 담기므로, 도구 입력·노드 입력의 나머지(본문·토큰·검색 결과 원문)는 여기 없다.
     """
 
     def __init__(self, conversation_id: str = ""):
@@ -195,22 +229,22 @@ class Reply:
         if not isinstance(pos, int):
             pos = len(self.thoughts) + 1
         got = {"position": pos, "thought": e.get("thought") or "", "tool": e.get("tool") or "",
-               "tool_input": e.get("tool_input") or "", "observation": e.get("observation") or ""}
+               "tool_input": e.get("tool_input") or "", "observation": e.get("observation") or "",
+               "detail": _short_detail(e.get("tool_input"))}
         prev = next((t for t in self.thoughts if t["position"] == pos), None)
         if prev is None:
             self.thoughts.append(got)
         else:
-            prev.update({k: v for k, v in got.items() if v})  # 빈 값으로 덮어쓰지 않는다
-            got = dict(prev)
+            got = dict(_merge_keep(prev, got))
         return [{"type": "thought", **got}] if (got["thought"] or got["tool"]) else []
 
     def _step(self, ev: str, e: dict[str, Any]) -> list[dict[str, Any]]:
         """Chatflow: 워크플로·노드 진행. 화면에는 "지금 무엇을 하는 중"만 보여 주면 된다."""
         d = e.get("data") or {}
-        if ev == "workflow_started":
+        if ev == "workflow_started":  # label이 없는 것으로 "노드가 아니라 워크플로 전체"를 알린다 (화면은 이 칸을 목록에 안 보여줘도 됨)
             self._outputs = {}
             return [{"type": "step", "id": e.get("workflow_run_id") or "", "label": "", "node_type": "",
-                     "state": "running", "status": "running", "error": ""}]
+                     "state": "running", "status": "running", "error": "", "detail": ""}]
 
         if ev == "workflow_finished":
             status = d.get("status") or ""
@@ -221,24 +255,26 @@ class Reply:
                 self.error = {"code": status or "workflow_failed", "message": d.get("error") or "워크플로가 끝나지 못했어요"}
             return [{"type": "step", "id": e.get("workflow_run_id") or "", "label": "", "node_type": "",
                      "state": "done" if status in WORKFLOW_OK else "failed",
-                     "status": status, "error": d.get("error") or ""}]
+                     "status": status, "error": d.get("error") or "", "detail": ""}]
 
         node_id = d.get("node_id") or d.get("id") or ""
         label = d.get("title") or d.get("node_type") or ""
+        detail = _short_detail(d.get("inputs"))
         if ev == "node_started":
             step = {"id": node_id, "label": label, "node_type": d.get("node_type") or "",
-                    "state": "running", "status": "running", "error": ""}
+                    "state": "running", "status": "running", "error": "", "detail": detail}
             self.steps.append(step)
             return [{"type": "step", **step}]
 
         status = d.get("status") or ""
         step = {"id": node_id, "label": label, "node_type": d.get("node_type") or "",
-                "state": "done" if status in NODE_OK else "failed", "status": status, "error": d.get("error") or ""}
+                "state": "done" if status in NODE_OK else "failed", "status": status, "error": d.get("error") or "",
+                "detail": detail}
         prev = next((s for s in self.steps if s["id"] == node_id), None)
         if prev is None:
             self.steps.append(step)
         else:
-            prev.update(step)
+            step = dict(_merge_keep(prev, step))  # node_finished 에 inputs 가 없어도 먼저 꺼낸 detail을 잃지 않는다
         return [{"type": "step", **step}]
 
 

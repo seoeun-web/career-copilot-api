@@ -219,8 +219,56 @@ def test_chat_stream_tells_failures_in_the_body(monkeypatch):
     assert c.post("/agent/chat/stream", json={"query": "x"}).status_code == 401
 
 
+def test_chat_stream_sends_task_id_once_for_the_stop_button(monkeypatch):
+    """[멈추기]가 쓸 task_id를 한 번만 보낸다 (이벤트마다 보내면 낭비)."""
+    monkeypatch.setenv("DIFY_API_BASE", "https://dify.example.invalid/v1")
+    monkeypatch.setenv("DIFY_API_KEY", "k")
+    sent = {}
+    import httpx
+    monkeypatch.setattr(httpx, "stream", fake_stream([
+        'data: {"event": "agent_thought", "task_id": "task-1", "position": 1, "thought": "찾는 중"}', "",
+        'data: {"event": "agent_message", "task_id": "task-1", "answer": "답"}', "",
+        'data: {"event": "message_end", "task_id": "task-1"}', ""], sent))
+    got = updates(c.post("/agent/chat/stream", headers=H, json={"query": "안녕"}))
+    assert [u for u in got if u["type"] == "task"] == [{"type": "task", "task_id": "task-1"}]
+
+
+def test_chat_stop_relays_to_dify_with_the_user_id(monkeypatch):
+    sent = {}
+    import httpx
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        sent.update(url=url, headers=headers, json=json)
+        class R:
+            status_code = 200
+        return R()
+    monkeypatch.setattr(httpx, "post", fake_post)
+
+    r = c.post("/agent/chat/stop", headers=H, json={"task_id": "task-1"})
+    assert r.status_code == 503 and "연결되지" in r.json()["detail"]  # Dify 설정 전에는 멈출 게 없다
+
+    monkeypatch.setenv("DIFY_API_BASE", "https://dify.example.invalid/v1")
+    monkeypatch.setenv("DIFY_API_KEY", "app-dify-secret")
+    r = c.post("/agent/chat/stop", headers=H, json={"task_id": "task-1"})
+    assert r.json() == {"stopped": True}
+    assert sent["url"] == "https://dify.example.invalid/v1/chat-messages/task-1/stop"
+    assert sent["json"] == {"user": "uid-a"} and "app-dify-secret" not in r.text
+
+    def fake_post_fail(url, headers=None, json=None, timeout=None):
+        class R:
+            status_code = 400
+        return R()
+    monkeypatch.setattr(httpx, "post", fake_post_fail)
+    assert c.post("/agent/chat/stop", headers=H, json={"task_id": "task-1"}).status_code == 502
+
+    assert c.post("/agent/chat/stop", json={"task_id": "task-1"}).status_code == 401  # 로그인 필요
+    assert c.post("/agent/chat/stop", headers=H, json={"task_id": "../../etc"}).status_code == 422  # URL에 그대로 들어가므로 형식을 막는다
+    assert c.post("/agent/chat/stop", headers=H, json={"task_id": ""}).status_code == 422
+
+
 def test_chat_stream_is_not_in_the_dify_openapi():
     assert '"/agent/chat/stream"' not in c.get("/openapi.json").text
+    assert '"/agent/chat/stop"' not in c.get("/openapi.json").text
 
 
 def test_health_keys_needs_key(monkeypatch):

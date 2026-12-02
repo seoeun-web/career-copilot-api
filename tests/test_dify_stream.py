@@ -73,7 +73,8 @@ def test_agent_app_answer_thought_and_file():
     assert r.files == [{"url": "https://files.example.invalid/a.png", "kind": "image", "belongs_to": "assistant"}]
     # 같은 position 으로 세 번 와도 한 칸이고, 빈 값이 앞의 값을 지우지 않는다
     assert r.thoughts == [{"position": 1, "thought": "시험 일정을 찾아볼게요", "tool": "exam_schedule",
-                           "tool_input": '{"qual": "정보처리기사"}', "observation": '{"status": "ok"}'}]
+                           "tool_input": '{"qual": "정보처리기사"}', "observation": '{"status": "ok"}',
+                           "detail": "정보처리기사"}]
     assert r.steps == []  # Agent 앱에는 노드가 없다
 
 
@@ -214,6 +215,39 @@ def test_unknown_events_are_ignored():
                         {**C, "event": "미래에_생길_이벤트"},
                         {**C, "event": "message", "answer": "그래도 답은 온다"}))
     assert r.answer == "그래도 답은 온다" and r.error is None
+
+
+# ---------- detail (진행 목록에 보여줄 짧은 대상) ----------
+
+def test_short_detail_picks_a_safe_short_field_and_ignores_the_rest():
+    assert DS._short_detail('{"qual": "정보처리기사"}') == "정보처리기사"
+    assert DS._short_detail({"page_title": "My Profile"}) == "My Profile"  # dict로도 받는다 (Chatflow의 inputs)
+    # title이 page_title보다 뒤 우선순위: page_title이 있으면 그걸 쓴다
+    assert DS._short_detail({"page_title": "자기 소개", "title": "엉뚱한 값"}) == "자기 소개"
+
+
+def test_short_detail_never_leaks_long_or_unsafe_values():
+    assert DS._short_detail('{"body": "긴 본문...", "access_token": "ntn_secret"}') == ""  # 허용 키가 아니면 아무것도 안 꺼낸다
+    assert DS._short_detail({"title": "x" * 60}) == "x" * 39 + "…"  # 너무 길면 잘라서 보여준다
+    assert DS._short_detail("깨진 json {") == "" and DS._short_detail(None) == "" and DS._short_detail("") == ""
+    assert DS._short_detail({"title": 12345}) == ""  # 문자열이 아니면 (숫자·목록 등) 꺼내지 않는다
+    assert DS._short_detail(["아니다"]) == ""  # dict가 아니면 빈 문자열
+
+
+def test_agent_thought_detail_is_not_erased_by_a_later_empty_tool_input():
+    """observation만 오는 마지막 조각엔 tool_input이 없다 (Dify가 이미 보냈던 값을 되풀이하지 않음).
+    앞서 꺼낸 detail을 그 때문에 잃으면 안 된다."""
+    r = DS.collect(wire(
+        {**C, "event": "agent_thought", "id": "t1", "position": 1, "tool": "notion_user_context", "tool_input": '{"page_title": "My Profile"}'},
+        {**C, "event": "agent_thought", "id": "t1", "position": 1, "tool": "notion_user_context", "tool_input": "", "observation": "ok"}))
+    assert r.thoughts[0]["detail"] == "My Profile"
+
+
+def test_chatflow_node_detail_survives_into_node_finished_even_without_inputs():
+    r = DS.collect(wire(
+        node("node_started", "n1", "노션 읽기", node_type="tool", inputs={"page_title": "자기 소개"}),
+        node("node_finished", "n1", "노션 읽기", node_type="tool", status="succeeded", elapsed_time=1, finished_at=2)))
+    assert r.steps[0]["detail"] == "자기 소개" and r.steps[0]["state"] == "done"
 
 
 def test_result_keeps_what_arrived_before_the_stream_was_cut():

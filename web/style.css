@@ -107,11 +107,62 @@
 .news-m .alt-link:hover { color: var(--accent); }
 .brief-panel .home-news { margin-top: 0; }
 
-/* 답이 흐르는 동안 "지금 무엇을 하는 중"(Agent 앱의 도구, Chatflow의 노드 이름). 답이 시작되면 사라진다 */
-.chat-status { margin: 0; min-height: 18px; color: var(--muted); font-size: 13px; line-height: 1.5; }
-.chat-status:empty { display: none; }
 .chat-files { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; font-size: 13px; }
 .chat-files a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---------- AgentSteps: 답변 위 진행 상황 드롭다운 ----------
+   페이지는 밝은 테마지만, 이 패널만 에디터(Figma 다크 UI) 느낌의 어두운 색으로 고정한다 —
+   "지금 에이전트 내부가 돌아가는 중"이라는 느낌을 나머지 화면과 또렷이 구분하려는 의도적 선택이다. */
+.agent-steps {
+  --as-bg: #1E1F22; --as-bg-2: #26272B; --as-line: #35363B; --as-text: #E3E3E6; --as-muted: #8B8B92;
+  --as-run: #8C7BFF; --as-ok: #3DD68C; --as-warn: #FF6B5E;
+  width: 100%; max-width: 70ch; margin: 0 0 8px; border: 1px solid var(--as-line); border-radius: 12px;
+  background: var(--as-bg); color: var(--as-text); font-size: 13px; overflow: hidden;
+}
+.agent-steps .as-row { display: flex; align-items: stretch; }
+.agent-steps .as-head {
+  all: unset; box-sizing: border-box; cursor: pointer; flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 8px; padding: 9px 12px; font-size: 13px;
+}
+.agent-steps .as-head:hover, .agent-steps .as-head:focus-visible { background: var(--as-bg-2); }
+.agent-steps .as-ico { flex: 0 0 auto; display: grid; place-items: center; width: 16px; height: 16px; }
+/* stroke는 외곽선 아이콘(check·warn·chevron)용, color는 fill="currentColor"로 그린 아이콘(stop의 네모)용 */
+.agent-steps .as-ico .i { width: 15px; height: 15px; stroke: var(--as-run); color: var(--as-run); }
+.agent-steps[data-state="done"] .as-ico .i { stroke: var(--as-ok); color: var(--as-ok); }
+.agent-steps[data-state="error"] .as-ico .i, .agent-steps[data-state="disconnected"] .as-ico .i { stroke: var(--as-warn); color: var(--as-warn); }
+.agent-steps[data-state="stopped"] .as-ico .i { stroke: var(--as-muted); color: var(--as-muted); }
+.agent-steps .as-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.agent-steps .as-stale { flex: 0 0 auto; color: var(--as-muted); }
+.agent-steps .as-time { flex: 0 0 auto; color: var(--as-muted); font-variant-numeric: tabular-nums; }
+.agent-steps .as-chevron { flex: 0 0 auto; display: grid; place-items: center; }
+.agent-steps .as-chevron .i { width: 14px; height: 14px; stroke: var(--as-muted); transition: transform .15s ease !important; }
+.agent-steps .as-head[aria-expanded="true"] .as-chevron .i { transform: rotate(180deg); }
+.agent-steps .as-stop {
+  all: unset; box-sizing: border-box; cursor: pointer; flex: 0 0 auto; align-self: center; margin-right: 10px;
+  padding: 3px 10px; font-size: 12px; color: var(--as-muted); border: 1px solid var(--as-line); border-radius: 999px;
+}
+.agent-steps .as-stop:hover, .agent-steps .as-stop:focus-visible { color: var(--as-text); border-color: var(--as-muted); }
+.agent-steps .as-body { border-top: 1px solid var(--as-line); }
+.agent-steps .as-list { list-style: none; margin: 0; padding: 8px 14px 10px 32px; position: relative; }
+.agent-steps .as-list::before { content: ""; position: absolute; left: 17px; top: 12px; bottom: 12px; width: 1px; background: var(--as-line); }
+.agent-steps .as-item { position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 4px 0; line-height: 1.5; }
+.agent-steps .as-item .as-dot { position: absolute; left: -19px; top: 5px; width: 14px; height: 14px; display: grid; place-items: center; background: var(--as-bg); }
+.agent-steps .as-item .as-dot .i { width: 13px; height: 13px; stroke: var(--as-ok); }
+.agent-steps .as-tool-icon { flex: 0 0 auto; margin-top: 1px; }
+.agent-steps .as-tool-icon .i { width: 14px; height: 14px; stroke: var(--as-muted); color: var(--as-muted); }
+.agent-steps .as-item-label { color: var(--as-text); }
+.agent-steps .as-detail { color: var(--as-muted); }
+.agent-steps .as-retry-wrap { margin: 0; padding: 8px 12px; border-top: 1px solid var(--as-line); }
+.agent-steps .as-retry { all: unset; cursor: pointer; font-size: 12.5px; color: var(--as-warn); }
+.agent-steps .as-retry:hover, .agent-steps .as-retry:focus-visible { text-decoration: underline; }
+/* 이 패널만은 사이트 전체의 "애니메이션 없음" 규칙(theme.css)보다 구체적인 선택자라 이긴다 */
+.agent-steps .spinner { width: 13px; height: 13px; border: 1.5px solid color-mix(in srgb, var(--as-run) 30%, transparent);
+  border-top-color: var(--as-run); border-radius: 50%; animation: spin .8s linear infinite !important; }
+.agent-steps .spinner.sm { width: 11px; height: 11px; }
+@media (prefers-reduced-motion: reduce) {
+  .agent-steps .spinner { animation: none !important; border-top-color: var(--as-run); }
+  .agent-steps .as-chevron .i { transition: none !important; }
+}
 
 /* 에이전트 답변 마크다운 (base.css의 .bubble.md 위에 링크·표·코드·인용만 보탬) */
 .bubble.md a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; word-break: break-all; }

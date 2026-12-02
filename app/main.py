@@ -1098,6 +1098,29 @@ def _sse(update: dict) -> str:
     return "data: " + json.dumps(update, ensure_ascii=False) + "\n\n"
 
 
+class StopIn(BaseModel):
+    task_id: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+@app.post("/agent/chat/stop", include_in_schema=False)
+def agent_chat_stop(body: StopIn, user=Depends(_login_user)):
+    """홈페이지의 [멈추기]. task_id는 /agent/chat/stream이 흘려보낸 {"type": "task"} 갱신에서 화면이 받아 보낸다.
+    Dify가 user로 같은 요청의 사용자인지 확인하므로, 다른 사람의 task_id를 보내도 멈추지 못한다."""
+    import httpx
+    base, key = os.environ.get("DIFY_API_BASE", "").rstrip("/"), os.environ.get("DIFY_API_KEY", "")
+    if not base or not key:
+        raise HTTPException(503, "에이전트가 아직 연결되지 않았어요")
+    try:
+        r = httpx.post(f"{base}/chat-messages/{body.task_id}/stop", headers={"Authorization": f"Bearer {key}"},
+                       json={"user": user.id}, timeout=10)
+    except httpx.HTTPError:
+        raise HTTPException(503, "에이전트 서버에 연결하지 못했어요")
+    if r.status_code != 200:
+        log.warning("dify chat stop failed: HTTP %s", r.status_code)
+        raise HTTPException(502, f"멈추지 못했어요 (HTTP {r.status_code})")
+    return {"stopped": True}
+
+
 def _dify_fail(status: int, conversation_id: str) -> tuple[int, str]:
     """Dify 호출 실패 → 사람이 읽을 (상태, 문구)."""
     if status == 404 and conversation_id:
@@ -1129,6 +1152,7 @@ def _dify_updates(url: str, key: str, payload: dict):
             yield {"type": "open", "status": r.status_code}
             return
         yield {"type": "open", "status": 200}
+        sent_task = False
         for e in DS.sse_events(r.iter_lines()):
             if time.monotonic() > deadline:
                 yield {"type": "error", "code": "timeout", "message": "답이 너무 오래 걸려 멈췄어요"}
@@ -1136,6 +1160,9 @@ def _dify_updates(url: str, key: str, payload: dict):
             if e.get("event") == "ping":  # 화면 쪽 프록시도 끊기지 않게 그대로 전달한다
                 yield {"type": "ping"}
                 continue
+            if not sent_task and e.get("task_id"):  # [멈추기] 버튼이 Dify에 알려 줄 task_id. 한 번만 보낸다
+                sent_task = True
+                yield {"type": "task", "task_id": e["task_id"]}
             yield from reply.feed(e)
     if reply.done:  # message_end·error 로 이미 끝을 알렸다
         return

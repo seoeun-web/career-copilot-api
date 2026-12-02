@@ -663,11 +663,12 @@
   // 서버가 Dify 이벤트(Agent 앱·Chatflow 둘 다)를 한 가지 모양으로 바꿔 SSE로 보낸다:
   // delta(답 조각)·replace(답 통째로 교체)·thought(도구)·step(노드)·reasoning·file·paused·error·done
   // 끝까지 다 읽었으면 true, 이 브라우저·프록시가 스트리밍을 못 쓰면 false (부르는 쪽이 한 번에 받는 길로 간다).
-  async function streamChat(q, onUpdate) {
+  async function streamChat(q, onUpdate, signal) {
     const res = await fetch("/agent/chat/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token },
       body: JSON.stringify({ query: q, conversation_id: conversationId }),
+      signal,
     });
     if (!res.ok) {
       let body = null;
@@ -709,13 +710,11 @@
     turns.push({ k: "user", t: q });
     const b = turn("assistant", "생각하는 중…");
     b.classList.add("thinking-text");
-    const status = document.createElement("p"); // 지금 무엇을 하는 중인지 (도구·노드 이름)
-    status.className = "chat-status";
-    status.setAttribute("role", "status");
-    b.parentNode.insertBefore(status, b);
+    const steps = AgentSteps.create({ onStop: () => doStop(), onRetry: () => retry() });
+    b.parentNode.insertBefore(steps.el, b);
     $("sendBtn").disabled = true;
 
-    let answer = "", failed = null, got = false;
+    let answer = "", failed = null, got = false, userStopped = false;
     const files = [];
     const paint = () => { // 조각마다 마크다운을 다시 그리면 깜빡인다: 흐르는 동안은 글자만, 끝나고 한 번 그린다
       b.classList.remove("thinking-text");
@@ -724,51 +723,84 @@
     };
     const apply = (u) => {
       got = true;
+      steps.feed(u); // thought·step·task·paused 는 드롭다운이 맡는다. 답 자체(delta 등)는 여기서 그대로 처리
       if (u.type === "delta") { answer += u.text || ""; paint(); }
       else if (u.type === "replace") { answer = u.text || ""; paint(); }
-      else if (u.type === "thought") status.textContent = u.tool ? u.tool + " 도구를 쓰는 중…" : (u.thought || "");
-      else if (u.type === "step") { if (u.state === "running" && u.label) status.textContent = u.label + "…"; }
-      else if (u.type === "reasoning") { if (!answer) status.textContent = "생각하는 중…"; }
       else if (u.type === "file") { if (/^https?:\/\//i.test(u.url || "")) files.push(u.url); }
-      else if (u.type === "paused") status.textContent = u.message || "입력을 기다리는 중…";
       else if (u.type === "error") failed = u;
       else if (u.type === "done") {
         if (!answer) answer = u.answer || "";
         conversationId = u.conversation_id || conversationId;
       }
-      // ping 은 연결 유지용이라 화면에 쓸 게 없다
+      // ping·reasoning 은 이 말풍선에 쓸 게 없다
     };
 
-    try {
-      let streamed = false;
-      try {
-        streamed = await streamChat(q, apply);
-      } catch (err) {
-        if (got || err.status) throw err; // 답이 시작됐거나 서버가 이유를 알려 준 실패는 그대로 알린다
-        streamed = false; // 연결 자체가 안 된 것: 한 번에 받는 길로 다시 해 본다
-      }
-      if (!streamed && !got) {
-        const r = await api("/agent/chat", { method: "POST", body: JSON.stringify({ query: q, conversation_id: conversationId }) });
-        apply({ type: "done", answer: r.answer, conversation_id: r.conversation_id });
-      }
-      if (failed && !answer) throw new Error(failed.message || "에이전트가 응답하지 못했어요");
+    function paintDone(text) {
       $("setConv").textContent = conversationId ? "진행 중" : "없음";
-      const text = answer || "(빈 답변)";
       b.className = "bubble md";
       b.replaceChildren(window.renderMarkdown ? renderMarkdown(text) : document.createTextNode(text));
-      if (files.length) b.parentNode.appendChild(fileLinks(files));
-      if (failed) toast(failed.message || "답을 끝까지 받지 못했어요"); // 받은 만큼은 보여 주고 이유만 알린다
-      turns.push({ k: "assistant", t: text });
-      remember();
-      if (notionConnected && /저장/.test(text)) loadRecords(); // 에이전트가 일정을 저장했으면 캘린더에 바로
-    } catch (err) {
-      b.className = "bubble error";
-      b.textContent = err.message;
-    } finally {
-      status.remove();
-      $("sendBtn").disabled = false;
-      $("chatScroll").scrollTop = $("chatScroll").scrollHeight;
+      if (files.length && !b.parentNode.querySelector(".chat-files")) b.parentNode.appendChild(fileLinks(files));
     }
+
+    let controller;
+    function doStop() { // [정지]: 받는 중인 조각은 멈추고, Dify 쪽 생성도 멈추라고 알린다 (받은 답은 그대로 둔다)
+      if (userStopped) return;
+      userStopped = true;
+      controller.abort();
+      const tid = steps.taskId();
+      if (tid) api("/agent/chat/stop", { method: "POST", body: JSON.stringify({ task_id: tid }) }).catch(() => {});
+    }
+
+    function retry() { // [다시 시도]: 같은 질문을 같은 대화로 다시 보낸다 (Dify는 끊긴 스트림을 이어줄 방법이 없다)
+      answer = ""; failed = null; got = false;
+      b.classList.add("thinking-text");
+      b.textContent = "다시 시도하는 중…";
+      steps.resume();
+      run();
+    }
+
+    async function run() {
+      let outcome = "done";
+      try {
+        controller = new AbortController();
+        let streamed = false;
+        try {
+          streamed = await streamChat(q, apply, controller.signal);
+        } catch (err) {
+          if (err.name === "AbortError" && userStopped) { outcome = "stopped"; streamed = true; }
+          else if (got || err.status) throw err; // 답이 시작됐거나 서버가 이유를 알려 준 실패는 그대로 알린다
+          else streamed = false; // 연결 자체가 안 된 것: 한 번에 받는 길로 다시 해 본다
+        }
+        if (outcome !== "stopped" && !streamed && !got) {
+          const r = await api("/agent/chat", { method: "POST", body: JSON.stringify({ query: q, conversation_id: conversationId }) });
+          apply({ type: "done", answer: r.answer, conversation_id: r.conversation_id });
+        }
+        if (outcome !== "stopped" && failed && !answer) throw new Error(failed.message || "에이전트가 응답하지 못했어요");
+
+        const text = answer || "(빈 답변)";
+        paintDone(text);
+        if (outcome === "stopped") { steps.stop(); toast("멈췄어요"); }
+        else if (failed) { steps.error(); toast(failed.message || "답을 끝까지 받지 못했어요"); } // 받은 만큼은 보여 주고 이유만 알린다
+        else steps.finish();
+
+        // 연결이 끊겼을 때(catch 쪽)는 기록을 남기지 않으므로, [다시 시도] 뒤 성공해도 이 턴은 한 번만 쌓인다
+        turns.push({ k: "assistant", t: text, agent: steps.snapshot() });
+        remember();
+        if (notionConnected && /저장/.test(text)) loadRecords(); // 에이전트가 일정을 저장했으면 캘린더에 바로
+      } catch (err) {
+        if (err.name !== "AbortError" && got) { // 데이터가 좀 오다가 뚝 끊긴 것: 받은 만큼은 남기고 [다시 시도]를 보여준다
+          paintDone(answer || "(빈 답변)");
+          steps.disconnect();
+        } else {
+          b.className = "bubble error";
+          b.textContent = err.message;
+        }
+      } finally {
+        $("sendBtn").disabled = false;
+        $("chatScroll").scrollTop = $("chatScroll").scrollHeight;
+      }
+    }
+    await run();
   }
 
   // 에이전트가 만든 파일(message_file). 답변 마크다운은 img를 허용하지 않으므로 링크로만 건다
@@ -832,6 +864,9 @@
     turns.forEach((x) => {
       if (x.k === "user") return turn("user", x.t);
       const b = turn("assistant", "");
+      if (x.agent && x.agent.updates && x.agent.updates.length) {
+        b.parentNode.insertBefore(AgentSteps.restore(x.agent).el, b);
+      }
       b.className = "bubble md";
       b.replaceChildren(window.renderMarkdown ? renderMarkdown(x.t) : document.createTextNode(x.t));
     });
