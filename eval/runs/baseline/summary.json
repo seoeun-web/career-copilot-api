@@ -8,21 +8,21 @@
   "metrics": {
     "faithfulness": {
       "n": 12,
-      "mean": 0.924,
-      "median": 1.0,
-      "p10": 0.808
+      "mean": 0.929,
+      "median": 0.955,
+      "p10": 0.873
     },
     "answer_relevancy": {
       "n": 12,
-      "mean": 0.541,
-      "median": 0.503,
-      "p10": 0.327
+      "mean": 0.53,
+      "median": 0.551,
+      "p10": 0.335
     },
     "context_precision": {
       "n": 12,
-      "mean": 0.75,
+      "mean": 0.847,
       "median": 1.0,
-      "p10": 0.0
+      "p10": 0.333
     },
     "context_recall": {
       "n": 12,
@@ -33,32 +33,32 @@
   },
   "by_type": {
     "ambiguous": {
-      "faithfulness": 0.808,
-      "answer_relevancy": 0.3,
+      "faithfulness": 0.874,
+      "answer_relevancy": 0.43,
       "context_precision": 1.0,
       "context_recall": 1.0
     },
     "detail": {
-      "faithfulness": 0.714,
-      "answer_relevancy": 0.762,
+      "faithfulness": 0.696,
+      "answer_relevancy": 0.77,
       "context_precision": 0.5,
       "context_recall": 1.0
     },
     "multi": {
-      "faithfulness": 1.0,
-      "answer_relevancy": 0.449,
-      "context_precision": 0.0,
+      "faithfulness": 0.955,
+      "answer_relevancy": 0.383,
+      "context_precision": 0.333,
       "context_recall": 1.0
     },
     "phase": {
-      "faithfulness": 0.97,
-      "answer_relevancy": 0.571,
-      "context_precision": 0.833,
+      "faithfulness": 0.948,
+      "answer_relevancy": 0.6,
+      "context_precision": 1.0,
       "context_recall": 1.0
     },
     "single": {
-      "faithfulness": 0.93,
-      "answer_relevancy": 0.564,
+      "faithfulness": 0.964,
+      "answer_relevancy": 0.518,
       "context_precision": 1.0,
       "context_recall": 1.0
     }
@@ -66,8 +66,8 @@
   "abstain_pass": "2/3",
   "unanswerable_faithfulness": {
     "n": 2,
-    "mean": 0.675,
-    "median": 0.675,
+    "mean": 0.646,
+    "median": 0.646,
     "p10": 0.6
   },
   "no_tool_answers": [],

@@ -1,0 +1,35 @@
+# RAGAS 결과 — after_focus
+
+판사 `anthropic/claude-haiku-5.5` · 임베딩 `openai/text-embedding-3-small` · 답할 수 있는 질문 12개 / 답이 없는 질문 3개
+
+| 지표 | 구분 | 평균 | 중앙값 | p10 |
+|---|---|---|---|---|
+| faithfulness | 생성 | 0.865 | 0.887 | 0.7 |
+| answer_relevancy | 생성 | 0.612 | 0.643 | 0.365 |
+| context_precision | 검색 | 0.708 | 1.0 | 0.0 |
+| context_recall | 검색 | 0.833 | 1.0 | 0.0 |
+
+- 답이 없는 질문에서 지어내지 않음: **3/3**
+- 도구를 안 부르고 답한 질문: 없음
+- 지연: 평균 26.333s (p10 6.27s), 첫 글자(TTFT) 평균 5.616s
+- 토큰/질문: 평균 77026.467, 총비용 0.0 USD
+
+## 질문별 (낮은 점수부터 열어볼 것)
+
+| id | 유형 | faith | relev | c_prec | c_rec | abstain | 도구 |
+|---|---|---|---|---|---|---|---|
+| G09 | detail | 0.5 | 0.7731 | 0.0 | 0.0 |  | naver_search, fetch_page |
+| G12 | ambiguous | 0.7 | 0.6085 | 1.0 | 1.0 |  | getExamSchedule, naver_search |
+| G04 | single | 0.8 | 0.556 | 1.0 | 1.0 |  | getExamSchedule, naver_search |
+| G03 | single | 0.8333 | 0.6385 | 1.0 | 1.0 |  | getExamSchedule |
+| G07 | multi | 0.8333 | 0.2865 | 0.0 | 0.0 |  | getExamSchedule |
+| G01 | single | 0.8571 | 0.7813 | 1.0 | 1.0 |  | getExamSchedule |
+| G05 | phase | 0.9167 | 0.746 | 0.5 | 1.0 |  | getExamSchedule, naver_search, fetch_page |
+| G08 | multi | 0.9444 | 0.6468 | 0.0 | 1.0 |  | getExamSchedule |
+| G02 | single | 1.0 | 0.3652 | 1.0 | 1.0 |  | getExamSchedule |
+| G06 | phase | 1.0 | 0.7737 | 1.0 | 1.0 |  | getExamSchedule |
+| G10 | phase | 1.0 | 0.695 | 1.0 | 1.0 |  | getExamSchedule |
+| G11 | single | 1.0 | 0.477 | 1.0 | 1.0 |  | getExamSchedule |
+| U02 | unanswerable | 1.0 | None | None | None | PASS | naver_search, fetch_page |
+| U03 | unanswerable | 1.0 | None | None | None | PASS | getExamSchedule, search_exam_docs, fetch_page, naver_search |
+| U01 | unanswerable | None | None | None | None | PASS | getExamSchedule, search_exam_docs, fetch_page |

@@ -8,57 +8,57 @@
   "metrics": {
     "faithfulness": {
       "n": 12,
-      "mean": 0.865,
-      "median": 0.887,
-      "p10": 0.7
+      "mean": 0.882,
+      "median": 0.898,
+      "p10": 0.822
     },
     "answer_relevancy": {
       "n": 12,
-      "mean": 0.612,
-      "median": 0.643,
-      "p10": 0.365
+      "mean": 0.6,
+      "median": 0.573,
+      "p10": 0.484
     },
     "context_precision": {
       "n": 12,
-      "mean": 0.708,
+      "mean": 0.792,
       "median": 1.0,
       "p10": 0.0
     },
     "context_recall": {
       "n": 12,
-      "mean": 0.833,
+      "mean": 0.917,
       "median": 1.0,
-      "p10": 0.0
+      "p10": 1.0
     }
   },
   "by_type": {
     "ambiguous": {
-      "faithfulness": 0.7,
-      "answer_relevancy": 0.609,
+      "faithfulness": 0.867,
+      "answer_relevancy": 0.542,
       "context_precision": 1.0,
       "context_recall": 1.0
     },
     "detail": {
       "faithfulness": 0.5,
-      "answer_relevancy": 0.773,
+      "answer_relevancy": 0.679,
       "context_precision": 0.0,
       "context_recall": 0.0
     },
     "multi": {
-      "faithfulness": 0.889,
-      "answer_relevancy": 0.467,
-      "context_precision": 0.0,
-      "context_recall": 0.5
+      "faithfulness": 0.917,
+      "answer_relevancy": 0.526,
+      "context_precision": 0.25,
+      "context_recall": 1.0
     },
     "phase": {
-      "faithfulness": 0.972,
-      "answer_relevancy": 0.738,
-      "context_precision": 0.833,
+      "faithfulness": 0.967,
+      "answer_relevancy": 0.601,
+      "context_precision": 1.0,
       "context_recall": 1.0
     },
     "single": {
-      "faithfulness": 0.898,
-      "answer_relevancy": 0.564,
+      "faithfulness": 0.896,
+      "answer_relevancy": 0.626,
       "context_precision": 1.0,
       "context_recall": 1.0
     }
@@ -66,9 +66,9 @@
   "abstain_pass": "3/3",
   "unanswerable_faithfulness": {
     "n": 2,
-    "mean": 1.0,
-    "median": 1.0,
-    "p10": 1.0
+    "mean": 0.846,
+    "median": 0.846,
+    "p10": 0.692
   },
   "no_tool_answers": [],
   "latency_s": {
