@@ -471,3 +471,13 @@ def test_cron_tick_also_cleans_up_old_pending_actions(monkeypatch):
     assert cleaned == [1]
     monkeypatch.setattr(PA, "cleanup", lambda: (_ for _ in ()).throw(RuntimeError("db down")))
     assert c.post("/cron/tick", headers={"Authorization": "Bearer cron-secret"}).status_code == 200  # 정리가 실패해도 알림은 간다
+
+
+def test_every_asset_linked_from_index_is_served():
+    """index.html 이 부르는 /web/ 파일은 모두 200 이어야 한다 (agent-steps.js 를 빠뜨려 화면이 멈춘 적 있음)."""
+    import re
+    html = (main.WEB / "index.html").read_text(encoding="utf-8")
+    paths = set(re.findall(r'(?:src|href)="(/web/[^"?#]+)"', html))
+    assert "/web/agent-steps.js" in paths
+    for p in sorted(paths):
+        assert c.get(p).status_code == 200, p
