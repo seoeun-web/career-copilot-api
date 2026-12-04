@@ -1146,6 +1146,9 @@ def _dify_call(body: ChatIn, user) -> tuple[str, str, dict]:
 def agent_chat(body: ChatIn, user=Depends(_login_user)):
     """홈페이지 대화 → Dify. 답이 다 될 때까지 기다렸다가 한 번에 돌려준다 (스트리밍이 막힌 환경의 대비책)."""
     import httpx
+    body, rail = _input_rail(body)
+    if rail.blocked:  # LLM을 부르지 않고 정해진 답만 돌려준다
+        return {"answer": rail.message, "conversation_id": body.conversation_id, "guardrail": rail.category}
     url, key, payload = _dify_call(body, user)
     try:
         status, d = _dify_stream(url, key, payload, user=user)
@@ -1153,6 +1156,8 @@ def agent_chat(body: ChatIn, user=Depends(_login_user)):
         raise HTTPException(503, "에이전트 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요")
     if status != 200:
         raise HTTPException(*_dify_fail(status, body.conversation_id))
+    if rail.action == "mask":
+        d = {**d, "answer": f"{rail.message}\n\n{d['answer']}", "guardrail": rail.category}
     return d
 
 
@@ -1162,9 +1167,17 @@ def agent_chat_stream(body: ChatIn, user=Depends(_login_user)):
 
     HTTP 상태는 본문보다 먼저 나가므로, Dify 호출이 실패해도 200으로 열고 본문에 error 를 실어 알린다."""
     import httpx
+    body, rail = _input_rail(body)
+    headers = {"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"}
+    if rail.blocked:  # LLM을 부르지 않는다. 화면은 done 의 answer 를 그대로 말풍선에 쓴다
+        done = {"type": "done", "answer": rail.message, "conversation_id": body.conversation_id,
+                "message_id": "", "metadata": {}, "files": [], "guardrail": rail.category}
+        return StreamingResponse(iter([_sse(done)]), media_type="text/event-stream", headers=headers)
     url, key, payload = _dify_call(body, user)
 
     def gen():
+        if rail.action == "mask":  # 가렸다는 사실을 답 맨 앞에 알린다
+            yield _sse({"type": "delta", "text": f"{rail.message}\n\n"})
         try:
             for u in _dify_updates(url, key, payload, user=user):
                 if u.get("type") != "open":
@@ -1180,7 +1193,18 @@ def agent_chat_stream(body: ChatIn, user=Depends(_login_user)):
 
     return StreamingResponse(gen(), media_type="text/event-stream",
                              # 중간에 모아 두면 흘려보내는 뜻이 없다: 프록시·브라우저 캐시를 끈다
-                             headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})
+                             headers=headers)
+
+
+def _input_rail(body: ChatIn):
+    """입력 레일(app/guardrails.py)을 거친 (body, 판정). 막힌 이유만 로그에 남기고 사용자 문장은 남기지 않는다."""
+    from app import guardrails as G
+    v = G.check_input(body.query)
+    if v.action != "pass":
+        log.warning("guardrail %s: %s", v.action, v.category)
+    if v.action == "mask":
+        body = body.model_copy(update={"query": v.text})
+    return body, v
 
 
 def _sse(update: dict) -> str:

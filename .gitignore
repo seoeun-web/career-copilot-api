@@ -32,3 +32,6 @@ data/announcements/raw/**
 # Vercel CLI 로컬 연결 정보
 .vercel/
 tests/js/node_modules/
+
+# 평가 원본 이벤트 (용량 큼, 노션 내용이 섞일 수 있음). answers·scores·summary 는 리포트 근거로 커밋
+eval/runs/*/raw/
