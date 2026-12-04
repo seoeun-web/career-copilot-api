@@ -6,6 +6,9 @@ name: 데스크탑 고양이 앱 빌드
 on:
   push:
     tags: ["desktop-v*"]
+  # PR 에서 데스크탑 앱을 바꾸면 설치 파일만 만들어 Actions 결과물(Artifacts)로 남긴다 (버킷에는 안 올림)
+  pull_request:
+    paths: ["desktop/**", ".github/workflows/desktop-release.yml"]
   workflow_dispatch:
     inputs:
       upload:
