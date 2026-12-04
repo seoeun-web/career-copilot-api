@@ -270,6 +270,33 @@ def create(token: str, template_id: str, inputs: dict, parent_page_id: str | Non
     return {"page_id": page_id, "page_url": page.get("url"), "databases": created, "manual_steps": manual_steps}
 
 
+def _page_title(token: str, page_id: str) -> str:
+    """사람 확인 카드에 보여줄 페이지 제목. 못 읽으면(권한 없음 등) 그대로 NotionError가 올라간다."""
+    p = request(token, "GET", f"/pages/{page_id}")
+    return next((_plain(v.get("title")) for v in (p.get("properties") or {}).values()
+                if v.get("type") == "title"), "") or "(제목 없음)"
+
+
+def preview_create(token: str, template_id: str, inputs: dict, parent_page_id: str | None = None,
+                   templates: dict[str, dict] | None = None) -> dict:
+    """create()와 같은 입력 검증만 하고 아무것도 만들지 않는다. 사람 확인 카드에 쓸 요약을 돌려준다."""
+    t = (templates or load_templates()).get(template_id)
+    if t is None:
+        raise InputError(f"알 수 없는 템플릿: {template_id}")
+    values = resolve_inputs(t, inputs)
+    return {"template_id": template_id, "template_name": t["name"], "page_title": _fill(t["page"]["title"], values) or t["name"],
+            "target_title": _page_title(token, parent_page_id) if parent_page_id else "노션 최상위(개인 페이지)"}
+
+
+def preview_note(token: str, title: str, content: str, parent_page_id: str | None = None) -> dict:
+    """note()와 같은 입력 검증만 하고 아무것도 만들지 않는다."""
+    if not title or not title.strip():
+        raise InputError("노트 제목이 필요합니다")
+    n = 200
+    return {"title": title, "content_preview": content[:n] + ("…" if len(content) > n else ""),
+            "target_title": _page_title(token, parent_page_id) if parent_page_id else "노션 최상위(개인 페이지)"}
+
+
 # --- read -------------------------------------------------------------------
 
 def _preview(block: dict, n: int = 80) -> str:
@@ -438,6 +465,39 @@ def edit(token: str, action: str, *, page_id: str | None = None, database_id: st
     raise InputError(f"알 수 없는 action: {action} (update_block, delete_blocks, add_row, update_row)")
 
 
+def preview_edit(token: str, action: str, *, page_id: str | None = None, database_id: str | None = None,
+                 block_id: str | None = None, block_ids: list[str] | None = None, row_id: str | None = None,
+                 values: dict | None = None) -> dict:
+    """edit()과 같은 확인(소속·형식)만 하고 아무것도 바꾸지 않는다. 사람 확인 카드에 쓸 "지금 상태"를 돌려준다."""
+    if action == "update_block":
+        if not page_id or not block_id:
+            raise InputError("update_block에는 page_id, block_id가 필요합니다")
+        b = _own_block(token, page_id, block_id)
+        if b["type"] not in TEXT_BLOCKS:
+            raise InputError(f"이 블록 형식은 글 수정이 안 됩니다: {b['type']}")
+        return {"action": action, "block_id": block_id, "before": _preview(b)}
+    if action == "delete_blocks":
+        ids = block_ids or ([block_id] if block_id else [])
+        if not page_id or not ids:
+            raise InputError("delete_blocks에는 page_id와 block_ids가 필요합니다")
+        blocks = [_own_block(token, page_id, i) for i in ids]
+        return {"action": action, "blocks": [{"block_id": b["id"], "preview": _preview(b)} for b in blocks]}
+    if action == "add_row":
+        if not database_id or not values:
+            raise InputError("add_row에는 database_id와 values가 필요합니다")
+        _data_source(token, database_id)  # 있는 데이터베이스인지만 확인
+        return {"action": action, "values": values}
+    if action == "update_row":
+        if not database_id or not row_id or not values:
+            raise InputError("update_row에는 database_id, row_id, values가 필요합니다")
+        r = _own_row(token, database_id, row_id)
+        ds_id = (r.get("parent") or {}).get("data_source_id") or _data_source(token, database_id)
+        _props_payload(token, ds_id, values)  # 속성 이름이 유효한지는 여기서 미리 확인 (실행 때와 같은 오류를 미리 알림)
+        return {"action": action, "row_id": row_id, "before": {n: _simple(r["properties"][n]) for n in values if n in r["properties"]},
+                "after": values}
+    raise InputError(f"알 수 없는 action: {action} (update_block, delete_blocks, add_row, update_row)")
+
+
 # --- move -------------------------------------------------------------------
 MOVABLE_BLOCKS = TEXT_BLOCKS + ("code", "divider")
 
@@ -471,6 +531,29 @@ def move(token: str, target_page_id: str, page_ids: list[str] | None = None,
             request(token, "DELETE", f"/blocks/{b['id']}")
         moved_blocks = [b["id"] for b in blocks]
     return {"target_page_id": target_page_id, "moved_pages": moved_pages, "moved_blocks": moved_blocks}
+
+
+def preview_move(token: str, target_page_id: str, page_ids: list[str] | None = None,
+                 from_page_id: str | None = None, block_ids: list[str] | None = None) -> dict:
+    """move()와 같은 확인만 하고 아무것도 옮기지 않는다."""
+    if not target_page_id or not (page_ids or block_ids):
+        raise InputError("target_page_id와 page_ids 또는 block_ids가 필요합니다")
+    pages = []
+    for pid in page_ids or []:
+        if _norm_id(pid) == _norm_id(target_page_id):
+            raise InputError("페이지를 자기 자신 안으로 옮길 수 없습니다")
+        pages.append({"page_id": pid, "title": _page_title(token, pid)})
+    blocks = []
+    if block_ids:
+        if not from_page_id:
+            raise InputError("block_ids를 옮길 때는 from_page_id(원래 페이지)가 필요합니다")
+        for b in [_own_block(token, from_page_id, i) for i in block_ids]:
+            if b["type"] == "child_page":
+                raise InputError(f"하위 페이지는 page_ids로 옮기세요: {b['id']}")
+            if b["type"] not in MOVABLE_BLOCKS or b.get("has_children"):
+                raise InputError(f"이 블록은 옮길 수 없습니다 ({b['type']}{', 안에 다른 블록이 있음' if b.get('has_children') else ''}): {b['id']}")
+            blocks.append({"block_id": b["id"], "preview": _preview(b)})
+    return {"target_page_id": target_page_id, "target_title": _page_title(token, target_page_id), "pages": pages, "blocks": blocks}
 
 
 # --- notes (free-form, verbatim) ---------------------------------------------

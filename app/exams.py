@@ -290,6 +290,80 @@ def _create_record_db(token: str) -> tuple[str, str, str]:
     return ds, db["id"], parent["title"]
 
 
+def preview_add_record(user: User, token: str, title: str, start: str, end: str | None, category: str,
+                       memo: str | None = None, source: str | None = None, fee: str | None = None) -> dict:
+    """add_record()와 같은 검증·중복 확인만 하고 아무것도 쓰지 않는다. 일정 DB가 없으면 add_record와 똑같이
+    만든다(빈 데이터베이스라 미리 만들어도 되돌릴 내용이 없다). duplicate=true면 호출한 쪽이 확인 없이 그대로 둘 것."""
+    title, memo, source = " ".join((title or "").split()), (memo or "").strip(), (source or "").strip()
+    if not 1 <= len(title) <= 200:
+        raise UserError(400, "제목은 1~200자여야 합니다")
+    if not _DATE_ONLY.match(start or "") or (end and (not _DATE_ONLY.match(end) or end < start)):
+        raise UserError(400, "날짜는 YYYY-MM-DD이고, 끝 날짜는 시작 날짜보다 앞설 수 없습니다")
+    if category not in RECORD_CATEGORIES:
+        raise UserError(400, f"구분은 {', '.join(RECORD_CATEGORIES)} 중 하나여야 합니다")
+    if len(memo) > 2000 or (source and urlsplit(source).scheme not in ("http", "https")):
+        raise UserError(400, "메모는 2000자 이내, 출처링크는 http(s) 주소여야 합니다")
+    ds, created_in = _record_ds(user, token, create=True)
+    if not created_in:
+        same = todo._call(token, "POST", f"/data_sources/{ds}/query", {"page_size": 10, "filter": {"and": [
+            {"property": R_TITLE, "title": {"equals": title}}, {"property": R_DATE, "date": {"equals": start}}]}})
+        if same.get("results"):
+            return {"duplicate": True, "url": same["results"][0].get("url")}
+    return {"duplicate": False, "title": title, "start": start, "end": end, "category": category,
+            "memo": memo or None, "source": source or None, "fee": (fee or "").strip() or None,
+            **({"created_in": created_in} if created_in else {})}
+
+
+def preview_edit_record(user: User, token: str, action: str, record_id: str, title: str | None = None, start: str | None = None,
+                        end: str | None = None, category: str | None = None, memo: str | None = None, memo_mode: str = "replace",
+                        source: str | None = None, fee: str | None = None) -> dict:
+    """edit_record()와 같은 검증·대상 확인만 하고 아무것도 바꾸지 않는다. 사람 확인 카드에 쓸 지금 값과 바뀔 값을 돌려준다."""
+    if action not in ("update", "delete"):
+        raise UserError(400, "action은 update 또는 delete여야 합니다")
+    page = _own_record(user, token, record_id)
+    old = page.get("properties") or {}
+    current = {"title": nt._plain((old.get(R_TITLE) or {}).get("title")), "date": _period(old.get(R_DATE)),
+              "category": ((old.get(R_CAT) or {}).get("select") or {}).get("name"),
+              "memo": nt._plain((old.get(R_MEMO) or {}).get("rich_text")) or None,
+              "source": (old.get(R_SOURCE) or {}).get("url"), "fee": _fee_value(old.get(R_FEE))}
+    if action == "delete":
+        return {"action": "delete", "current": current}
+    changes: dict = {}
+    if title is not None:
+        t = " ".join(title.split())
+        if not 1 <= len(t) <= 200:
+            raise UserError(400, "제목은 1~200자여야 합니다")
+        changes["title"] = t
+    if start is not None or end is not None:
+        cur = current["date"] or {}
+        s, e = start or cur.get("start"), end if end is not None else (cur.get("end") if not start else None)
+        if not _DATE_ONLY.match(s or "") or (e and (not _DATE_ONLY.match(e) or e < s)):
+            raise UserError(400, "날짜는 YYYY-MM-DD이고, 끝 날짜는 시작 날짜보다 앞설 수 없습니다")
+        changes["date"] = {"start": s, **({"end": e} if e and e != s else {})}
+    if category is not None:
+        if category not in RECORD_CATEGORIES:
+            raise UserError(400, f"구분은 {', '.join(RECORD_CATEGORIES)} 중 하나여야 합니다")
+        changes["category"] = category
+    if memo is not None:
+        m = memo.strip()
+        if memo_mode == "append":
+            prev = current["memo"] or ""
+            m = f"{prev}\n{m}".strip() if prev else m
+        if len(m) > 2000:
+            raise UserError(400, "메모는 2000자 이내여야 합니다")
+        changes["memo"] = m
+    if source is not None:
+        s = source.strip()
+        if s and urlsplit(s).scheme not in ("http", "https"):
+            raise UserError(400, "출처링크는 http(s) 주소여야 합니다")
+        changes["source"] = s or None
+    if fee is not None:
+        changes["fee"] = fee.strip() or None
+    if not changes:
+        raise UserError(400, "바꿀 값이 없습니다")
+    return {"action": "update", "current": current, "changes": changes}
+
+
 def add_record(user: User, token: str, title: str, start: str, end: str | None, category: str,
                memo: str | None = None, source: str | None = None, fee: str | None = None) -> dict:
     """사용자 노션 '일정' DB에 한 줄. DB가 없으면 만든다. 같은 제목·시작일이 이미 있으면 다시 쓰지 않는다."""

@@ -43,6 +43,7 @@ curl -H "X-API-Key: <SERVER_API_KEY 값>" "http://localhost:8000/training/search
 | `NOTION_TOKEN_KEY` | ✅ | ✅ | — | 사용자 노션 토큰 암호화 키(Fernet). 바꾸면 모든 사용자가 노션을 다시 연결해야 함 |
 | `AGENT_TOKEN_SECRET` | ✅ | ✅ | — | 노션 연결 state·Dify용 사용자 토큰 서명 비밀값 (임의의 긴 문자열) |
 | `HOME_URL` | ✅ | ✅ | — | 노션 연결 후 돌아갈 홈페이지 주소 (`?notion=connected|cancelled|error`가 붙음) |
+| `PROMPT_LEAK_CANARY` | 선택 | 선택 | — | 시스템 프롬프트 유출 감시용 표식 문자열. 설정법은 [`docs/agent-system-prompt.md`](docs/agent-system-prompt.md) 참고. 안 넣으면 감시가 꺼짐 |
 
 `.env`는 `.gitignore`·`.vercelignore`에 포함되어 있습니다.
 
@@ -211,3 +212,4 @@ Vercel에서 달라지는 점:
 3. 인증 방법: API Key → 헤더 / 키 이름 `X-API-Key` / 값은 `SERVER_API_KEY`
 4. 도구 테스트에서 `name=정보처리기사`로 호출해 `status: ok` 확인
 5. 에이전트 프롬프트에 "시험 날짜와 접수 상태는 도구 결과를 그대로 쓰고, `reason`과 `data_as_of`를 함께 안내"를 넣는 것을 권장
+6. 안전 규칙(웹 내용의 지시문 무시, 노션 쓰기 전 확인, 무관한 요청 거절 등)은 [`docs/agent-system-prompt.md`](docs/agent-system-prompt.md)를 시스템 프롬프트 칸에 붙여넣기

@@ -25,13 +25,15 @@
     });
     let body = null;
     try { body = await res.json(); } catch (e) { /* 본문 없음 */ }
-    if (res.status === 401 && session) { // 서버에서 세션이 끊김(만료·다른 곳에서 로그아웃): 이 브라우저만 로그아웃 → onAuthStateChange가 로그인 화면으로
-      $("auth-notice").textContent = "로그인이 만료됐어요. 다시 로그인하세요.";
-      $("auth-notice").hidden = false;
-      await sb.auth.signOut({ scope: "local" });
-    }
+    if (res.status === 401 && session) await sessionExpired();
     if (!res.ok) throw new Error(errText(body && body.detail) || "요청 실패 (" + res.status + ")");
     return body;
+  }
+  // 서버에서 세션이 끊김(만료·다른 곳에서 로그아웃): 이 브라우저만 로그아웃 → onAuthStateChange가 로그인 화면으로
+  async function sessionExpired() {
+    $("auth-notice").textContent = "로그인이 만료됐어요. 다시 로그인하세요.";
+    $("auth-notice").hidden = false;
+    await sb.auth.signOut({ scope: "local" });
   }
   const fmt = (iso) => (iso ? new Date(iso).toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" }) : "—");
 
@@ -539,7 +541,7 @@
       $("meCreated").textContent = "불러오지 못했어요";
     }
   }
-  $("logout").onclick = () => { forgetConvs(); sb.auth.signOut(); };
+  $("logout").onclick = () => sb.auth.signOut(); // 최근 대화는 남겨 둔다 (지우는 건 탈퇴 때만)
   $("withdraw").onclick = async () => {
     const typed = prompt(`탈퇴하면 모든 정보가 지워지고 되돌릴 수 없어요.\n확인을 위해 이메일(${session.user.email})을 입력하세요.`);
     if (typed === null) return;
@@ -658,6 +660,48 @@
     $("chatScroll").scrollTop = $("chatScroll").scrollHeight;
     return b;
   }
+  // 서버가 Dify 이벤트(Agent 앱·Chatflow 둘 다)를 한 가지 모양으로 바꿔 SSE로 보낸다:
+  // delta(답 조각)·replace(답 통째로 교체)·thought(도구)·step(노드)·reasoning·file·paused·error·done
+  // 끝까지 다 읽었으면 true, 이 브라우저·프록시가 스트리밍을 못 쓰면 false (부르는 쪽이 한 번에 받는 길로 간다).
+  async function streamChat(q, onUpdate, signal) {
+    const res = await fetch("/agent/chat/stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token },
+      body: JSON.stringify({ query: q, conversation_id: conversationId }),
+      signal,
+    });
+    if (!res.ok) {
+      let body = null;
+      try { body = await res.json(); } catch (e) { /* 본문 없음 */ }
+      if (res.status === 401 && session) await sessionExpired();
+      const err = new Error(errText(body && body.detail) || "요청 실패 (" + res.status + ")");
+      err.status = res.status; // 서버가 이유를 알려 준 실패: 다시 시도하지 않는다
+      throw err;
+    }
+    if (!res.body) return false;
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      buf += dec.decode(chunk.value, { stream: true });
+      let cut;
+      while ((cut = buf.indexOf("\n\n")) >= 0) { // 이벤트 한 건은 빈 줄까지
+        const block = buf.slice(0, cut);
+        buf = buf.slice(cut + 2);
+        for (const raw of block.split("\n")) {
+          const line = raw.replace(/\r$/, "");
+          if (!line.startsWith("data:")) continue;
+          let u = null;
+          try { u = JSON.parse(line.slice(5)); } catch (e) { continue; } // 깨진 줄은 건너뛴다
+          onUpdate(u);
+        }
+      }
+    }
+    return true;
+  }
+
   async function ask(q) {
     q = (q || "").trim();
     if (!q) return;
@@ -666,27 +710,214 @@
     turns.push({ k: "user", t: q });
     const b = turn("assistant", "생각하는 중…");
     b.classList.add("thinking-text");
+    const steps = AgentSteps.create({ onStop: () => doStop(), onRetry: () => retry() });
+    b.parentNode.insertBefore(steps.el, b);
+    const confirmBox = document.createElement("div"); // 노션 쓰기 확인 카드들 (진행 패널과 답변 사이)
+    b.parentNode.insertBefore(confirmBox, b);
     $("sendBtn").disabled = true;
-    try {
-      const r = await api("/agent/chat", { method: "POST", body: JSON.stringify({ query: q, conversation_id: conversationId }) });
-      conversationId = r.conversation_id || conversationId;
+
+    let answer = "", failed = null, got = false, userStopped = false;
+    const files = [];
+    const paint = () => { // 조각마다 마크다운을 다시 그리면 깜빡인다: 흐르는 동안은 글자만, 끝나고 한 번 그린다
+      b.classList.remove("thinking-text");
+      b.textContent = answer;
+      $("chatScroll").scrollTop = $("chatScroll").scrollHeight;
+    };
+    const apply = (u) => {
+      got = true;
+      steps.feed(u); // thought·step·task·paused 는 드롭다운이 맡는다. 답 자체(delta 등)는 여기서 그대로 처리
+      if (u.type === "delta") { answer += u.text || ""; paint(); }
+      else if (u.type === "replace") { answer = u.text || ""; paint(); }
+      else if (u.type === "file") { if (/^https?:\/\//i.test(u.url || "")) files.push(u.url); }
+      else if (u.type === "confirm") renderConfirm(u, confirmBox);
+      else if (u.type === "error") failed = u;
+      else if (u.type === "done") {
+        if (!answer) answer = u.answer || "";
+        conversationId = u.conversation_id || conversationId;
+      }
+      // ping·reasoning 은 이 말풍선에 쓸 게 없다
+    };
+
+    function paintDone(text) {
       $("setConv").textContent = conversationId ? "진행 중" : "없음";
       b.className = "bubble md";
-      b.replaceChildren(window.renderMarkdown ? renderMarkdown(r.answer || "(빈 답변)") : document.createTextNode(r.answer || "(빈 답변)"));
-      turns.push({ k: "assistant", t: r.answer || "(빈 답변)" });
-      remember();
-      if (notionConnected && /저장/.test(r.answer || "")) loadRecords(); // 에이전트가 일정을 저장했으면 캘린더에 바로
-    } catch (err) {
-      b.className = "bubble error";
-      b.textContent = err.message;
-    } finally {
-      $("sendBtn").disabled = false;
-      $("chatScroll").scrollTop = $("chatScroll").scrollHeight;
+      b.replaceChildren(window.renderMarkdown ? renderMarkdown(text) : document.createTextNode(text));
+      if (files.length && !b.parentNode.querySelector(".chat-files")) b.parentNode.appendChild(fileLinks(files));
     }
+
+    let controller;
+    function doStop() { // [정지]: 받는 중인 조각은 멈추고, Dify 쪽 생성도 멈추라고 알린다 (받은 답은 그대로 둔다)
+      if (userStopped) return;
+      userStopped = true;
+      controller.abort();
+      const tid = steps.taskId();
+      if (tid) api("/agent/chat/stop", { method: "POST", body: JSON.stringify({ task_id: tid }) }).catch(() => {});
+    }
+
+    function retry() { // [다시 시도]: 같은 질문을 같은 대화로 다시 보낸다 (Dify는 끊긴 스트림을 이어줄 방법이 없다)
+      if (steps.wroteNotion() && !confirm("노션에 이미 저장했을 수 있어요. 그래도 다시 보낼까요?")) return;
+      answer = ""; failed = null; got = false;
+      b.classList.add("thinking-text");
+      b.textContent = "다시 시도하는 중…";
+      steps.resume();
+      run();
+    }
+
+    async function run() {
+      let outcome = "done";
+      try {
+        controller = new AbortController();
+        let streamed = false;
+        try {
+          streamed = await streamChat(q, apply, controller.signal);
+        } catch (err) {
+          if (err.name === "AbortError" && userStopped) { outcome = "stopped"; streamed = true; }
+          else if (got || err.status) throw err; // 답이 시작됐거나 서버가 이유를 알려 준 실패는 그대로 알린다
+          else streamed = false; // 연결 자체가 안 된 것: 한 번에 받는 길로 다시 해 본다
+        }
+        if (outcome !== "stopped" && !streamed && !got) {
+          const r = await api("/agent/chat", { method: "POST", body: JSON.stringify({ query: q, conversation_id: conversationId }) });
+          apply({ type: "done", answer: r.answer, conversation_id: r.conversation_id });
+          (r.pending || []).forEach((p) => apply({ type: "confirm", ...p })); // 스트리밍이 안 될 때도 확인 카드는 보여준다
+        }
+        if (outcome !== "stopped" && failed && !answer) throw new Error(failed.message || "에이전트가 응답하지 못했어요");
+
+        const text = answer || "(빈 답변)";
+        paintDone(text);
+        if (outcome === "stopped") { steps.stop(); toast("멈췄어요"); }
+        else if (failed) { steps.error(); toast(failed.message || "답을 끝까지 받지 못했어요"); } // 받은 만큼은 보여 주고 이유만 알린다
+        else steps.finish();
+
+        // 연결이 끊겼을 때(catch 쪽)는 기록을 남기지 않으므로, [다시 시도] 뒤 성공해도 이 턴은 한 번만 쌓인다
+        turns.push({ k: "assistant", t: text, agent: steps.snapshot() });
+        remember();
+        if (notionConnected && /저장/.test(text)) loadRecords(); // 에이전트가 일정을 저장했으면 캘린더에 바로
+      } catch (err) {
+        if (err.name !== "AbortError" && got) { // 데이터가 좀 오다가 뚝 끊긴 것: 받은 만큼은 남기고 [다시 시도]를 보여준다
+          paintDone(answer || "(빈 답변)");
+          steps.disconnect();
+        } else {
+          b.className = "bubble error";
+          b.textContent = err.message;
+        }
+      } finally {
+        $("sendBtn").disabled = false;
+        $("chatScroll").scrollTop = $("chatScroll").scrollHeight;
+      }
+    }
+    await run();
+  }
+
+  // ---------- 노션 쓰기 확인 카드: 삭제·이동·덮어쓰기는 항상, 새로 만들기는 방금 웹 도구를 쓴 뒤에만 뜬다 ----------
+  function fmtVal(v) {
+    if (v == null) return "(없음)";
+    if (typeof v === "object") return "start" in v ? (v.end ? `${v.start} ~ ${v.end}` : v.start) : JSON.stringify(v);
+    return String(v);
+  }
+  function confirmLabel(u) {
+    const p = u.preview || {};
+    if (u.kind === "notion_create" || u.kind === "notion_note") return `'${p.page_title || p.title || ""}' 만들기`;
+    if (u.kind === "notion_edit") {
+      return { update_block: "블록 수정", delete_blocks: "블록 삭제", add_row: "행 추가", update_row: "행 수정" }[u.action] || "노션 편집";
+    }
+    if (u.kind === "notion_move") return "이동";
+    if (u.kind === "notion_schedule_save" || u.kind === "notion_schedule_edit") {
+      const title = p.title || (p.current && p.current.title) || "";
+      return title ? `일정 '${title}'` : "일정";
+    }
+    return u.kind;
+  }
+  // preview 모양은 app/notion_templates.py·app/exams.py의 preview_* 함수가 돌려주는 그대로다 (kind·action마다 다름)
+  function confirmLines(u) {
+    const p = u.preview || {}, lines = [];
+    if (u.kind === "notion_create") {
+      lines.push(`위치: ${p.target_title || ""}`);
+      if (p.page_title) lines.push(`제목: ${p.page_title}`);
+    } else if (u.kind === "notion_note") {
+      lines.push(`위치: ${p.target_title || ""}`);
+      if (p.content_preview) lines.push(`내용: ${p.content_preview}`);
+    } else if (u.kind === "notion_edit") {
+      if (u.action === "update_block") lines.push(`지금 내용: ${p.before || ""}`);
+      else if (u.action === "delete_blocks") (p.blocks || []).forEach((b) => lines.push(`지울 내용: ${b.preview || ""}`));
+      else if (u.action === "add_row") Object.entries(p.values || {}).forEach(([k, v]) => lines.push(`${k}: ${fmtVal(v)}`));
+      else if (u.action === "update_row") {
+        Object.entries(p.after || {}).forEach(([k, v]) => lines.push(`${k}: ${fmtVal((p.before || {})[k])} → ${fmtVal(v)}`));
+      }
+    } else if (u.kind === "notion_move") {
+      lines.push(`대상: ${p.target_title || ""}`);
+      (p.pages || []).forEach((x) => lines.push(`페이지: ${x.title || ""}`));
+      (p.blocks || []).forEach((x) => lines.push(`내용: ${x.preview || ""}`));
+    } else if (u.kind === "notion_schedule_save") {
+      lines.push(`${p.title || ""} · ${fmtVal({ start: p.start, end: p.end })} · ${p.category || ""}`);
+      if (p.memo) lines.push(`메모: ${p.memo}`);
+    } else if (u.kind === "notion_schedule_edit") {
+      const cur = p.current || {};
+      if (p.action === "delete") lines.push(`삭제할 일정: ${cur.title || ""} (${fmtVal(cur.date)})`);
+      else Object.entries(p.changes || {}).forEach(([k, v]) => lines.push(`${k}: ${fmtVal(cur[k])} → ${fmtVal(v)}`));
+    }
+    return lines;
+  }
+  function renderConfirm(u, box) {
+    const card = document.createElement("div");
+    card.className = "confirm-card";
+    const head = document.createElement("p");
+    head.className = "confirm-head";
+    head.textContent = confirmLabel(u);
+    card.appendChild(head);
+    const lines = confirmLines(u);
+    if (lines.length) {
+      const ul = document.createElement("ul");
+      ul.className = "confirm-lines";
+      lines.forEach((l) => { const li = document.createElement("li"); li.textContent = l; ul.appendChild(li); });
+      card.appendChild(ul);
+    }
+    const row = document.createElement("div");
+    row.className = "confirm-row";
+    const okBtn = document.createElement("button");
+    okBtn.type = "button"; okBtn.className = "btn sm primary"; okBtn.textContent = "실행";
+    const noBtn = document.createElement("button");
+    noBtn.type = "button"; noBtn.className = "btn sm ghost"; noBtn.textContent = "취소";
+    row.append(okBtn, noBtn);
+    card.appendChild(row);
+    box.appendChild(card);
+
+    async function act(approve) {
+      okBtn.disabled = noBtn.disabled = true;
+      try {
+        const r = await api(`/notion/pending/${u.id}/${approve ? "approve" : "reject"}`, { method: "POST" });
+        row.remove();
+        const done = document.createElement("p");
+        done.className = "confirm-done" + (approve && r.status === "failed" ? " err" : "");
+        done.textContent = !approve ? "취소했어요"
+          : r.status === "failed" ? `실행하지 못했어요: ${r.message || ""}` : "실행했어요";
+        card.appendChild(done);
+        if (approve && r.status === "done" && notionConnected) loadRecords(); // 일정·페이지가 바뀌었을 수 있으니 캘린더 새로고침
+      } catch (err) {
+        okBtn.disabled = noBtn.disabled = false;
+        toast(err.message || "처리하지 못했어요");
+      }
+    }
+    okBtn.onclick = () => act(true);
+    noBtn.onclick = () => act(false);
+  }
+
+  // 에이전트가 만든 파일(message_file). 답변 마크다운은 img를 허용하지 않으므로 링크로만 건다
+  function fileLinks(urls) {
+    const box = document.createElement("p");
+    box.className = "chat-files";
+    urls.forEach((url, i) => {
+      const a = document.createElement("a");
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = "첨부 " + (i + 1);
+      box.appendChild(a);
+    });
+    return box;
   }
   function resetChat() { conversationId = ""; turns = []; $("chatLog").replaceChildren(); $("setConv").textContent = "없음"; drawConvs(); }
 
-  // ---------- 최근 대화: 이 브라우저에만 사용자별로 (Dify 대화 목록 API는 게이트웨이가 막아 서버에서 못 가져옴). 로그아웃하면 지운다 ----------
+  // ---------- 최근 대화: 이 브라우저에만 사용자별로 (Dify 대화 목록 API는 게이트웨이가 막아 서버에서 못 가져옴). 로그아웃해도 남고, 탈퇴하면 지운다 ----------
   let turns = []; // 지금 대화 [{k: "user"|"assistant", t}]
   const convKey = () => "cc.convs." + (session ? session.user.id : "");
   function convs() { try { return JSON.parse(localStorage.getItem(convKey()) || "[]"); } catch (e) { return []; } }
@@ -731,6 +962,9 @@
     turns.forEach((x) => {
       if (x.k === "user") return turn("user", x.t);
       const b = turn("assistant", "");
+      if (x.agent && x.agent.updates && x.agent.updates.length) {
+        b.parentNode.insertBefore(AgentSteps.restore(x.agent).el, b);
+      }
       b.className = "bubble md";
       b.replaceChildren(window.renderMarkdown ? renderMarkdown(x.t) : document.createTextNode(x.t));
     });

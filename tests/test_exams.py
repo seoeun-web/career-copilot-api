@@ -208,12 +208,72 @@ def test_add_record_uses_existing_db_and_skips_duplicates(monkeypatch):
             EX.add_record(U, "ntn", *bad)
 
 
+def test_preview_add_record_matches_add_record_without_writing(monkeypatch):
+    """preview_add_record()는 add_record()와 같은 검증·중복 확인을 하지만 /pages POST는 하지 않는다."""
+    sched = {"제목": {"type": "title"}, "날짜": {"type": "date"}, "구분": {"type": "select"}}
+    dup = {"v": []}
+
+    def call(token, method, path, body=None):
+        if path == "/search":
+            return {"results": [{"object": "data_source", "id": "dsR", "properties": sched}]}
+        if path == "/data_sources/dsR/query":
+            return {"results": dup["v"]}
+        if method == "GET" and path == "/data_sources/dsR":
+            return {"id": "dsR"}
+        raise AssertionError(path)  # /pages를 부르면(실제로 썼으면) 실패
+
+    monkeypatch.setattr(EX.todo, "_call", call)
+    r = EX.preview_add_record(U, "ntn", "기출 풀기", "2026-11-20", None, "할 일", memo="1회차")
+    assert r == {"duplicate": False, "title": "기출 풀기", "start": "2026-11-20", "end": None, "category": "할 일",
+                "memo": "1회차", "source": None, "fee": None}
+    dup["v"] = [{"url": "https://notion/old"}]
+    assert EX.preview_add_record(U, "ntn", "기출 풀기", "2026-11-20", None, "할 일") == {"duplicate": True, "url": "https://notion/old"}
+    with pytest.raises(EX.UserError):
+        EX.preview_add_record(U, "ntn", "", "2026-11-20", None, "할 일")
+
+
+def test_preview_edit_record_shows_current_values_without_writing(monkeypatch):
+    writes = []
+    monkeypatch.setattr(EX.todo, "_call", _sched_call([], writes))  # _sched_call은 PATCH를 writes에 기록만 함
+    r = EX.preview_edit_record(U, "ntn", "update", RID, memo="응시료 결제함", memo_mode="append", start="2026-11-21")
+    assert r["current"]["title"] == "기출 풀기" and r["current"]["date"] == {"start": "2026-11-20", "end": "2026-11-22"}
+    assert r["changes"]["memo"] == "1회차\n응시료 결제함" and r["changes"]["date"] == {"start": "2026-11-21"}  # 시작일만 주면 하루짜리로
+    r = EX.preview_edit_record(U, "ntn", "delete", RID)
+    assert r == {"action": "delete", "current": {"title": "기출 풀기", "date": {"start": "2026-11-20", "end": "2026-11-22"},
+                                                 "category": None, "memo": "1회차", "source": None, "fee": None}}
+    with pytest.raises(EX.UserError):
+        EX.preview_edit_record(U, "ntn", "update", RID, category="기타")
+    assert not writes  # 미리보기만 했지 실제로 바꾸지는 않았다
+
+
+def test_schedule_edit_always_pends_for_update_and_delete(monkeypatch):
+    """notion_schedule_edit은 update·delete 둘 다 항상 확인을 거친다 — 방금 웹 도구를 안 썼어도."""
+    from fastapi.testclient import TestClient
+    from app import main
+    from app import pending_actions as PA
+    monkeypatch.setenv("SERVER_API_KEY", "k")
+    monkeypatch.setattr(main, "_agent_notion", lambda t: (U, "ntn", None))
+    monkeypatch.setattr(EX, "preview_edit_record", lambda *a: {"action": a[0], "current": {"title": "x"}})
+    pended = []
+    monkeypatch.setattr(PA, "create_pending", lambda user, kind, action, params, preview:
+                        pended.append((kind, action)) or {"id": "pend-9"})
+    write_called = []
+    monkeypatch.setattr(EX, "edit_record", lambda *a: write_called.append(1))
+    c = TestClient(main.app)
+    for action in ("update", "delete"):
+        r = c.post("/notion/schedule/edit", headers={"X-API-Key": "k"},
+                   json={"agent_token": "t", "action": action, "record_id": RID, "title": "새 제목"}).json()
+        assert r["status"] == "pending_confirmation"
+    assert pended == [("notion_schedule_edit", "update"), ("notion_schedule_edit", "delete")] and not write_called
+
+
 def test_schedule_tool_route(monkeypatch):
     from fastapi.testclient import TestClient
     from app import main
     from app import users
     monkeypatch.setenv("SERVER_API_KEY", "k")
     monkeypatch.setattr(main, "_agent_notion", lambda t: (U, "ntn", None))
+    monkeypatch.setattr(EX, "preview_add_record", lambda *a: (_ for _ in ()).throw(users.UserError(400, "구분은 …")))
     monkeypatch.setattr(EX, "add_record", lambda *a: (_ for _ in ()).throw(users.UserError(400, "구분은 …")))
     c = TestClient(main.app)
     body = {"agent_token": "t", "title": "x", "start": "2026-11-20", "category": "기타"}
