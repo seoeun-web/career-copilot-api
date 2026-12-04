@@ -83,7 +83,19 @@ def contexts_from_events(events: list[dict]) -> tuple[list[str], list[str]]:
         elif ev == "agent_log":  # Chatflow 에이전트 노드 안의 도구 호출 기록
             d = e.get("data") or {}
             inner = d.get("data") or {}
+            label = str(d.get("label") or "")
+            # "… Thought"(모델 생각·마지막엔 답 자체)·"ROUND n"(같은 도구 결과 반복)은 근거가 아니다. 도구 결과는 "CALL 도구" 로그에만 있다
+            if label.endswith("Thought") or label.startswith("ROUND"):
+                continue
             out = inner.get("output") or inner.get("tool_response") or inner.get("observation")
+            if isinstance(out, dict) and "tool_response" in out:  # Dify 1.x: {"tool_call_name", "tool_call_input", "tool_response": "<결과>"}
+                if d.get("status") in (None, "success", "succeeded") and out.get("tool_response"):
+                    tools.append(str(out.get("tool_call_name") or label.removeprefix("CALL ")))
+                    resp = out["tool_response"]
+                    if isinstance(resp, str):
+                        resp = resp.removeprefix("tool response: ")  # 일부 플러그인 도구가 붙이는 머리말
+                    extra.append(resp if isinstance(resp, str) else json.dumps(resp, ensure_ascii=False))
+                continue
             if out and d.get("status") in (None, "success", "succeeded"):
                 name = inner.get("tool_name") or d.get("label") or ""
                 if name:
@@ -149,7 +161,8 @@ def ask(base: str, key: str, question: str, inputs: dict, user: str, timeout: fl
             "ttft_s": round(ttft, 2) if ttft is not None else None, "latency_s": round(time.monotonic() - t0, 2),
             "prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": usage.get("completion_tokens"),
             "total_price": usage.get("total_price"), "currency": usage.get("currency"),
-            "error": (reply.error or {}).get("code") or None}, events
+            # message_end 없이 스트림이 끝나면(연결이 중간에 닫힘) 빈 답이 채점되지 않게 오류로 남긴다 → 다시 돌리면 이 질문만 다시 묻는다
+            "error": (reply.error or {}).get("code") or (None if reply.done else "stream_incomplete")}, events
 
 
 def main() -> None:
