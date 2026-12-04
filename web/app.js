@@ -33,7 +33,6 @@
   async function sessionExpired() {
     $("auth-notice").textContent = "로그인이 만료됐어요. 다시 로그인하세요.";
     $("auth-notice").hidden = false;
-    forgetConvs(); // 로그아웃과 같이: 이 브라우저에 남은 대화·단계 기록을 지운다
     await sb.auth.signOut({ scope: "local" });
   }
   const fmt = (iso) => (iso ? new Date(iso).toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" }) : "—");
@@ -542,7 +541,7 @@
       $("meCreated").textContent = "불러오지 못했어요";
     }
   }
-  $("logout").onclick = () => { forgetConvs(); sb.auth.signOut(); };
+  $("logout").onclick = () => sb.auth.signOut(); // 최근 대화는 남겨 둔다 (지우는 건 탈퇴 때만)
   $("withdraw").onclick = async () => {
     const typed = prompt(`탈퇴하면 모든 정보가 지워지고 되돌릴 수 없어요.\n확인을 위해 이메일(${session.user.email})을 입력하세요.`);
     if (typed === null) return;
@@ -918,7 +917,7 @@
   }
   function resetChat() { conversationId = ""; turns = []; $("chatLog").replaceChildren(); $("setConv").textContent = "없음"; drawConvs(); }
 
-  // ---------- 최근 대화: 이 브라우저에만 사용자별로 (Dify 대화 목록 API는 게이트웨이가 막아 서버에서 못 가져옴). 로그아웃하면 지운다 ----------
+  // ---------- 최근 대화: 이 브라우저에만 사용자별로 (Dify 대화 목록 API는 게이트웨이가 막아 서버에서 못 가져옴). 로그아웃해도 남고, 탈퇴하면 지운다 ----------
   let turns = []; // 지금 대화 [{k: "user"|"assistant", t}]
   const convKey = () => "cc.convs." + (session ? session.user.id : "");
   function convs() { try { return JSON.parse(localStorage.getItem(convKey()) || "[]"); } catch (e) { return []; } }
