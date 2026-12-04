@@ -13,6 +13,7 @@ Dify가 보내는 모양 (api/core/app/apps/base_app_generator.py convert_to_eve
 """
 from __future__ import annotations
 
+import ast
 import json
 from collections.abc import Iterable, Iterator
 from typing import Any
@@ -268,8 +269,35 @@ class Reply:
             self.done = True
             return self.flush() + [{"type": "error", **self.error}]
 
-        # ping·tts_message·agent_log·node_retry·iteration_*·loop_* 등은 화면에 쓸 게 없다
+        if ev == "agent_log":  # Chatflow 에이전트 노드 안의 도구 호출. "CALL 도구" 로그만 진행 목록 한 줄이 된다
+            return self._tool_call(e.get("data") or {})
+
+        # ping·tts_message·node_retry·iteration_*·loop_* 등은 화면에 쓸 게 없다
         return []
+
+    def _tool_call(self, d: dict[str, Any]) -> list[dict[str, Any]]:
+        label = str(d.get("label") or "")
+        if not label.startswith("CALL "):  # "ROUND n"·"… Thought" 는 도구 호출이 아니다
+            return []
+        status = d.get("status") or ""
+        out = (d.get("data") or {}).get("output")
+        args = None
+        if isinstance(out, dict):
+            args = out.get("tool_call_input")
+        elif isinstance(out, str) and "tool_call_input" in out:
+            try:  # Dify 가 파이썬 repr 문자열로 준다. literal_eval 은 값만 읽고 코드는 실행하지 않는다
+                args = ast.literal_eval(out).get("tool_call_input")
+            except (ValueError, SyntaxError, AttributeError):
+                args = None
+        step = {"id": d.get("id") or "", "label": label.removeprefix("CALL "), "node_type": "agent_tool",
+                "state": "running" if status == "start" else "done" if status == "success" else "failed",
+                "status": status, "error": d.get("error") or "", "detail": _short_detail(args)}
+        prev = next((s for s in self.steps if s["id"] == step["id"]), None)
+        if prev is None:
+            self.steps.append(step)
+        else:
+            step = dict(_merge_keep(prev, step))
+        return [{"type": "step", **step}]
 
     def _thought(self, e: dict[str, Any]) -> list[dict[str, Any]]:
         """Agent 앱: 같은 position 으로 생각 → 도구 호출 → 결과(observation) 순서로 여러 번 온다. 같은 칸을 갱신한다.

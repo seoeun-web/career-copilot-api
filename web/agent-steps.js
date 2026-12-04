@@ -5,7 +5,7 @@
 (function () {
   // 도구 이름(Agent 앱의 tool_input이 가리키는 operation_id) → 사람이 읽을 문구.
   // Chatflow는 노드 제목을 디자이너가 이미 한국어로 지어 두므로(예: "노션 기록 읽는 중") 그 제목을 그대로 쓰고,
-  // 여기 표는 raw operation_id만 오는 Agent 앱 쪽에만 적용한다.
+  // 여기 표는 raw operation_id만 오는 곳(Agent 앱, Chatflow 에이전트 노드 안의 도구 호출)에만 적용한다.
   const TOOL_PHRASES = {
     notion_templates: "노션 템플릿 확인하는 중", notion_pages: "노션 페이지 목록 보는 중",
     notion_user_context: "노션 기록 읽는 중", notion_profile_page_get: "노션 기록 읽는 중",
@@ -16,6 +16,9 @@
     notion_schedule_edit: "노션 일정 고치는 중",
     getExamSchedule: "시험 일정 확인하는 중", getQualificationInfo: "자격 정보 찾는 중",
     searchTrainingCourses: "훈련과정 찾는 중", searchNews: "뉴스 찾는 중", read_article: "기사 읽는 중",
+    naver_search: "웹 검색하는 중", google_search: "웹 검색하는 중", ddgo_search: "웹 검색하는 중",
+    tavily_search: "웹 검색하는 중", fetch_page: "웹 페이지 읽는 중", search_exam_docs: "시험 문서 찾는 중",
+    job_info: "채용 정보 찾는 중",
   };
 
   // 노션에 쓰는(생성·수정·삭제) 도구. 끊긴 답을 [다시 시도]할 때 이 중 하나가 끝났으면 먼저 확인받는다 (app.js)
@@ -25,7 +28,7 @@
   ]);
 
   // Chatflow 노드 중 "작업"으로 보여줄 종류. llm·if-else·code·variable-assigner·template-transform 등은 숨긴다
-  const SHOWN_NODE_TYPES = new Set(["tool", "agent", "knowledge-retrieval"]);
+  const SHOWN_NODE_TYPES = new Set(["tool", "agent", "agent_tool", "knowledge-retrieval"]);
 
   function toolPhrase(tool) {
     return TOOL_PHRASES[tool] || (tool ? `${tool} 쓰는 중` : "생각하는 중");
@@ -175,7 +178,8 @@
         if (u.type === "step") {
           if (!u.label) return; // 워크플로 전체를 나타내는 빈 칸은 목록에 보여줄 "작업"이 아니다
           if (!SHOWN_NODE_TYPES.has(u.node_type)) return;
-          upsert("s" + u.id, u.label, u.detail, classify((u.node_type || "") + " " + u.label), u.state === "running", u);
+          // agent_tool = Chatflow 에이전트 노드 안의 도구 호출: 노드 제목이 없어 raw 도구 이름이 온다
+          upsert("s" + u.id, u.node_type === "agent_tool" ? toolPhrase(u.label) : u.label, u.detail, classify((u.node_type || "") + " " + u.label), u.state === "running", u);
           return;
         }
         if (u.type === "paused") { label.textContent = u.message || "입력을 기다리는 중…"; stale.hidden = true; }
