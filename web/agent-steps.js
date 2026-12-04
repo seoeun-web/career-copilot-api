@@ -18,6 +18,15 @@
     searchTrainingCourses: "훈련과정 찾는 중", searchNews: "뉴스 찾는 중", read_article: "기사 읽는 중",
   };
 
+  // 노션에 쓰는(생성·수정·삭제) 도구. 끊긴 답을 [다시 시도]할 때 이 중 하나가 끝났으면 먼저 확인받는다 (app.js)
+  const WRITE_TOOLS = new Set([
+    "notion_create", "notion_note", "notion_edit", "notion_move", "notion_profile_page_set",
+    "notion_schedule_save", "notion_schedule_edit",
+  ]);
+
+  // Chatflow 노드 중 "작업"으로 보여줄 종류. llm·if-else·code·variable-assigner·template-transform 등은 숨긴다
+  const SHOWN_NODE_TYPES = new Set(["tool", "agent", "knowledge-retrieval"]);
+
   function toolPhrase(tool) {
     return TOOL_PHRASES[tool] || (tool ? `${tool} 쓰는 중` : "생각하는 중");
   }
@@ -158,18 +167,26 @@
         if (state !== "running" || !u || !u.type) return;
         if (u.type === "task") { taskId = u.task_id || taskId; if (taskId) stopBtn.hidden = false; return; }
         if (u.type === "thought") {
-          if (!u.thought && !u.tool) return;
-          upsert("t" + u.position, toolPhrase(u.tool), u.detail, classify(u.tool), !u.observation, u);
+          // state가 없는 건 예전에 저장된 기록 (그땐 observation 유무로 끝났는지 봤다)
+          const running = u.state ? u.state === "running" : !u.observation;
+          upsert("t" + u.position, toolPhrase(u.tool), u.detail, classify(u.tool), running, u);
           return;
         }
         if (u.type === "step") {
           if (!u.label) return; // 워크플로 전체를 나타내는 빈 칸은 목록에 보여줄 "작업"이 아니다
+          if (!SHOWN_NODE_TYPES.has(u.node_type)) return;
           upsert("s" + u.id, u.label, u.detail, classify((u.node_type || "") + " " + u.label), u.state === "running", u);
           return;
         }
         if (u.type === "paused") { label.textContent = u.message || "입력을 기다리는 중…"; stale.hidden = true; }
       },
       taskId: () => taskId,
+      // 끝난(또는 끊길 때 진행 중이던) 단계에 노션 쓰기 도구가 있는가.
+      // shortcut: Chatflow 도구 노드는 제목이 도구 이름 그대로일 때만 알아본다, 제목을 바꿔 쓰면 node 의 tool 이름을 서버에서 받아야 한다
+      wroteNotion() {
+        return items.some((it) => !it.running && it.raw &&
+          String(it.raw.tool || it.raw.label || "").split(";").some((t) => WRITE_TOOLS.has(t.trim())));
+      },
       // 복원 전용: 끝난 상태로 만들 때 closeOut()이 "지금"으로 잡아 버린 시작·끝 시각을 저장해 둔 실제 시각으로 되돌린다
       _setTimes(started, ended) { startedAt = started || startedAt; endedAt = ended != null ? ended : endedAt; renderHead(); },
       finish() { closeOut("done"); },
@@ -207,5 +224,5 @@
     return c;
   }
 
-  window.AgentSteps = { create, restore };
+  window.AgentSteps = { create, restore, WRITE_TOOLS, SHOWN_NODE_TYPES };
 })();

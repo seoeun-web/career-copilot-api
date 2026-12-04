@@ -618,7 +618,7 @@ def news_search(
     agent_token: str = Query("", description="사용자 확인용 토큰 (있으면). Dify에서 시작 변수 agent_token으로 고정. "
                              "이 도구를 쓴 뒤 노션에 새로 저장하는 작업은 사람 확인을 한 번 더 받는다"),
 ):
-    _mark_web_tool(agent_token)
+    _mark_web_tool(agent_token, "searchNews")
     kw = " ".join((keyword or "").split())
     query = {"keyword": kw, "category": category, "days": days, "limit": limit}
     if not kw or len(kw) > 30:
@@ -675,14 +675,15 @@ class ArticleResponse(BaseModel):
 )
 def news_read(body: ArticleIn):
     from app import article
-    _mark_web_tool(body.agent_token)
+    _mark_web_tool(body.agent_token, "read_article")
     return article.read(body.url.strip())
 
 
-def _mark_web_tool(agent_token: str) -> None:
+def _mark_web_tool(agent_token: str, tool: str) -> None:
     """선택값: agent_token이 맞으면 "이 사용자가 방금 웹 도구를 썼다"고 남긴다 (노션 새로 쓰기의 확인 필요 여부 판단용,
     app/pending_actions.py). 없거나 틀려도, Supabase에 문제가 있어도 뉴스 조회 자체는 그대로 된다 — 부가 표시일 뿐이다."""
-    if not agent_token:
+    if not agent_token:  # Dify 도구 설정에서 agent_token 고정이 빠졌을 수 있다: 이러면 웹 사용 기록이 안 남는다
+        log.warning("%s called without agent_token: web-tool mark skipped", tool)
         return
     from app import users
     from app import pending_actions as PA
@@ -993,7 +994,8 @@ def _pending_result(r: dict):
 # ======================= 홈페이지 (같은 주소에서 서빙 → CORS 불필요, Dify 도구 아님) =======================
 WEB = ROOT / "web"
 _PAGES = {"/": "index.html", "/privacy": "privacy.html", "/terms": "terms.html"}
-_ASSETS = {"base.css": "text/css", "style.css": "text/css", "theme.css": "text/css", "app.js": "text/javascript", "md.js": "text/javascript"}
+_ASSETS = {"base.css": "text/css", "style.css": "text/css", "theme.css": "text/css", "app.js": "text/javascript", "md.js": "text/javascript",
+           "agent-steps.js": "text/javascript"}
 _VENDOR = {"marked.umd.js", "purify.min.js"}  # web/vendor/: 버전 고정 사본 (marked 18.1.2, DOMPurify 3.4.17)
 _MASCOTS = {"avatar", "greet", "thinking", "alert", "sleepy"}
 
@@ -1258,7 +1260,46 @@ def _new_pending_updates(user, seen: set):
         yield {"type": "confirm", "id": row["id"], "kind": row["kind"], "action": row.get("action"), "preview": row["preview"]}
 
 
+WEB_TOOLS = ("searchNews", "read_article")
+
+
+def _web_tool_seen(e: dict) -> bool:
+    """이번 턴에 웹 도구 이벤트가 지나갔는가. Agent 앱은 agent_thought.tool(여러 개면 ';'로 이음),
+    Chatflow는 노드 제목·agent_log 라벨에 도구 이름이 보이는지로 본다.
+    shortcut: Chatflow는 이름이 제목·라벨에 드러날 때만 잡는다, 실제 Dify 이벤트에서 안 잡히면 tool_name 등 필드를 확인해 넓힌다."""
+    names = set((e.get("tool") or "").split(";"))
+    d = e.get("data") if isinstance(e.get("data"), dict) else {}
+    text = f"{d.get('title') or ''} {d.get('label') or ''}"
+    return any(t in names or t in text for t in WEB_TOOLS)
+
+
 def _dify_updates(url: str, key: str, payload: dict, user=None):
+    """_dify_stream_updates 와 같다. 여기에 더해, 이번 턴에 웹 도구 이벤트가 보이면 이 사용자에 "웹 사용" 표시를
+    켜고(노션 새로 쓰기에 확인을 받게, app/pending_actions.py) 스트림이 끝나면(message_end 뒤·오류·끊김 모두) 끈다."""
+    from app import pending_actions as PA
+    flagged = False
+    try:
+        for u in _dify_stream_updates(url, key, payload, user=user):
+            if u.get("type") == "_event":
+                if user is not None and not flagged and _web_tool_seen(u["event"]):
+                    flagged = True
+                    _try(PA.set_stream_web, user, True)
+                continue
+            yield u
+    finally:
+        if flagged:
+            _try(PA.set_stream_web, user, False)
+
+
+def _try(fn, *args) -> None:
+    """부가 표시용 호출. Supabase에 문제가 있어도 대화 자체는 계속된다."""
+    try:
+        fn(*args)
+    except Exception as e:
+        log.warning("%s failed: %s", fn.__name__, type(e).__name__)
+
+
+def _dify_stream_updates(url: str, key: str, payload: dict, user=None):
     """Dify 스트리밍 호출 → 화면용 갱신(app/dify_stream.py 의 모양)을 하나씩.
 
     첫 항목은 항상 {"type": "open", "status": HTTP 상태} 다 (200이 아니면 거기서 끝난다).
@@ -1285,6 +1326,7 @@ def _dify_updates(url: str, key: str, payload: dict, user=None):
         sent_task = False
         for e in DS.sse_events(r.iter_lines()):
             if time.monotonic() > deadline:
+                yield from reply.flush()
                 yield {"type": "error", "code": "timeout", "message": "답이 너무 오래 걸려 멈췄어요"}
                 return
             if e.get("event") == "ping":  # 화면 쪽 프록시도 끊기지 않게 그대로 전달한다
@@ -1293,6 +1335,7 @@ def _dify_updates(url: str, key: str, payload: dict, user=None):
             if not sent_task and e.get("task_id"):  # [멈추기] 버튼이 Dify에 알려 줄 task_id. 한 번만 보낸다
                 sent_task = True
                 yield {"type": "task", "task_id": e["task_id"]}
+            yield {"type": "_event", "event": e}  # _dify_updates 가 웹 도구 표시에 쓰고 버린다 (화면엔 안 나감)
             yield from reply.feed(e)
             if reply.error and reply.error.get("code") == "prompt_leak":
                 return  # 유출 의심: 바로 멈춘다 (Dify 연결도 여기서 닫는다)
@@ -1303,6 +1346,7 @@ def _dify_updates(url: str, key: str, payload: dict, user=None):
     if reply.error and not reply.answer:  # 답 한 조각도 없이 워크플로가 실패했다
         yield {"type": "error", **reply.error}
         return
+    yield from reply.flush()  # canary 검사로 들고 있던 끝 글자
     yield reply.result()  # message_end 없이 끊겨도 받은 만큼은 답으로 준다
 
 
@@ -1466,6 +1510,8 @@ def cron_tick(authorization: str | None = Header(None)):
     expected = os.environ.get("CRON_SECRET", "")
     if not expected or not secrets.compare_digest(authorization or "", f"Bearer {expected}"):
         raise HTTPException(401, "bad cron secret")
+    from app import pending_actions as PA
+    _try(PA.cleanup)  # 만료·처리 후 하루 지난 확인 대기 행 정리 (실패해도 알림 보내기는 계속)
     return _notion(notify.tick)
 
 

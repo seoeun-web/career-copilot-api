@@ -32,6 +32,10 @@ class FakeSupabase:
             return self._get(table, params)
         if method == "PATCH":
             return self._patch(table, params, json)
+        if method == "DELETE":
+            for k in [k for k, r in table.items() if self._matches(r, params)]:
+                del table[k]
+            return R(204, None)
         raise AssertionError(method)
 
     @staticmethod
@@ -54,6 +58,8 @@ class FakeSupabase:
             if op == "eq" and str(rv) != val:
                 return False
             if op == "gt" and not (rv is not None and str(rv) > val):
+                return False
+            if op == "lt" and not (rv is not None and str(rv) < val):
                 return False
             if op == "is" and val == "null" and rv is not None:
                 return False
@@ -221,3 +227,29 @@ def test_unnotified_results_shown_once(monkeypatch):
     assert len(rows) == 1 and rows[0]["id"] == row["id"] and rows[0]["result"]["ok"] is True
     PA.mark_notified(LOGIN, [r["id"] for r in rows])
     assert PA.unnotified_results(LOGIN) == []  # 한 번 알리면 다시 안 나온다
+
+
+def test_stream_web_flag_counts_even_after_the_window(monkeypatch):
+    """"최근 5분 기록"이 지났어도 스트림이 이번 턴에 웹 도구를 봤다고 표시해 두면 확인이 필요하다. 끄면 다시 평소대로."""
+    u = User("uid-stream", "s@example.invalid", "login-tok")
+    monkeypatch.setattr(PA, "WEB_TOOL_WINDOW", 1)
+    PA.set_stream_web(u, True)
+    monkeypatch.setattr(PA, "_now", lambda: datetime.now(timezone.utc) + timedelta(seconds=2))
+    assert PA.needs_confirmation(u, "notion_create") is True
+    PA.set_stream_web(u, False)
+    assert PA.needs_confirmation(u, "notion_create") is False
+
+
+def test_iso_has_no_plus_sign_for_url_queries():
+    assert "+" not in PA._iso(PA._now()) and PA._iso(PA._now()).endswith("Z")
+
+
+def test_cleanup_deletes_rows_expired_or_resolved_more_than_a_day_ago(supabase):
+    now = datetime.now(timezone.utc)
+    t = supabase.tables["pending_actions"]
+    t["old"] = {"id": "old", "status": "approved", "expires_at": PA._iso(now - timedelta(days=1, minutes=1))}
+    t["old-pending"] = {"id": "old-pending", "status": "pending", "expires_at": PA._iso(now - timedelta(days=2))}
+    t["recent"] = {"id": "recent", "status": "rejected", "expires_at": PA._iso(now - timedelta(hours=23))}
+    t["live"] = {"id": "live", "status": "pending", "expires_at": PA._iso(now + timedelta(minutes=5))}
+    PA.cleanup()
+    assert set(t) == {"recent", "live"}

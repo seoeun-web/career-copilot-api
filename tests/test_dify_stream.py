@@ -6,6 +6,8 @@ Agent 앱과 Chatflow 는 이벤트 이름이 달라서 둘 다 확인한다.
 """
 import json
 
+import pytest
+
 from app import dify_stream as DS
 
 C = {"conversation_id": "conv-1", "message_id": "msg-1", "task_id": "task-1", "created_at": 1764000000}
@@ -72,9 +74,8 @@ def test_agent_app_answer_thought_and_file():
     assert r.metadata == {"usage": {"total_tokens": 42}}
     assert r.files == [{"url": "https://files.example.invalid/a.png", "kind": "image", "belongs_to": "assistant"}]
     # 같은 position 으로 세 번 와도 한 칸이고, 빈 값이 앞의 값을 지우지 않는다
-    assert r.thoughts == [{"position": 1, "thought": "시험 일정을 찾아볼게요", "tool": "exam_schedule",
-                           "tool_input": '{"qual": "정보처리기사"}', "observation": '{"status": "ok"}',
-                           "detail": "정보처리기사"}]
+    # 화면에 보낼 것만 남긴다: 도구 입력·결과·생각 글 원문은 없다
+    assert r.thoughts == [{"position": 1, "tool": "exam_schedule", "detail": "정보처리기사", "state": "done"}]
     assert r.steps == []  # Agent 앱에는 노드가 없다
 
 
@@ -261,13 +262,13 @@ def test_canary_in_the_answer_cuts_the_stream_and_replaces_it():
         if r.done:
             break  # app/main.py의 _dify_updates가 하는 것과 같다: done이 되면 더 이상 먹이지 않는다
         updates += r.feed(e)
-    assert [u["type"] for u in updates] == ["delta", "replace"]
+    assert [u["type"] for u in updates] == ["replace"]  # 짧은 앞 조각은 표식 검사 때문에 아직 들고 있었다
     assert r.answer == r.LEAK_MESSAGE and "CCPY-SECRET-1" not in r.answer
     assert r.error == {"code": "prompt_leak", "message": r.LEAK_MESSAGE} and r.done
 
 
 def test_canary_split_across_chunks_is_still_caught():
-    """조각이 나뉘어 와도 answer에 다 모인 뒤 검사하므로 결국 걸린다 (앞서 보인 조각까지 지우진 못하지만)."""
+    """조각이 나뉘어 와도 answer에 다 모인 뒤 검사하므로 결국 걸린다."""
     r = DS.Reply(canary="CCPY-SECRET-1")
     for text in ("CCPY-", "SECRET", "-1"):
         if r.done:
@@ -293,3 +294,62 @@ def test_result_keeps_what_arrived_before_the_stream_was_cut():
     r = DS.collect(wire({**C, "event": "message", "answer": "여기까지"}), conversation_id="conv-0")
     assert not r.done and r.result() == {"type": "done", "answer": "여기까지", "conversation_id": "conv-1",
                                          "message_id": "msg-1", "metadata": {}, "files": []}
+
+
+def _emitted(r, chunks):
+    """조각을 먹여 화면에 나간 글자(delta 이어 붙이기, replace는 갈아끼우기)를 돌려준다. done이면 멈춘다 (main.py와 같이)."""
+    shown, ups = "", []
+    for text in chunks:
+        if r.done:
+            break
+        for u in r.feed({**C, "event": "message", "answer": text}):
+            ups.append(u)
+            shown = shown + u["text"] if u["type"] == "delta" else u["text"] if u["type"] == "replace" else shown
+    return shown, ups
+
+
+@pytest.mark.parametrize("chunks", [
+    ["안녕하세요 CCPY-SE", "CRET-1 뒤"],             # 2조각
+    ["안녕하세요 CC", "PY-SECR", "ET-1"],              # 3조각
+    ["안녕하세요 ", "C", "CPY-SECRET-", "1"],          # 한 글자 조각 포함
+])
+def test_canary_split_across_chunks_never_reaches_the_screen(chunks):
+    """표식이 여러 조각에 걸쳐 와도 그 앞부분이 한 글자도 화면에 먼저 나가지 않는다."""
+    r = DS.Reply(canary="CCPY-SECRET-1")
+    shown, ups = _emitted(r, chunks)
+    sent = "".join(u.get("text", "") for u in ups)
+    assert r.error["code"] == "prompt_leak" and shown == r.LEAK_MESSAGE
+    for k in range(2, len("CCPY-SECRET-1") + 1):  # 'C' 한 글자는 평범한 글에도 있으니 두 글자부터
+        assert "CCPY-SECRET-1"[:k] not in sent
+
+
+def test_held_back_tail_is_flushed_at_message_end():
+    """표식이 없으면 들고 있던 끝 글자는 message_end 에서 다 나가, 받은 답과 화면이 같아진다."""
+    r = DS.Reply(canary="CCPY-SECRET-1")
+    ups = []
+    for e in DS.sse_events(wire({**C, "event": "message", "answer": "정보처리기사 "},
+                                {**C, "event": "message", "answer": "필기는 3월이에요"},
+                                {**C, "event": "message_end"})):
+        ups += r.feed(e)
+    assert "".join(u["text"] for u in ups if u["type"] == "delta") == "정보처리기사 필기는 3월이에요"
+    assert ups[-1]["type"] == "done"
+    r2 = DS.Reply(canary="CCPY-SECRET-1")  # message_end 없이 끊길 때는 부르는 쪽이 flush()로 받는다
+    first = r2.feed({**C, "event": "message", "answer": "짧은 답"})
+    assert "".join(u["text"] for u in first + r2.flush()) == "짧은 답"
+
+
+def test_thought_updates_carry_only_safe_fields():
+    """tool_input(agent_token 포함)·observation(검색 결과 원문)·생각 글은 화면 갱신에 없다."""
+    r = DS.Reply()
+    ups = []
+    for e in DS.sse_events(wire(
+            {**C, "event": "agent_thought", "position": 1, "thought": "비밀스러운 생각", "tool": ""},
+            {**C, "event": "agent_thought", "position": 1, "tool": "searchNews",
+             "tool_input": '{"keyword": "AI", "agent_token": "AGENT-TOKEN-XYZ"}'},
+            {**C, "event": "agent_thought", "position": 1, "tool": "searchNews", "observation": "기사 원문 OBSERVATION-BODY"})):
+        ups += r.feed(e)
+    assert [set(u) for u in ups] == [{"type", "position", "tool", "detail", "state"}] * 3
+    assert [u["state"] for u in ups] == ["running", "running", "done"] and ups[-1]["detail"] == "AI"
+    dumped = json.dumps(ups, ensure_ascii=False)
+    for secret in ("AGENT-TOKEN-XYZ", "OBSERVATION-BODY", "비밀스러운 생각", "tool_input", "observation"):
+        assert secret not in dumped
