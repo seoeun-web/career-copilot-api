@@ -167,7 +167,7 @@ def test_pending_actions_rls_blocks_other_users(users):
     """노션 쓰기 확인(HITL): 본인 확인 대기만 보고 바꿀 수 있다. 실행은 서버(service_role)만 한다."""
     a, b = users["a"], users["b"]
     row = {"kind": "notion_move", "params": {}, "preview": {}, "expires_at": "2099-01-01T00:00:00Z"}
-    rb = rest("POST", "pending_actions", ADMIN, json={**row, "user_id": b["id"]})
+    rb = rest("POST", "pending_actions", {**ADMIN, "Prefer": "return=representation"}, json={**row, "user_id": b["id"]})
     assert rb.status_code == 201, rb.text[:200]
     pid = rb.json()[0]["id"]
 
