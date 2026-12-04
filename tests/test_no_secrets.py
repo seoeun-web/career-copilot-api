@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-SKIP_DIRS = {".venv", "__pycache__", ".git", ".pytest_cache"}
+SKIP_DIRS = {".venv", "__pycache__", ".git", ".pytest_cache", "node_modules", "target"}  # target: 데스크탑 앱 빌드 결과
 SKIP_FILES = {".env"}
 
 

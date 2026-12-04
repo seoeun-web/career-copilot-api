@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "pet",
+  "description": "고양이 창(앱 안의 파일)만 쓰는 권한. 채팅 창(원격 웹 페이지)에는 아무 권한도 주지 않는다.",
+  "windows": ["pet"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-set-position",
+    "core:menu:default"
+  ]
+}

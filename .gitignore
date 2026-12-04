@@ -32,3 +32,8 @@ data/announcements/raw/**
 # Vercel CLI 로컬 연결 정보
 .vercel/
 tests/js/node_modules/
+
+# 데스크탑 앱 빌드 결과
+desktop/node_modules/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/

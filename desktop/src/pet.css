@@ -1,0 +1,58 @@
+/* 창 전체가 투명하고, 고양이와 말풍선만 보인다 */
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; -webkit-user-select: none; cursor: default; }
+body { position: relative; font-family: "Wanted Sans Variable", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
+
+.pet { position: absolute; left: 50%; bottom: 2px; width: 120px; height: 96px; margin-left: -60px; cursor: pointer; outline: none; }
+.pet svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 3px 2px rgba(20, 18, 40, .25)); }
+.pet.right svg { transform: scaleX(-1); }
+.pet:focus-visible svg { filter: drop-shadow(0 0 3px #8B7CF6); }
+
+/* 다리·꼬리 기준점 */
+.leg { transform-box: fill-box; transform-origin: 50% 10%; }
+.tail { transform-box: fill-box; transform-origin: 0% 100%; }
+.head { transform-box: view-box; }
+.eyes-open, .eyes-closed { display: none; }
+.eyes-happy { display: inline; }
+
+/* 걷기 */
+.walk .leg-f1, .walk .leg-b2 { animation: step .42s ease-in-out infinite alternate; }
+.walk .leg-f2, .walk .leg-b1 { animation: step .42s ease-in-out infinite alternate-reverse; }
+.walk #cat { animation: bob .21s ease-in-out infinite alternate; }
+.walk .tail { animation: sway 1.2s ease-in-out infinite alternate; }
+@keyframes step { from { transform: rotate(-16deg); } to { transform: rotate(16deg); } }
+@keyframes bob { from { transform: translateY(0); } to { transform: translateY(-2px); } }
+@keyframes sway { from { transform: rotate(-6deg); } to { transform: rotate(8deg); } }
+
+/* 앉기: 다리를 접고 꼬리만 살랑 */
+.sit .leg, .sleep .leg { transform: scaleY(.45); }
+.sit .tail { animation: sway 2.4s ease-in-out infinite alternate; }
+.sit .eyes-happy { display: none; } .sit .eyes-open { display: inline; }
+.sit .eyes-open { animation: blink 5s infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
+
+/* 자기 */
+.sleep .eyes-happy { display: none; } .sleep .eyes-closed { display: inline; }
+.sleep #cat { animation: breathe 3s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes breathe { 50% { transform: scaleY(.96); } }
+.zzz { position: absolute; left: 50%; bottom: 84px; margin-left: -46px; display: none; color: #8B86A8; font-weight: 700; }
+body.sleeping .zzz { display: block; }
+.zzz span { position: absolute; animation: zz 2.4s ease-in infinite; opacity: 0; }
+.zzz span:nth-child(2) { animation-delay: .8s; font-size: 1.2em; }
+.zzz span:nth-child(3) { animation-delay: 1.6s; font-size: .85em; }
+@keyframes zz { 0% { transform: translate(0, 0); opacity: 0; } 20% { opacity: 1; } 100% { transform: translate(-14px, -26px); opacity: 0; } }
+
+/* 반가워(클릭·마우스 올림): 폴짝 */
+.hello .leg { transform: scaleY(.7); }
+.hello #cat { animation: hop .5s ease-out; transform-box: fill-box; }
+.hello .tail { animation: sway .3s ease-in-out infinite alternate; }
+@keyframes hop { 30% { transform: translateY(-10px); } 60% { transform: translateY(0); } 75% { transform: translateY(-3px); } }
+
+/* 말풍선 */
+.bubble { position: absolute; left: 6px; right: 6px; top: 4px; padding: 7px 10px; border-radius: 12px; background: #1B1D2B; color: #ECEAF6;
+  font-size: 12.5px; line-height: 1.35; text-align: center; box-shadow: 0 4px 14px rgba(0, 0, 0, .3); border: 1px solid #34364A;
+  animation: pop .18s ease-out; pointer-events: none; }
+.bubble::after { content: ""; position: absolute; left: 50%; bottom: -6px; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: #1B1D2B; }
+.bubble kbd { font: inherit; font-size: 11px; padding: 0 4px; border-radius: 4px; background: #2C2F45; }
+@keyframes pop { from { transform: scale(.9); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }

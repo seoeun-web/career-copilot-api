@@ -184,3 +184,19 @@ body.home-mode #sendBtn.send { align-self: flex-end; width: 34px; height: 34px; 
 @media (max-width: 760px) { .main > .view { padding-top: 56px; } }
 .check-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 #tgMorningTime, #todoRemind { height: 32px; border: 1px solid var(--line); border-radius: 8px; padding: 0 8px; background: var(--panel); color: var(--text); font: inherit; font-size: 13px; }
+
+/* ---------- 데스크탑 고양이 앱 받기 (설정) ---------- */
+.dl-card { display: flex; gap: 18px; align-items: flex-start; padding: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.dl-card .mascot { width: 72px; flex: none; }
+.dl-body { flex: 1; min-width: 0; }
+.dl-lede { margin: 2px 0 14px; color: var(--text); line-height: 1.6; }
+.dl-lede kbd { font-size: 12px; padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: var(--bg); }
+.hk-win { display: none; }
+body.os-win .hk-mac { display: none; } body.os-win .hk-win { display: inline; }
+.dl-help { margin-top: 12px; font-size: 13.5px; color: var(--text-muted); }
+.dl-help summary { cursor: pointer; }
+.dl-help p { margin: 8px 0 0; line-height: 1.6; }
+@media (max-width: 560px) { .dl-card { flex-direction: column; } }
+
+/* ---------- 데스크탑 앱 창 안 (작은 창, 앱 받기 안내는 숨김) ---------- */
+body.desktop-app .desktop-dl { display: none; }

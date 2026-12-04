@@ -471,3 +471,14 @@ def test_cron_tick_also_cleans_up_old_pending_actions(monkeypatch):
     assert cleaned == [1]
     monkeypatch.setattr(PA, "cleanup", lambda: (_ for _ in ()).throw(RuntimeError("db down")))
     assert c.post("/cron/tick", headers={"Authorization": "Bearer cron-secret"}).status_code == 200  # 정리가 실패해도 알림은 간다
+
+
+def test_desktop_download_redirects_to_public_storage(monkeypatch):
+    for os_name, f in main.DESKTOP_FILES.items():
+        r = c.get(f"/download/{os_name}", follow_redirects=False)
+        assert r.status_code == 302
+        assert r.headers["location"] == f"https://sb.example.invalid/storage/v1/object/public/downloads/{f}"
+    assert c.get("/download/linux", follow_redirects=False).status_code == 404
+    assert c.get("/download/..%2Fsecret", follow_redirects=False).status_code == 404
+    monkeypatch.delenv("SUPABASE_URL")
+    assert c.get("/download/mac", follow_redirects=False).status_code == 503

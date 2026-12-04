@@ -1,0 +1,82 @@
+name: 데스크탑 고양이 앱 빌드
+
+# desktop-v0.1.0 처럼 태그를 올리면 맥·윈도우 설치 파일을 만들어 Supabase Storage 공개 버킷 downloads 에 올린다.
+# 홈페이지의 /download/mac, /download/windows 가 이 파일을 가리킨다.
+# 태그 없이 시험만 할 때는 Actions 탭에서 수동 실행 (upload 를 끄면 워크플로 결과물로만 받는다).
+on:
+  push:
+    tags: ["desktop-v*"]
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: "다운로드 버킷에 올리기 (끄면 Actions 결과물로만 남김)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            args: --target universal-apple-darwin
+            bundle: desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            name: CareerCopilot-mac.dmg
+            mime: application/x-apple-diskimage
+          - os: windows-latest
+            args: ""
+            bundle: desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+            name: CareerCopilot-windows-setup.exe
+            mime: application/vnd.microsoft.portable-executable
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+      - name: 의존성 설치
+        working-directory: desktop
+        run: npm ci
+      - name: 고양이 앱 테스트
+        working-directory: desktop/src-tauri
+        run: cargo test
+      - name: 설치 파일 만들기
+        working-directory: desktop
+        run: npx tauri build ${{ matrix.args }}
+      - name: 파일 이름 정리
+        run: |
+          f=$(ls ${{ matrix.bundle }} | head -1)
+          test -n "$f"
+          mkdir -p out && cp "$f" "out/${{ matrix.name }}"
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: out/${{ matrix.name }}
+      - name: 다운로드 버킷에 올리기
+        if: startsWith(github.ref, 'refs/tags/desktop-v') || inputs.upload
+        env:  # service_role 키는 Secrets 에서만. curl 은 키를 출력하지 않는다
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          test -n "$SUPABASE_URL" && test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo "Secrets 에 SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY 가 필요해요"; exit 1; }
+          curl -sS --fail-with-body -X POST "${SUPABASE_URL%/}/storage/v1/object/downloads/${{ matrix.name }}" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H "x-upsert: true" \
+            -H "Content-Type: ${{ matrix.mime }}" -H "Cache-Control: no-cache" \
+            --data-binary "@out/${{ matrix.name }}" > /dev/null
+          echo "올림: ${{ matrix.name }}"

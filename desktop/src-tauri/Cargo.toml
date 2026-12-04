@@ -1,0 +1,28 @@
+[package]
+name = "career-copilot-desktop"
+version = "0.1.0"
+description = "커리어 코파일럿 데스크탑 고양이"
+edition = "2021"
+publish = false
+
+[lib]
+name = "career_copilot_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
+tauri-plugin-opener = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
+url = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

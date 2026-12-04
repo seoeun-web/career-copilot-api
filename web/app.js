@@ -4,6 +4,24 @@
   const $ = (id) => document.getElementById(id);
   let sb, session = null, conversationId = "", mode = "login", notionConnected = null;
 
+  // 데스크탑 고양이 앱 안에서 열렸는지 (앱이 /?app=desktop 으로 연다. 노션에서 돌아와도 유지되게 저장)
+  const DESKTOP = (() => {
+    try {
+      if (new URLSearchParams(location.search).get("app") === "desktop") localStorage.setItem("cc-desktop", "1");
+      return localStorage.getItem("cc-desktop") === "1";
+    } catch { return false; }
+  })();
+  if (/Win/.test(navigator.platform || navigator.userAgent)) document.body.classList.add("os-win"); // 단축키 표기
+  if (DESKTOP) {
+    document.body.classList.add("desktop-app");
+    // 앱 창에는 새 창(탭)이 없다: 새 창 링크는 같은 창 이동으로 바꾸면, 앱이 바깥 주소를 기본 브라우저로 연다
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest && e.target.closest("a[href]");
+      if (!a || e.defaultPrevented) return;
+      if (a.target === "_blank" || a.origin !== location.origin) { e.preventDefault(); location.href = a.href; }
+    }, true);
+  }
+
   function toast(text) {
     const t = $("toast");
     t.textContent = text;
@@ -585,6 +603,15 @@
     $("notionConnect").disabled = $("onboardConnect").disabled = true;
     try {
       const { authorize_url } = await api("/notion/connect");
+      if (DESKTOP) {
+        // 앱 창 안에서는 구글 로그인 같은 노션 로그인이 막힐 수 있어서 기본 브라우저에서 연결한다.
+        // 연결 결과는 서버에 저장되므로, 앱으로 돌아오면 상태만 다시 읽는다.
+        location.href = authorize_url; // 앱이 가로채서 브라우저로 연다
+        toast("브라우저에서 노션 연결을 마치고 이 창으로 돌아오세요");
+        $("notionConnect").disabled = $("onboardConnect").disabled = false;
+        window.addEventListener("blur", () => window.addEventListener("focus", () => loadNotion(), { once: true }), { once: true });
+        return;
+      }
       location.href = authorize_url; // 같은 탭에서 노션으로 → 끝나면 /?notion=... 로 돌아온다
     } catch (err) {
       errorEl.textContent = "노션 화면을 열지 못했어요. " + err.message;
