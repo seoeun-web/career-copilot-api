@@ -26,15 +26,20 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            args: --target universal-apple-darwin
+            args: --target universal-apple-darwin --bundles dmg
             bundle: desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
             name: CareerCopilot-mac.dmg
             mime: application/x-apple-diskimage
           - os: windows-latest
-            args: ""
+            args: --bundles nsis
             bundle: desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
             name: CareerCopilot-windows-setup.exe
             mime: application/vnd.microsoft.portable-executable
+          - os: ubuntu-22.04  # 오래된 glibc 로 빌드해야 여러 리눅스 배포판(Arch/Omarchy 포함)에서 돈다
+            args: --bundles appimage
+            bundle: desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+            name: CareerCopilot-linux.AppImage
+            mime: application/octet-stream
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -49,6 +54,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - name: 리눅스 빌드 도구
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: desktop/src-tauri

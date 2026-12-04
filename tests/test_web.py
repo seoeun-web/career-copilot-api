@@ -478,7 +478,7 @@ def test_desktop_download_redirects_to_public_storage(monkeypatch):
         r = c.get(f"/download/{os_name}", follow_redirects=False)
         assert r.status_code == 302
         assert r.headers["location"] == f"https://sb.example.invalid/storage/v1/object/public/downloads/{f}"
-    assert c.get("/download/linux", follow_redirects=False).status_code == 404
+    assert c.get("/download/android", follow_redirects=False).status_code == 404
     assert c.get("/download/..%2Fsecret", follow_redirects=False).status_code == 404
     monkeypatch.delenv("SUPABASE_URL")
     assert c.get("/download/mac", follow_redirects=False).status_code == 503

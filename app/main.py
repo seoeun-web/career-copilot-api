@@ -1041,7 +1041,8 @@ def web_mascot(name: str):
 
 # 데스크탑 고양이 앱 설치 파일: GitHub Actions(desktop-release.yml)가 Supabase Storage 공개 버킷 downloads 에 올린다.
 # 저장소가 비공개라 GitHub 릴리스로는 누구나 받을 수 없어서 이렇게 한다. 파일 이름은 고정 (항상 최신판).
-DESKTOP_FILES = {"mac": "CareerCopilot-mac.dmg", "windows": "CareerCopilot-windows-setup.exe"}
+DESKTOP_FILES = {"mac": "CareerCopilot-mac.dmg", "windows": "CareerCopilot-windows-setup.exe",
+                 "linux": "CareerCopilot-linux.AppImage"}
 
 
 @app.get("/download/{os_name}", include_in_schema=False)
@@ -1049,7 +1050,7 @@ def desktop_download(os_name: str):
     from fastapi.responses import RedirectResponse
     from app import users
     if os_name not in DESKTOP_FILES:
-        raise HTTPException(404, "mac 또는 windows 만 있어요")
+        raise HTTPException(404, "mac, windows, linux 만 있어요")
     try:
         base = users._url()
     except users.UserError:
