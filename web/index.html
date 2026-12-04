@@ -45,6 +45,18 @@
 
 <!-- 로그인 전 -->
 <main id="auth" class="auth-wrap" hidden>
+  <section class="auth-hero" aria-labelledby="heroTitle">
+    <p class="hero-kicker"><span class="spark" aria-hidden="true"></span>대학생 커리어 에이전트</p>
+    <h2 id="heroTitle">시험 일정부터 노션 정리까지,<br><em>말 한마디면</em> 끝나요</h2>
+    <p class="hero-sub">자격증 접수일을 챙기고, 공부한 내용을 내 노션에 정리하고, 관심 분야 소식을 골라 줘요.</p>
+    <ul class="hero-feats">
+      <li><b>정확한 시험 일정</b><span>큐넷·국시원 공식 데이터로 접수 기간과 D-day를 알려 줘요</span></li>
+      <li><b>내 노션에 바로 정리</b><span>대화한 내용을 노트·할 일로 만들어 내 노션에 넣어 줘요</span></li>
+      <li><b>관심 분야 소식</b><span>고른 키워드로 뉴스와 논문을 매일 골라 줘요</span></li>
+      <li><b>데스크탑 고양이</b><span>화면 아래 고양이를 누르면 언제든 에이전트가 열려요</span></li>
+    </ul>
+    <div class="hero-walk" aria-hidden="true"><img src="/web/mascot/walk.svg" alt="" width="84" height="67"></div>
+  </section>
   <div class="auth-card">
     <div class="auth-brand">
       <img class="mascot" src="/web/mascot/greet.svg" alt="" width="72" height="58">
@@ -304,6 +316,7 @@
   </div>
   <div class="chat-foot">
     <div class="chat-prompts" id="ovPrompts"></div>
+    <button class="desk-promo" type="button" id="deskPromo"><img src="/web/mascot/walk.svg" alt="" aria-hidden="true" width="34" height="27">데스크탑에서도 고양이가 기다려요 · 앱 받기</button>
     <form id="composer">
       <span class="prompt-sym" aria-hidden="true">›</span><span class="cursor" aria-hidden="true"></span>
       <label class="sr-only" for="queryInput">메시지</label>

@@ -996,7 +996,7 @@ WEB = ROOT / "web"
 _PAGES = {"/": "index.html", "/privacy": "privacy.html", "/terms": "terms.html"}
 _ASSETS = {"base.css": "text/css", "style.css": "text/css", "theme.css": "text/css", "app.js": "text/javascript", "md.js": "text/javascript"}
 _VENDOR = {"marked.umd.js", "purify.min.js"}  # web/vendor/: 버전 고정 사본 (marked 18.1.2, DOMPurify 3.4.17)
-_MASCOTS = {"avatar", "greet", "thinking", "alert", "sleepy"}
+_MASCOTS = {"avatar", "greet", "thinking", "alert", "sleepy", "walk"}  # walk: 데스크탑 앱 고양이와 같은 그림 (desktop/src/cat.svg)
 
 
 def _page(name: str):

@@ -200,3 +200,110 @@ body.os-win .hk-mac { display: none; } body.os-win .hk-win { display: inline; }
 
 /* ---------- 데스크탑 앱 창 안 (작은 창, 앱 받기 안내는 숨김) ---------- */
 body.desktop-app .desktop-dl { display: none; }
+
+/* =====================================================================
+   고급화 2026-12-04: 기존 따뜻한 흰색·검정 시안은 그대로, 깊이·빛·움직임만 더한다.
+   맨 위의 전역 "애니메이션·그림자 끄기"는 유지하고, 아래 선택자로 필요한 것만 다시 켠다 (선택자가 더 구체적이라 이긴다).
+   움직임 줄이기 설정이면 전부 끈다.
+   ===================================================================== */
+:root {
+  --glow: #8B7CF6; --glow-soft: color-mix(in srgb, var(--glow) 14%, transparent);
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --lift-1: 0 1px 2px rgba(31, 30, 27, .05), 0 1px 1px rgba(31, 30, 27, .03);
+  --lift-2: 0 10px 30px -12px rgba(40, 30, 90, .18), 0 2px 6px rgba(31, 30, 27, .05);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .new-chat, .side .nav-item, .conv, .chat-prompts button, .btn, .agent-toggle, .cal-day, .chat-panel #composer, .dl-card, .settings-list {
+    transition: background-color .18s var(--ease), border-color .18s var(--ease), box-shadow .25s var(--ease), transform .18s var(--ease), color .18s var(--ease) !important;
+  }
+}
+
+/* 홈: 인사 뒤로 은은한 보랏빛, 차례로 떠오르기 */
+body.home-mode .chat-panel { background:
+  radial-gradient(60% 45% at 50% 30%, var(--glow-soft), transparent 70%),
+  radial-gradient(35% 30% at 72% 62%, color-mix(in srgb, #F4A7A7 12%, transparent), transparent 70%),
+  var(--bg) !important; }
+body.home-mode .chat-panel .chat-foot, body.home-mode .chat-panel #chatScroll { background: transparent; }
+body.home-mode .welcome h2 { letter-spacing: -0.03em; }
+body.home-mode .welcome h2 .grad, body.home-mode .welcome h2 { background: linear-gradient(100deg, var(--text) 30%, #5B4FC9 70%, var(--text) 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; }
+@media (prefers-reduced-motion: no-preference) {
+  body.home-mode .welcome > *, body.home-mode .chat-panel #composer, body.home-mode .chat-prompts {
+    animation: rise .6s var(--ease) both !important; }
+  body.home-mode .welcome .hello { animation-delay: .06s !important; }
+  body.home-mode .welcome h2 { animation-delay: .12s !important; }
+  body.home-mode .chat-panel #composer { animation-delay: .2s !important; }
+  body.home-mode .chat-prompts { animation-delay: .3s !important; }
+  body.home-mode .welcome .avatar { animation: rise .6s var(--ease) both, cat-float 3.2s ease-in-out .6s infinite !important; }
+  body.home-mode .welcome .avatar .mascot { animation: none !important; }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+/* 입력창: 떠 있는 카드, 누르면 보랏빛 테두리 */
+.chat-panel #composer { box-shadow: var(--lift-1) !important; }
+body.home-mode .chat-panel #composer { background: color-mix(in srgb, var(--panel) 88%, transparent); backdrop-filter: blur(8px); box-shadow: var(--lift-2) !important; border-color: color-mix(in srgb, var(--line) 70%, var(--glow) 0%); }
+.chat-panel #composer:focus-within { border-color: color-mix(in srgb, var(--glow) 55%, var(--line)) !important;
+  box-shadow: 0 0 0 4px var(--glow-soft), var(--lift-2) !important; }
+#sendBtn.send:not(:disabled):hover { transform: translateY(-1px); }
+
+/* 추천 칩·버튼: 살짝 떠오름 */
+.chat-prompts button { box-shadow: var(--lift-1) !important; }
+.chat-prompts button:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--glow) 45%, var(--line)) !important; box-shadow: var(--lift-2) !important; }
+.btn.primary:hover { transform: translateY(-1px); box-shadow: 0 6px 16px -6px rgba(31, 30, 27, .45) !important; }
+
+/* 사이드바: 고른 메뉴는 흰 알약 */
+.side .nav-item[aria-current="page"], .conv[aria-current="true"] { background: var(--panel) !important; box-shadow: var(--lift-1) !important; }
+.new-chat { box-shadow: var(--lift-1) !important; }
+.new-chat:hover { transform: translateY(-1px); box-shadow: var(--lift-2) !important; }
+.logo { background: linear-gradient(135deg, #2A2450, #1F1E1B); }
+
+/* 카드류: 얇은 그림자로 깊이 */
+.settings-list, .dl-card { box-shadow: var(--lift-1) !important; }
+.dl-card { background: linear-gradient(120deg, color-mix(in srgb, var(--glow) 7%, var(--panel)), var(--panel) 60%); }
+.cal-day:hover { border-color: var(--text-muted) !important; }
+
+/* ---------- 로그인 화면: 왼쪽 소개 + 오른쪽 로그인 카드 ---------- */
+.auth-hero { display: none; }
+@media (min-width: 1024px) {
+  .auth-wrap { grid-template-columns: minmax(0, 1.1fr) minmax(400px, .9fr); place-items: stretch; padding: 0; gap: 0; }
+  .auth-wrap .auth-card { align-self: center; justify-self: center; box-shadow: var(--lift-2) !important; }
+  .auth-hero { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: center; padding: 72px 64px 120px;
+    background:
+      radial-gradient(55% 50% at 20% 20%, color-mix(in srgb, var(--glow) 32%, transparent), transparent 70%),
+      radial-gradient(45% 45% at 85% 80%, color-mix(in srgb, #F4A7A7 26%, transparent), transparent 70%),
+      #17162A;
+    color: #F1EFFA; }
+  .auth-hero::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5;
+    background-image: radial-gradient(rgba(255, 255, 255, .14) 1px, transparent 1px); background-size: 22px 22px;
+    mask-image: linear-gradient(180deg, #000, transparent 85%); -webkit-mask-image: linear-gradient(180deg, #000, transparent 85%); }
+  .auth-hero > * { position: relative; max-width: 560px; }
+  .hero-kicker { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; margin: 0 0 20px; padding: 6px 12px; border-radius: 999px;
+    font-size: 13px; font-weight: 600; color: #D9D3FF; background: rgba(139, 124, 246, .16); border: 1px solid rgba(139, 124, 246, .35); }
+  .hero-kicker .spark { width: 7px; height: 7px; border-radius: 50%; background: #B7ACFF; box-shadow: 0 0 0 4px rgba(183, 172, 255, .2) !important; }
+  .auth-hero h2 { margin: 0; font-size: clamp(32px, 3.2vw, 46px); line-height: 1.18; letter-spacing: -0.035em; font-weight: 800; }
+  .auth-hero h2 em { font-style: normal; background: linear-gradient(90deg, #C9C0FF, #F6B9C3); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero-sub { margin: 18px 0 32px; color: #B9B5CF; font-size: 16px; line-height: 1.65; }
+  .hero-feats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .hero-feats li { padding: 16px; border-radius: 14px; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .09); backdrop-filter: blur(6px); }
+  .hero-feats b { display: block; font-size: 14.5px; margin-bottom: 4px; color: #F1EFFA; }
+  .hero-feats span { font-size: 13px; line-height: 1.55; color: #A9A5C2; }
+  .hero-walk { position: absolute; left: 0; right: 0; bottom: 28px; max-width: none; height: 70px; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+  .hero-walk img { position: absolute; bottom: 0; left: -90px; transform: scaleX(-1); }
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  .hero-walk img { animation: stroll 26s linear infinite !important; }
+  .auth-hero > :not(.hero-walk) { animation: rise .7s var(--ease) both !important; }
+  .auth-hero h2 { animation-delay: .08s !important; } .hero-sub { animation-delay: .16s !important; } .hero-feats { animation-delay: .24s !important; }
+  .auth-card { animation: rise .7s var(--ease) .1s both !important; }
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: reduce) { .hero-walk img { left: 40px; } }
+@keyframes stroll { from { left: -90px; } to { left: calc(100% + 10px); } }
+
+/* 홈 아래 작은 안내: 데스크탑 고양이 받기 (앱 안에서는 숨김) */
+.desk-promo { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; margin: 22px auto 0; padding: 6px 14px 6px 8px; border-radius: 999px;
+  font-size: 13px; color: var(--text-muted); border: 1px dashed var(--line); order: 3; align-self: center; }
+.desk-promo img { width: 34px; height: auto; }
+.desk-promo:hover { color: var(--text); border-color: var(--text-muted); }
+.desk-promo:focus-visible { outline: 2px solid var(--accent); }
+body.desktop-app .desk-promo, body:not(.home-mode) .desk-promo, .chat-panel:has(#chatLog > *) .desk-promo { display: none !important; }
+@media (max-width: 1023px) { .desk-promo { display: none !important; } }

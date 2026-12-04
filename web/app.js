@@ -997,6 +997,7 @@
     });
     drawConvs();
   }
+  $("deskPromo").onclick = () => { go("settings"); setTimeout(() => $("desktopDownload").scrollIntoView({ behavior: "smooth", block: "start" }), 50); };
   $("newChatBtn").onclick = resetChat;
   $("resetConv").onclick = () => { resetChat(); toast("새 대화를 시작해요"); };
   $("composer").onsubmit = (e) => { e.preventDefault(); const q = $("queryInput").value; $("queryInput").value = ""; ask(q); };
