@@ -33,6 +33,7 @@
   async function sessionExpired() {
     $("auth-notice").textContent = "로그인이 만료됐어요. 다시 로그인하세요.";
     $("auth-notice").hidden = false;
+    forgetConvs(); // 로그아웃과 같이: 이 브라우저에 남은 대화·단계 기록을 지운다
     await sb.auth.signOut({ scope: "local" });
   }
   const fmt = (iso) => (iso ? new Date(iso).toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" }) : "—");
@@ -755,6 +756,7 @@
     }
 
     function retry() { // [다시 시도]: 같은 질문을 같은 대화로 다시 보낸다 (Dify는 끊긴 스트림을 이어줄 방법이 없다)
+      if (steps.wroteNotion() && !confirm("노션에 이미 저장했을 수 있어요. 그래도 다시 보낼까요?")) return;
       answer = ""; failed = null; got = false;
       b.classList.add("thinking-text");
       b.textContent = "다시 시도하는 중…";

@@ -37,7 +37,8 @@ def _now() -> datetime:
 
 
 def _iso(dt: datetime) -> str:
-    return dt.isoformat()
+    # "+00:00"의 '+'는 URL 쿼리(expires_at=gt.…)에서 공백으로 읽히므로 Z로 쓴다
+    return dt.isoformat().replace("+00:00", "Z")
 
 
 # ---------- 최근 웹 도구 사용 ----------
@@ -48,11 +49,26 @@ def mark_web_tool_used(user) -> None:
           json={"user_id": user.id, "called_at": _iso(_now())})
 
 
-def recently_used_web_tool(user) -> bool:
+def set_stream_web(user, on: bool) -> None:
+    """/agent/chat/stream 이 이번 턴에 웹 도구 이벤트를 봤으면 켜고, 스트림이 끝나면 끈다.
+    로그인 경로에서 불리지만 이 표는 서버만 쓰므로 service_role(token=None)로 쓴다. user_id 조건은 항상 붙인다."""
     from app import users as U
-    rows = U._req(user, "GET", f"web_tool_calls?user_id=eq.{user.id}&select=called_at") or []
+    svc = U.User(user.id, user.email, None)
+    if on:
+        U._req(svc, "POST", "web_tool_calls?on_conflict=user_id", prefer="resolution=merge-duplicates,return=minimal",
+              json={"user_id": user.id, "called_at": _iso(_now()), "in_stream": True})
+    else:
+        U._req(svc, "PATCH", f"web_tool_calls?user_id=eq.{user.id}", prefer="return=minimal", json={"in_stream": False})
+
+
+def recently_used_web_tool(user) -> bool:
+    """"최근 WEB_TOOL_WINDOW초 안에 웹 도구 호출 기록" 또는 "지금 스트림에서 웹 도구를 봤다" 중 하나라도 있으면 True."""
+    from app import users as U
+    rows = U._req(user, "GET", f"web_tool_calls?user_id=eq.{user.id}&select=called_at,in_stream") or []
     if not rows:
         return False
+    if rows[0].get("in_stream"):
+        return True
     called = datetime.fromisoformat(rows[0]["called_at"].replace("Z", "+00:00"))
     return (_now() - called).total_seconds() < WEB_TOOL_WINDOW
 
@@ -151,6 +167,18 @@ def _execute(user, token: str, kind: str, action: str | None, params: dict) -> d
                                  params.get("end"), params.get("category"), params.get("memo"),
                                  params.get("memo_mode", "replace"), params.get("source"), params.get("fee"))
     raise ValueError(f"알 수 없는 kind: {kind}")
+
+
+# ---------- 정리 (cron) ----------
+CLEANUP_AFTER = timedelta(days=1)
+
+
+def cleanup() -> None:
+    """만료됐거나 처리된 지 하루 지난 행 삭제. 승인·거절은 만료(생성 10분) 전에만 되므로 "expires_at이 하루 넘게
+    지났다"가 곧 "만료 또는 처리 후 하루 지남"이다. pg_cron이 1분마다 부르는 /cron/tick 에서 불린다."""
+    from app import users as U
+    svc = U.User("", "", None)
+    U._req(svc, "DELETE", f"pending_actions?expires_at=lt.{_iso(_now() - CLEANUP_AFTER)}", prefer="return=minimal")
 
 
 # ---------- 다음 대화에 결과 알리기 ----------

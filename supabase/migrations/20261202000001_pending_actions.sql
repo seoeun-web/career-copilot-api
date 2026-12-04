@@ -39,9 +39,11 @@ create policy pending_actions_update_own on public.pending_actions
 -- 도구 호출은 서로 다른 HTTP 요청이고 Dify가 대화 턴 경계를 안 알려주므로, "최근 N분 안에 웹 도구를
 -- 불렀다"를 같은 턴의 근사로 쓴다(app/pending_actions.py의 WEB_TOOL_WINDOW). 사람이 쓰는 값이 아니라
 -- 서버만 읽고 쓴다.
+-- in_stream: 홈페이지 스트림(/agent/chat/stream)이 이번 턴에 웹 도구 이벤트를 봤으면 true, 스트림이 끝나면 false.
 create table public.web_tool_calls (
   user_id uuid primary key references auth.users (id) on delete cascade,
-  called_at timestamptz not null
+  called_at timestamptz not null,
+  in_stream boolean not null default false
 );
 
 alter table public.web_tool_calls enable row level security;
