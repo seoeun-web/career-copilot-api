@@ -357,6 +357,7 @@ def test_prompt_leak_canary_cuts_the_stream(monkeypatch):
     monkeypatch.setenv("DIFY_API_BASE", "https://dify.example.invalid/v1")
     monkeypatch.setenv("DIFY_API_KEY", "k")
     monkeypatch.setenv("PROMPT_LEAK_CANARY", "CCPY-SECRET-7f3a9d2e")
+    monkeypatch.setenv("GUARDRAILS", "off")  # 입력 레일이 먼저 막는 문장이라, 출력 레일(canary)만 따로 보려고 끈다
     import httpx
     sent = {}
     monkeypatch.setattr(httpx, "stream", fake_stream([

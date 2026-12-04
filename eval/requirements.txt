@@ -1,0 +1,4 @@
+# 평가 전용 (서버 배포에는 안 들어감). 확인한 버전: ragas 0.4.4
+ragas>=0.4,<0.5
+langchain-openai
+httpx
