@@ -3,6 +3,7 @@
 (async function () {
   const $ = (id) => document.getElementById(id);
   let sb, session = null, conversationId = "", mode = "login", notionConnected = null;
+  let resetNotice = false; // Dify가 실패한 대화를 버렸다: 다음 메시지를 새 대화로 보낼 때 한 번 알린다
 
   function toast(text) {
     const t = $("toast");
@@ -26,7 +27,11 @@
     let body = null;
     try { body = await res.json(); } catch (e) { /* 본문 없음 */ }
     if (res.status === 401 && session) await sessionExpired();
-    if (!res.ok) throw new Error(errText(body && body.detail) || "요청 실패 (" + res.status + ")");
+    if (!res.ok) {
+      const err = new Error(errText(body && body.detail) || "요청 실패 (" + res.status + ")");
+      err.status = res.status;
+      throw err;
+    }
     return body;
   }
   // 서버에서 세션이 끊김(만료·다른 곳에서 로그아웃): 이 브라우저만 로그아웃 → onAuthStateChange가 로그인 화면으로
@@ -708,6 +713,10 @@
     setChatOpen(true);
     turn("user", q);
     turns.push({ k: "user", t: q });
+    if (resetNotice && !conversationId) {
+      resetNotice = false;
+      turn("notice", "이전 대화를 이어갈 수 없어 새 대화로 시작했어요");
+    }
     const b = turn("assistant", "생각하는 중…");
     b.classList.add("thinking-text");
     const steps = AgentSteps.create({ onStop: () => doStop(), onRetry: () => retry() });
@@ -730,7 +739,7 @@
       else if (u.type === "replace") { answer = u.text || ""; paint(); }
       else if (u.type === "file") { if (/^https?:\/\//i.test(u.url || "")) files.push(u.url); }
       else if (u.type === "confirm") renderConfirm(u, confirmBox);
-      else if (u.type === "error") failed = u;
+      else if (u.type === "error") { failed = u; if (u.reset) resetConversation(); }
       else if (u.type === "done") {
         if (!answer) answer = u.answer || "";
         conversationId = u.conversation_id || conversationId;
@@ -793,6 +802,7 @@
         remember();
         if (notionConnected && /저장/.test(text)) loadRecords(); // 에이전트가 일정을 저장했으면 캘린더에 바로
       } catch (err) {
+        if (err.status === 409 || err.status === 502) resetConversation(); // 한 번에 받는 길에서 Dify가 실패
         if (err.name !== "AbortError" && got) { // 데이터가 좀 오다가 뚝 끊긴 것: 받은 만큼은 남기고 [다시 시도]를 보여준다
           paintDone(answer || "(빈 답변)");
           steps.disconnect();
@@ -914,6 +924,12 @@
       box.appendChild(a);
     });
     return box;
+  }
+  function resetConversation() { // 화면의 말풍선은 두고, 다음 메시지부터 새 대화(새 conversation_id)로 보낸다
+    if (!conversationId) return;
+    if (turns.length) remember();
+    conversationId = ""; turns = []; resetNotice = true;
+    $("setConv").textContent = "없음";
   }
   function resetChat() { conversationId = ""; turns = []; $("chatLog").replaceChildren(); $("setConv").textContent = "없음"; drawConvs(); }
 

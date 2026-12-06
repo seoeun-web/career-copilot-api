@@ -212,16 +212,19 @@ def test_chat_stream_tells_failures_in_the_body(monkeypatch):
     monkeypatch.setattr(httpx, "stream", fake_stream([], sent, status=404))
     r = c.post("/agent/chat/stream", headers=H, json={"query": "안녕", "conversation_id": "old"})
     assert r.status_code == 200 and updates(r) == [{"type": "error", "code": "409",
-                                                    "message": "이전 대화를 찾지 못했어요. 새로고침 후 다시 시작해 주세요"}]
+                                                    "message": "이전 대화를 찾지 못했어요. 새로고침 후 다시 시작해 주세요",
+                                                    "reset": True}]
 
     monkeypatch.setattr(httpx, "stream", fake_stream(['data: {"event": "error", "code": "invalid_param", "message": "Model not found"}'], sent))
     assert updates(c.post("/agent/chat/stream", headers=H, json={"query": "안녕"})) == [
-        {"type": "error", "code": "invalid_param", "message": "Model not found"}]
+        {"type": "error", "code": "invalid_param", "message": "Model not found", "reset": True}]
+    # Dify가 실패한 대화는 reset(화면이 다음 메시지부터 새 대화로)을 붙이지만, 우리 쪽 시간 초과·연결 실패는 붙이지 않는다
 
     def boom(*a, **kw):
         raise httpx.ConnectError("no route")
     monkeypatch.setattr(httpx, "stream", boom)
-    assert updates(c.post("/agent/chat/stream", headers=H, json={"query": "안녕"}))[0]["code"] == "connect"
+    got = updates(c.post("/agent/chat/stream", headers=H, json={"query": "안녕"}))
+    assert got[0]["code"] == "connect" and "reset" not in got[0]
     assert c.post("/agent/chat/stream", json={"query": "x"}).status_code == 401
 
 
