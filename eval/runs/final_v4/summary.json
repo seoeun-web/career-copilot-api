@@ -3,97 +3,97 @@
   "judge_model": "anthropic/claude-haiku-5.5",
   "judge_base": "https://openrouter.ai/api/v1",
   "embed_model": "openai/text-embedding-3-small",
-  "n_answerable": 21,
+  "n_answerable": 22,
   "n_unanswerable": 4,
   "metrics": {
     "faithfulness": {
-      "n": 21,
-      "mean": 0.893,
-      "median": 0.906,
-      "p10": 0.788
+      "n": 22,
+      "mean": 0.929,
+      "median": 1.0,
+      "p10": 0.811
     },
     "answer_relevancy": {
-      "n": 21,
-      "mean": 0.629,
-      "median": 0.696,
-      "p10": 0.575
+      "n": 22,
+      "mean": 0.673,
+      "median": 0.692,
+      "p10": 0.573
     },
     "context_precision": {
-      "n": 21,
-      "mean": 0.636,
-      "median": 0.5,
-      "p10": 0.083
+      "n": 22,
+      "mean": 0.664,
+      "median": 0.917,
+      "p10": 0.0
     },
     "context_recall": {
-      "n": 21,
-      "mean": 0.895,
+      "n": 22,
+      "mean": 0.874,
       "median": 1.0,
       "p10": 0.607
     }
   },
   "by_type": {
     "ambiguous": {
-      "faithfulness": 0.798,
-      "answer_relevancy": 0.599,
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.533,
       "context_precision": 1.0,
       "context_recall": 1.0
     },
     "detail": {
-      "faithfulness": 0.908,
-      "answer_relevancy": 0.701,
-      "context_precision": 0.455,
-      "context_recall": 0.846
+      "faithfulness": 0.866,
+      "answer_relevancy": 0.685,
+      "context_precision": 0.546,
+      "context_recall": 0.705
     },
     "multi": {
-      "faithfulness": 0.908,
-      "answer_relevancy": 0.665,
-      "context_precision": 0.167,
+      "faithfulness": 0.898,
+      "answer_relevancy": 0.678,
+      "context_precision": 0.0,
       "context_recall": 1.0
     },
     "phase": {
       "faithfulness": 0.909,
-      "answer_relevancy": 0.716,
-      "context_precision": 0.875,
+      "answer_relevancy": 0.707,
+      "context_precision": 0.958,
       "context_recall": 1.0
     },
     "single": {
-      "faithfulness": 0.882,
-      "answer_relevancy": 0.53,
-      "context_precision": 0.76,
-      "context_recall": 0.819
+      "faithfulness": 0.99,
+      "answer_relevancy": 0.662,
+      "context_precision": 0.812,
+      "context_recall": 0.875
     }
   },
   "repeat": 3,
   "judge_samples": {
     "faithfulness": {
-      "expected": 63,
-      "got": 63
+      "expected": 66,
+      "got": 66
     },
     "answer_relevancy": {
-      "expected": 63,
-      "got": 63
+      "expected": 66,
+      "got": 66
     },
     "context_precision": {
-      "expected": 63,
-      "got": 63
+      "expected": 66,
+      "got": 66
     },
     "context_recall": {
-      "expected": 63,
-      "got": 63
+      "expected": 66,
+      "got": 66
     }
   },
   "dropped_rounds": [],
   "rounds": {
     "E01": {
       "faithfulness": [
-        0.8,
-        0.8,
-        0.75
+        1.0,
+        1.0,
+        1.0
       ],
       "answer_relevancy": [
-        0.8971,
-        0.8563,
-        0.8779
+        0.8693,
+        0.8665,
+        0.8763
       ],
       "context_precision": [
         1.0,
@@ -113,9 +113,9 @@
         1.0
       ],
       "answer_relevancy": [
-        0.7909,
-        0.7915,
-        0.8091
+        0.8083,
+        0.7903,
+        0.8086
       ],
       "context_precision": [
         1.0,
@@ -130,14 +130,14 @@
     },
     "E03": {
       "faithfulness": [
-        0.9231,
-        0.8,
-        0.7273
+        0.6667,
+        0.8462,
+        0.6923
       ],
       "answer_relevancy": [
-        0.8557,
-        0.8028,
-        0.8436
+        0.8418,
+        0.8395,
+        0.8542
       ],
       "context_precision": [
         0.0,
@@ -152,14 +152,14 @@
     },
     "E04": {
       "faithfulness": [
-        0.7647,
-        0.7857,
-        0.8125
+        0.8,
+        0.8,
+        0.8333
       ],
       "answer_relevancy": [
-        0.7195,
-        0.7689,
-        0.7147
+        0.6554,
+        0.667,
+        0.709
       ],
       "context_precision": [
         0.5,
@@ -174,14 +174,14 @@
     },
     "E05": {
       "faithfulness": [
-        1.0,
-        1.0,
-        1.0
+        0.8824,
+        0.875,
+        0.8947
       ],
       "answer_relevancy": [
-        0.7273,
-        0.7501,
-        0.681
+        0.7221,
+        0.6435,
+        0.6885
       ],
       "context_precision": [
         0.3873,
@@ -194,16 +194,38 @@
         0.625
       ]
     },
-    "G01": {
+    "E06": {
       "faithfulness": [
         0.8333,
-        0.8333,
-        0.8333
+        0.9091,
+        0.8462
       ],
       "answer_relevancy": [
-        0.6944,
-        0.7648,
-        0.7275
+        0.7935,
+        0.7801,
+        0.758
+      ],
+      "context_precision": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "context_recall": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "G01": {
+      "faithfulness": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "answer_relevancy": [
+        0.6791,
+        0.715,
+        0.7053
       ],
       "context_precision": [
         1.0,
@@ -218,14 +240,14 @@
     },
     "G02": {
       "faithfulness": [
-        0.8,
-        0.8,
-        0.8
+        1.0,
+        1.0,
+        1.0
       ],
       "answer_relevancy": [
-        0.6326,
-        0.6345,
-        0.6263
+        0.9846,
+        0.9846,
+        0.9846
       ],
       "context_precision": [
         1.0,
@@ -245,9 +267,9 @@
         1.0
       ],
       "answer_relevancy": [
-        0.7183,
-        0.6994,
-        0.7027
+        0.7175,
+        0.7305,
+        0.7308
       ],
       "context_precision": [
         1.0,
@@ -267,9 +289,9 @@
         1.0
       ],
       "answer_relevancy": [
-        0.5831,
-        0.5991,
-        0.623
+        0.6211,
+        0.6275,
+        0.6477
       ],
       "context_precision": [
         1.0,
@@ -289,14 +311,14 @@
         1.0
       ],
       "answer_relevancy": [
-        0.7439,
-        0.7463,
-        0.7749
+        0.7115,
+        0.6923,
+        0.6938
       ],
       "context_precision": [
+        1.0,
         0.5,
-        0.5,
-        0.5
+        1.0
       ],
       "context_recall": [
         1.0,
@@ -311,9 +333,9 @@
         0.5714
       ],
       "answer_relevancy": [
-        0.6917,
-        0.6784,
-        0.7001
+        0.7005,
+        0.6547,
+        0.6775
       ],
       "context_precision": [
         1.0,
@@ -333,14 +355,14 @@
         1.0
       ],
       "answer_relevancy": [
-        0.5639,
-        0.6031,
-        0.5577
+        0.5852,
+        0.6079,
+        0.5878
       ],
       "context_precision": [
-        0.5,
         0.0,
-        0.5
+        0.0,
+        0.0
       ],
       "context_recall": [
         1.0,
@@ -350,17 +372,17 @@
     },
     "G08": {
       "faithfulness": [
-        0.9333,
-        0.8571,
-        0.9286
+        0.9412,
+        0.9375,
+        1.0
       ],
       "answer_relevancy": [
-        0.5878,
-        0.5867,
-        0.5798
+        0.6006,
+        0.5888,
+        0.5926
       ],
       "context_precision": [
-        0.5,
+        0.0,
         0.0,
         0.0
       ],
@@ -372,14 +394,14 @@
     },
     "G09": {
       "faithfulness": [
-        0.8462,
-        0.7778,
-        0.8333
+        0.8571,
+        0.8571,
+        0.8
       ],
       "answer_relevancy": [
-        0.6925,
-        0.729,
-        0.7222
+        0.5742,
+        0.58,
+        0.5643
       ],
       "context_precision": [
         0.5,
@@ -399,9 +421,9 @@
         1.0
       ],
       "answer_relevancy": [
-        0.6556,
-        0.6184,
-        0.5852
+        0.6421,
+        0.6637,
+        0.6356
       ],
       "context_precision": [
         1.0,
@@ -417,13 +439,13 @@
     "G11": {
       "faithfulness": [
         1.0,
-        0.75,
-        0.875
+        1.0,
+        1.0
       ],
       "answer_relevancy": [
-        0.6939,
-        0.6992,
-        0.6961
+        0.6855,
+        0.7324,
+        0.7195
       ],
       "context_precision": [
         1.0,
@@ -438,14 +460,14 @@
     },
     "G12": {
       "faithfulness": [
-        0.9167,
-        0.7273,
-        0.75
+        1.0,
+        1.0,
+        1.0
       ],
       "answer_relevancy": [
-        0.6039,
-        0.5846,
-        0.6072
+        0.5259,
+        0.5482,
+        0.5244
       ],
       "context_precision": [
         1.0,
@@ -460,14 +482,14 @@
     },
     "G13": {
       "faithfulness": [
-        0.8947,
         0.9524,
-        0.9545
+        0.9,
+        0.875
       ],
       "answer_relevancy": [
-        0.6441,
-        0.5997,
-        0.6402
+        0.7034,
+        0.7032,
+        0.6938
       ],
       "context_precision": [
         0.3873,
@@ -475,21 +497,21 @@
         0.3873
       ],
       "context_recall": [
-        0.5714,
         0.625,
-        0.625
+        0.625,
+        0.5714
       ]
     },
     "G14": {
       "faithfulness": [
-        1.0,
+        0.6667,
         1.0,
         1.0
       ],
       "answer_relevancy": [
-        0.7194,
-        0.7031,
-        0.6992
+        0.6565,
+        0.7421,
+        0.7016
       ],
       "context_precision": [
         0.5,
@@ -505,30 +527,30 @@
     "G15": {
       "faithfulness": [
         1.0,
-        0.8,
+        1.0,
         1.0
       ],
       "answer_relevancy": [
-        0.0,
-        0.0,
-        0.0
+        0.6693,
+        0.697,
+        0.6519
       ],
       "context_precision": [
-        0.0,
-        0.0,
-        0.25
+        0.5,
+        0.5,
+        0.5
       ],
       "context_recall": [
-        0.5,
-        0.6667,
-        0.5
+        1.0,
+        1.0,
+        1.0
       ]
     },
     "G16": {
       "faithfulness": [
-        0.8333,
-        0.8333,
-        0.8333
+        0.75,
+        1.0,
+        1.0
       ],
       "answer_relevancy": [
         0.0,
@@ -552,43 +574,43 @@
     "E01": [
       [
         {
-          "question": "What was the application period for the 67th Korean national nursing licensing exam, and when is the exam scheduled?",
+          "question": "When was the application window for the 67th Korean National Nursing Licensing Examination held, and when is the exam scheduled to take place?",
           "noncommittal": 0
         },
         {
-          "question": "What was the application period and exam date for the 67th Korean national nursing licensing exam?",
+          "question": "What were the application dates and scheduled exam date for the 67th Korean National Nursing Licensing Examination?",
           "noncommittal": 0
         },
         {
-          "question": "What was the application period for the 67th Korean national nursing licensing exam, and when is the exam scheduled?",
+          "question": "What were the application dates and the scheduled exam date for the 67th Korean National Nursing Licensing Examination?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "What application window and exam date were set for the 67th Korean national nursing licensing exam, and is the application period now closed?",
+          "question": "What were the application dates for the 67th Korean National Nursing Licensing Examination, and when is the exam scheduled for January 2027?",
           "noncommittal": 0
         },
         {
-          "question": "What was the application period for the 67th Korean national nursing licensing exam, and when is the exam scheduled?",
+          "question": "What were the application period and scheduled exam date for the 67th Korean National Nursing Licensing Examination?",
           "noncommittal": 0
         },
         {
-          "question": "What were the application period and scheduled exam date for the 67th Korean national nursing licensing exam, and is the application period now closed?",
+          "question": "On what dates was the application period for the 67th Korean National Nursing Licensing Examination, and on what date is the exam scheduled?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "What was the application period and exam date for the 67th Korean national nursing licensing exam (간호사 국가시험)?",
+          "question": "What were the application dates for the 67th Korean National Nursing Licensing Examination, and when is the exam scheduled?",
           "noncommittal": 0
         },
         {
-          "question": "What was the application period for the 67th Korean national nursing licensing exam, and when is the exam scheduled?",
+          "question": "When was the application period for the 67th Korean National Nursing Licensing Examination, and on what date is the exam scheduled?",
           "noncommittal": 0
         },
         {
-          "question": "What was the application period for the 67th Korean national nursing licensing exam, and when is the exam scheduled?",
+          "question": "On what dates was the application period for the 67th Korean National Nursing Licensing Examination, and on what date is the exam scheduled?",
           "noncommittal": 0
         }
       ]
@@ -596,43 +618,43 @@
     "E02": [
       [
         {
-          "question": "What were the 2026 practical and written exam dates for the Level 2 EMT (2급 응급구조사) exam?",
+          "question": "What are the practical exam and written exam dates for the 32nd Level 2 emergency medical technician exam in Korea?",
           "noncommittal": 0
         },
         {
-          "question": "What were the 2026 practical and written exam dates for the Level 2 emergency medical technician (2급 응급구조사) exam in Korea?",
+          "question": "What were the practical and written exam dates for the 32nd Level 2 EMT (2급 응급구조사) exam?",
           "noncommittal": 0
         },
         {
-          "question": "On what dates were the 2026 practical and written exams for the Level 2 emergency medical technician certification held?",
+          "question": "What are the practical and written exam dates for the 32nd Level 2 EMT (emergency medical technician) exam?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "On what dates were the 2026 Level 2 emergency medical technician practical exam and written exam held?",
+          "question": "What were the practical and written exam dates for the 32nd Level 2 EMT (2급 응급구조사) exam, and have they already passed?",
           "noncommittal": 0
         },
         {
-          "question": "What were the 2026 practical and written exam dates for the Level 2 EMT (2급 응급구조사) exam?",
+          "question": "What were the practical and written exam dates for the 32nd Level 2 EMT (2급 응급구조사) exam?",
           "noncommittal": 0
         },
         {
-          "question": "What were the 2026 practical and written exam dates for the Level 2 emergency medical technician exam in Korea?",
+          "question": "What are the practical and written exam dates for the 32nd Level 2 EMT (2급 응급구조사) exam?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "What were the practical and written exam dates for the 2026 Level 2 EMT (2급 응급구조사) exam?",
+          "question": "What are the practical and written exam dates for the 32nd Level 2 EMT (2급 응급구조사) exam?",
           "noncommittal": 0
         },
         {
-          "question": "What are the 2026 practical and written exam dates for the Level 2 EMT (2급 응급구조사) exam?",
+          "question": "What were the practical exam dates and the written exam dates for the 32nd Level 2 EMT (2급 응급구조사) exam?",
           "noncommittal": 0
         },
         {
-          "question": "When were the 2026 practical and written exams for the Level 2 emergency medical technician certification held?",
+          "question": "What are the practical and written exam dates for the 32nd Level 2 EMT (2급 응급구조사) exam?",
           "noncommittal": 0
         }
       ]
@@ -640,43 +662,43 @@
     "E03": [
       [
         {
-          "question": "What are the 2026 national exam dates for occupational therapist and clinical laboratory technologist, and how many days apart are they?",
+          "question": "When is the 2026 occupational therapist national exam held, and when is the clinical laboratory technologist national exam scheduled?",
           "noncommittal": 0
         },
         {
-          "question": "What were the 2026 exam dates for the occupational therapist national exam and the clinical laboratory technologist national exam, and how many days apart were they?",
+          "question": "What are the 2026 national exam dates for occupational therapists and clinical laboratory technologists, and how many days apart are they?",
           "noncommittal": 0
         },
         {
-          "question": "On what dates were the 2026 occupational therapist and clinical laboratory technologist national exams held, and how many days apart are they?",
+          "question": "On what dates are the 2026 national licensing exams for occupational therapists and clinical laboratory technologists held?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "What are the dates of the 2026 occupational therapist and clinical laboratory technologist national exams in Korea?",
+          "question": "On what dates are the 2026 occupational therapist and clinical laboratory technologist national exams held?",
           "noncommittal": 0
         },
         {
-          "question": "When were the 2026 occupational therapist and clinical laboratory technologist national exams held, and how many days apart are they?",
+          "question": "When are the 2026 national exams for occupational therapists and clinical laboratory technologists held?",
           "noncommittal": 0
         },
         {
-          "question": "When were the 2026 national occupational therapist and clinical laboratory technologist exams held, and how many days apart were they?",
+          "question": "What are the 2026 exam dates for the occupational therapist national exam and the clinical laboratory technologist national exam?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "On what dates were the 2026 occupational therapist and clinical laboratory technologist national exams held?",
+          "question": "On what dates are the 2026 occupational therapist and clinical laboratory technologist national exams held, and how far apart are they?",
           "noncommittal": 0
         },
         {
-          "question": "On what dates were the 2026 occupational therapist and clinical laboratory technologist national exams held, and how many days apart were they?",
+          "question": "On what dates in 2026 are the occupational therapist and clinical laboratory technologist national exams held, and how far apart are they?",
           "noncommittal": 0
         },
         {
-          "question": "When are the 2026 occupational therapist and clinical laboratory technologist national exams held, and how many days apart are they?",
+          "question": "On what dates are the 2026 occupational therapist and clinical laboratory technologist national exams held, and how far apart are they?",
           "noncommittal": 0
         }
       ]
@@ -684,43 +706,43 @@
     "E04": [
       [
         {
-          "question": "Which items are required for the KHPLEI CBT exam, and which watches and electronic devices are allowed or banned during the test?",
+          "question": "What items are required for a KHPLEI computer-based test, and which types of watches are allowed?",
           "noncommittal": 0
         },
         {
-          "question": "What items must be brought to a KHPLEI CBT exam, and which watches and electronic devices are allowed or prohibited during the test?",
+          "question": "Which documents and items are required for the KHPLEI computer-based exam, and are watches permitted during the test?",
           "noncommittal": 0
         },
         {
-          "question": "What items must I bring to a KHPLEI CBT, and which electronic devices and watch types are prohibited during the exam?",
+          "question": "What items must be brought to a KHPLEI computer-based test, and is an analog watch allowed?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "What items are required to bring, and which devices are prohibited, when taking a KHPLEI CBT exam?",
+          "question": "What items must be brought to a KHPLEI computer-based test, and which watches are allowed during the test?",
           "noncommittal": 0
         },
         {
-          "question": "What items must I bring to a KHPLEI CBT exam, and which watches and electronic devices are allowed or prohibited during the test?",
+          "question": "What items must be brought to a KHPLEI computer-based test, and what kind of watch is allowed?",
           "noncommittal": 0
         },
         {
-          "question": "What ID and admission ticket are required for the KHPLEI CBT, and which devices are prohibited during the exam?",
+          "question": "Which items are required for the KHPLEI computer-based exam, and are analog watches permitted during the test?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "What must I bring to a KHPLEI computer-based test, and which watches and electronic devices are allowed or prohibited during the exam?",
+          "question": "What items must you bring to a KHPLEI computer-based test, and which watches are allowed during the test?",
           "noncommittal": 0
         },
         {
-          "question": "What must be brought to a KHPLEI CBT exam, and which watches and electronic devices are allowed or prohibited during the test?",
+          "question": "What must examinees bring to a KHPLEI computer-based test (CBT), and which watches and electronic devices are permitted during the test?",
           "noncommittal": 0
         },
         {
-          "question": "What items must be brought to a KHPLEI CBT exam, and which watches and electronic devices are allowed or prohibited during the test?",
+          "question": "What items are required for a KHPLEI computer-based test, and which types of watches are permitted during the test?",
           "noncommittal": 0
         }
       ]
@@ -728,43 +750,87 @@
     "E05": [
       [
         {
-          "question": "Which grade levels of the youth worker certification exam are affected by the 2027 changes, and how does each one change?",
+          "question": "Which process will replace the written and interview exams for the Level 2 청소년지도사 qualification starting January 1, 2027?",
           "noncommittal": 0
         },
         {
-          "question": "What changes take effect on January 1, 2027 for each grade of the youth instructor certification exam, and which agency will administer the Level 2 exam?",
+          "question": "What changes will the Level 2 youth instructor qualification undergo from January 1, 2027, including its exam format, requirements, and administering agency?",
           "noncommittal": 0
         },
         {
-          "question": "Which changes take effect on January 1, 2027 for the Level 1, Level 2, and Level 3 youth instructor certification exams, and who will administer the Level 2 exam from that date?",
+          "question": "What reforms take effect on January 1, 2027 for the youth instructor certification, including the switch of Level 2 to document review and the abolition of Level 3?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "What changes will take effect on January 1, 2027, for each grade of the youth instructor certification exam, and which agency will administer the Level 2 exam?",
+          "question": "What document requirements, including the number of required subjects and minimum field practicum hours, will applicants need for the Level 2 youth instructor qualification under the 2027 document-review process?",
           "noncommittal": 0
         },
         {
-          "question": "What changes will take effect on January 1, 2027 for each grade of the youth instructor certification exam, including the Level 2 document review, Level 1 written exam changes, Level 3 discontinuation, and the shift in administering agency?",
+          "question": "What are the 2027 changes to the Level 1, Level 2, and Level 3 youth instructor qualifications, and which agencies will administer them?",
           "noncommittal": 0
         },
         {
-          "question": "What changes will take effect on January 1, 2027, for each grade of the youth instructor certification exam, including the Level 2 document review, the removal of Level 1 constructed-response questions, the discontinuation of Level 3, and the transfer of Level 2 administration to the Korea Youth Work Agency?",
+          "question": "What requirements must Level 2 youth instructor applicants meet under the document-review process starting in 2027?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "Which changes take effect on January 1, 2027 for each level of the youth instructor certification exam, and which agency will administer the Level 2 exam from that date?",
+          "question": "Which requirements and administrative changes apply to the Level 2 youth instructor qualification starting January 1, 2027?",
           "noncommittal": 0
         },
         {
-          "question": "What changes take effect on January 1, 2027, for each grade of the youth instructor certification exam, including Level 2 document review, Level 1 written exam changes, the discontinuation of Level 3, and the administration shift to the Korea Youth Work Agency?",
+          "question": "Under the 2027 revisions, how will Level 2 youth instructor qualifications be assessed, and which agency will administer Level 2 certification?",
           "noncommittal": 0
         },
         {
-          "question": "Starting January 1, 2027, which Level 2 exam components will be replaced by a document review, how many subjects will be listed, and which organization will administer the Level 2 certification exam?",
+          "question": "Which youth instructor qualification levels are affected by the changes taking effect in 2027, and how will Level 2 candidates be evaluated?",
+          "noncommittal": 0
+        }
+      ]
+    ],
+    "E06": [
+      [
+        {
+          "question": "What are the steps to schedule an AWS certification exam through an AWS Certification account?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What are the steps to schedule an AWS certification exam through an AWS Certification account?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What steps do you follow to schedule an AWS certification exam through an AWS Certification account?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "What steps are needed to schedule an AWS certification exam, and is an AWS Certification account required?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What steps are needed to book an AWS certification exam using an AWS Certification account?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What are the steps to schedule an AWS certification exam through an AWS Certification account?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "What are the steps to schedule an AWS certification exam through an AWS Certification account?",
+          "noncommittal": 0
+        },
+        {
+          "question": "Which account is needed to schedule an AWS certification exam, and how do you choose and book the exam in the Certification section?",
+          "noncommittal": 0
+        },
+        {
+          "question": "Which account is needed to schedule an AWS certification exam, and what steps are involved in booking one?",
           "noncommittal": 0
         }
       ]
@@ -772,35 +838,21 @@
     "G01": [
       [
         {
-          "question": "제67회 간호사 국가시험의 원서접수 기간은 언제이고, 시험일은 언제인가요?",
+          "question": "2027년 1월 22일에 시행되는 제67회 간호사 국가시험의 원서접수는 언제 하나요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 10월 13일부터 10월 20일까지 접수하는 제67회 간호사 국가시험의 시험일은 언제인가요?",
+          "question": "2026년 10월 13일부터 20일까지 원서를 접수하는 간호사 국가시험은 언제 실시되나요?",
           "noncommittal": 0
         },
         {
-          "question": "제67회 간호사 국가시험의 원서접수는 언제 진행되고 시험은 언제 시행되나요?",
+          "question": "2027년 1월 22일에 시행되는 제67회 간호사 국가시험의 원서접수는 언제 진행되나요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "간호사 국가시험 제67회의 원서접수 기간은 언제이고, 시험은 언제 치러지나요?",
-          "noncommittal": 0
-        },
-        {
-          "question": "제67회 간호사 국가시험의 원서접수 기간과 시험일은 각각 언제인가요?",
-          "noncommittal": 0
-        },
-        {
-          "question": "제67회 간호사 국가시험의 원서접수 기간과 시험 실시일은 각각 언제인가요?",
-          "noncommittal": 0
-        }
-      ],
-      [
-        {
-          "question": "2027년 1월 22일에 시행되는 제67회 간호사 국가시험의 원서접수 기간은 언제인가요?",
+          "question": "2027년 1월 22일에 시행되는 간호사 국가시험 제67회의 원서접수는 언제 하나요?",
           "noncommittal": 0
         },
         {
@@ -808,7 +860,21 @@
           "noncommittal": 0
         },
         {
-          "question": "2027년 1월 22일에 실시되는 제67회 간호사 국가시험의 원서접수는 언제 진행되나요?",
+          "question": "2027년 1월 22일에 치러지는 제67회 간호사 국가시험의 원서접수는 언제 진행되나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2027년 1월 22일에 시행되는 간호사 국가시험 제67회의 원서접수는 언제 진행되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "제67회 간호사 국가시험의 원서접수는 2026년 10월 13일부터 20일까지이고, 시험은 2027년 1월 22일에 치러지나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "제67회 간호사 국가시험의 원서접수 기간은 2026년 10월 13일부터 20일까지이고, 시험일은 언제인가요?",
           "noncommittal": 0
         }
       ]
@@ -816,43 +882,43 @@
     "G02": [
       [
         {
-          "question": "한국보건의료인국가시험원이 공고한 2027년도 제92회 의사 국가시험의 응시수수료는 얼마로 정해졌나요?",
+          "question": "의사 국가시험 응시수수료는 얼마인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2027년도 제92회 의사 국가시험의 응시수수료는 얼마인가요?",
+          "question": "의사 국가시험 응시수수료는 얼마인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2027년도 제92회 의사 국가시험의 응시수수료는 얼마인가요?",
+          "question": "의사 국가시험 응시수수료는 얼마인가요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "2027년도 제92회 의사 국가시험의 응시수수료는 얼마로 공고되었나요?",
+          "question": "의사 국가시험 응시수수료는 얼마인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2027년도 제92회 의사 국가시험의 응시수수료는 얼마인가요?",
+          "question": "의사 국가시험 응시수수료는 얼마인가요?",
           "noncommittal": 0
         },
         {
-          "question": "한국보건의료인국가시험원의 2027년도 제92회 시행계획 공고에 따른 의사 국가시험 응시수수료는 얼마인가요?",
+          "question": "의사 국가시험 응시수수료는 얼마인가요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "2027년도 제92회 의사 국가시험의 응시수수료는 얼마인가요?",
+          "question": "의사 국가시험 응시수수료는 얼마인가요?",
           "noncommittal": 0
         },
         {
-          "question": "한국보건의료인국가시험원 시행계획 공고 기준으로 2027년도 제92회 의사 국가시험의 응시 수수료는 얼마인가요?",
+          "question": "의사 국가시험 응시수수료는 얼마인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2027년도 제92회 의사 국가시험의 응시수수료는 얼마인가요?",
+          "question": "의사 국가시험 응시수수료는 얼마인가요?",
           "noncommittal": 0
         }
       ]
@@ -860,43 +926,43 @@
     "G03": [
       [
         {
-          "question": "물리치료사 제54회 국가시험은 언제 시행되며, 합격자 발표는 언제 예정되어 있나요?",
+          "question": "물리치료사 국가시험 제54회의 시험일과 합격자 발표 예정일은 언제인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 12월 13일에 시행되는 물리치료사 제54회 국가시험의 합격자 발표는 언제인가요?",
+          "question": "2026년 12월 13일에 시행되는 물리치료사 국가시험 제54회의 합격자 발표 예정일은 언제인가요?",
           "noncommittal": 0
         },
         {
-          "question": "물리치료사 제54회 국가시험의 시험일과 합격자 발표 예정일은 언제인가요?",
+          "question": "물리치료사 국가시험 제54회의 시험일과 합격자 발표 예정일은 언제인가요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "2026년 제54회 물리치료사 국가시험의 시행일과 합격자 발표 예정일은 언제인가요?",
+          "question": "물리치료사 국가시험 제54회의 시험일과 합격자 발표 예정일은 언제인가요?",
           "noncommittal": 0
         },
         {
-          "question": "제54회 물리치료사 국가시험은 언제 시행되며, 합격자 발표는 언제 예정되어 있나요?",
+          "question": "물리치료사 국가시험 제54회의 시험일과 합격자 발표 예정일은 언제인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 12월 13일에 시행되는 물리치료사 제54회 국가시험의 합격자 발표 예정일은 언제인가요?",
+          "question": "물리치료사 국가시험 제54회의 시험일과 합격자 발표 예정일은 언제인가요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "2026년 12월 13일에 시행되는 물리치료사 제54회 국가시험의 합격자 발표는 언제인가요?",
+          "question": "물리치료사 국가시험 제54회의 시험 날짜와 합격자 발표 예정일은 각각 언제인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 제54회 물리치료사 국가시험은 언제 시행되며, 합격자 발표는 언제 예정되어 있나요?",
+          "question": "물리치료사 국가시험 제54회의 시험 날짜와 합격자 발표 예정일은 언제인가요?",
           "noncommittal": 0
         },
         {
-          "question": "제54회 물리치료사 국가시험은 언제 시행되며, 합격자 발표 예정일은 언제인가요?",
+          "question": "물리치료사 국가시험 제54회의 시험일과 합격자 발표 예정일은 언제인가요?",
           "noncommittal": 0
         }
       ]
@@ -904,43 +970,43 @@
     "G04": [
       [
         {
-          "question": "2026년 영양사 제50회 시험은 언제 시행되며 응시수수료는 얼마인가요?",
+          "question": "2026년 영양사 50회 시험일과 응시수수료는 각각 언제이며 얼마인가요?",
           "noncommittal": 0
         },
         {
-          "question": "영양사 제50회 국가시험은 언제 실시되며 응시수수료는 얼마인가요?",
+          "question": "영양사 50회 시험일과 응시수수료는 얼마인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 영양사 제50회 시험은 언제 실시되며, 응시수수료는 얼마인가요?",
+          "question": "2026년 영양사 50회 국가시험의 시행일과 응시수수료는 각각 얼마인가요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "영양사 제50회 시험은 언제 시행되며 응시수수료는 얼마인가요?",
+          "question": "2026년 영양사 50회 시험일은 언제이고 응시수수료는 얼마인가요?",
           "noncommittal": 0
         },
         {
-          "question": "영양사 제50회 국가시험은 언제 실시되며 응시수수료는 얼마인가요?",
+          "question": "영양사 50회 시험일은 언제이고 응시수수료는 얼마인가요?",
           "noncommittal": 0
         },
         {
-          "question": "영양사 제50회 시험은 언제이고 응시수수료는 얼마인가요?",
+          "question": "2026년 영양사 50회 국가시험의 시행일과 응시수수료는 각각 얼마인가요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "영양사 제50회 시험의 시행 일자와 응시 수수료는 각각 얼마인가요?",
+          "question": "2026년 영양사 50회 시험은 언제 시행되며 응시수수료는 얼마인가요?",
           "noncommittal": 0
         },
         {
-          "question": "영양사 제50회 시험의 실시일, 응시수수료, 접수 기간은 어떻게 되나요?",
+          "question": "영양사 50회 시험일은 언제이고 응시수수료는 얼마인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년에 실시되는 영양사 제50회 시험의 날짜와 응시수수료는 각각 얼마인가요?",
+          "question": "영양사 50회 시험일은 언제이고 응시수수료는 얼마인가요?",
           "noncommittal": 0
         }
       ]
@@ -948,43 +1014,43 @@
     "G05": [
       [
         {
-          "question": "2026년 제32회 2급 응급구조사 시험의 실기 시험일과 필기 시험일은 각각 언제인가요?",
+          "question": "2026년 제32회 2급 응급구조사 자격시험의 실기 시험과 필기 시험은 각각 언제 치러지나요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 제32회 2급 응급구조사 실기 시험과 필기 시험은 각각 언제 실시되었나요?",
+          "question": "2026년 제32회 2급 응급구조사 시험에서 실기와 필기는 각각 며칠에 시행되었나요?",
           "noncommittal": 0
         },
         {
-          "question": "2급 응급구조사 제32회 시험의 실기 시험 기간과 필기 시험 날짜는 언제인가요?",
+          "question": "2026년 제32회 2급 응급구조사 실기와 필기 시험은 각각 언제 시행되었나요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "2급 응급구조사 제32회 시험의 실기와 필기는 각각 언제 실시되었나요?",
+          "question": "2026년 제32회 2급 응급구조사 시험에서 실기는 10월 19일부터 23일까지, 필기는 11월 28일에 시행되었나요?",
           "noncommittal": 0
         },
         {
-          "question": "2급 응급구조사 제32회 시험의 실기와 필기 시험일은 각각 언제인가요?",
+          "question": "2026년 제32회 2급 응급구조사 자격시험의 실기 시험일과 필기 시험일은 언제인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2급 응급구조사 제32회 자격시험의 실기와 필기는 각각 언제 치러지나요?",
+          "question": "2026년 제32회 2급 응급구조사 실기 시험은 언제 치러졌고, 필기 시험은 며칠에 실시되었나요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "2급 응급구조사 제32회 시험의 실기 시험일과 필기 시험일은 각각 언제인가요?",
+          "question": "2026년 제32회 2급 응급구조사 실기 시험은 언제 시행되었고, 필기 시험은 언제 시행되었나요?",
           "noncommittal": 0
         },
         {
-          "question": "2급 응급구조사 제32회 실기 시험과 필기 시험은 각각 언제 치러지나요?",
+          "question": "2026년 제32회 2급 응급구조사 실기 시험은 언제이고, 필기 시험은 언제인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2급 응급구조사 제32회 실기 시험은 언제 실시되었고, 필기 시험은 언제 실시되었나요?",
+          "question": "2026년 제32회 2급 응급구조사 시험의 실기와 필기는 각각 언제 시행되었나요?",
           "noncommittal": 0
         }
       ]
@@ -992,43 +1058,43 @@
     "G06": [
       [
         {
-          "question": "의지·보조기기사 제27회 실기시험 원서접수 기간은 2026년 몇 월 며칠부터 며칠까지인가요?",
+          "question": "2026년 의지·보조기기사 27회 실기 원서접수 기간은 언제인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 의지·보조기기사 제27회 실기시험 원서를 접수할 수 있는 기간은 언제인가요?",
+          "question": "의지·보조기기사 27회 실기시험 원서접수는 2026년 몇 월 며칠부터 며칠까지 진행되나요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 의지·보조기기사 제27회 실기시험 원서접수 기간은 언제부터 언제까지인가요?",
+          "question": "의지·보조기기사 27회 실기 원서접수 기간은 언제인가요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "2026년 의지·보조기기사 제27회 실기시험의 원서접수 기간은 언제인가요?",
+          "question": "의지·보조기기사 27회 실기 원서접수 기간은 2026년 12월 22일부터 12월 29일까지인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 의지·보조기기사 제27회 실기시험의 접수 기간은 언제인가요?",
+          "question": "의지·보조기기사 27회 실기 원서접수 기간은 2026년 몇 월 며칠부터 며칠까지인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 제27회 의지·보조기기사 실기시험의 원서접수 기간은 언제인가요?",
+          "question": "의지·보조기기사 27회 실기 원서접수는 2026년 몇 월 며칠부터 며칠까지인가요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "2026년 의지·보조기기사 제27회 실기시험의 원서접수 기간은 언제인가요?",
+          "question": "2026년 의지·보조기기사 27회 실기 원서접수는 언제부터 언제까지인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 의지·보조기기사 제27회 실기시험 원서는 언제부터 언제까지 접수하나요?",
+          "question": "의지·보조기기사 27회 실기시험 원서접수 기간은 언제인가요?",
           "noncommittal": 0
         },
         {
-          "question": "의지·보조기기사 제27회 실기시험 원서접수는 2026년 몇 월 며칠부터 며칠까지인가요?",
+          "question": "2026년 의지·보조기기사 27회 실기 원서접수는 며칠부터 며칠까지인가요?",
           "noncommittal": 0
         }
       ]
@@ -1036,43 +1102,43 @@
     "G07": [
       [
         {
-          "question": "2027년도 한약사 국가시험과 약사 국가시험은 각각 언제 치러지며, 어느 시험이 먼저 시행되나요?",
+          "question": "2027년 한약사 국가시험과 약사 국가시험은 각각 언제 시행되며, 어느 시험이 먼저 실시되나요?",
           "noncommittal": 0
         },
         {
-          "question": "한약사 국가시험과 약사 국가시험 중 어느 시험이 먼저 치러지고, 각 시험의 날짜는 언제인가요?",
+          "question": "2027년 한약사 국가시험과 약사 국가시험의 시험일은 각각 언제이며, 어느 시험이 먼저 실시되나요?",
           "noncommittal": 0
         },
         {
-          "question": "2027년도 한약사 국가시험(제28회)과 약사 국가시험(제78회)은 각각 언제 시행되나요?",
+          "question": "한약사 국가시험과 약사 국가시험 중 어느 시험이 먼저 치러지며, 각각의 시험일은 언제인가요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "한약사 국가시험과 약사 국가시험 중 어느 시험이 먼저 치러지나요? 각 시험의 시험일도 알려주세요.",
+          "question": "한약사 국가시험과 약사 국가시험 중 어느 시험이 먼저 치러지나요? 각 시험의 날짜도 알려주세요.",
           "noncommittal": 0
         },
         {
-          "question": "2027년도 한약사 국가시험과 약사 국가시험 중 어느 시험이 먼저 치러지며, 각 시험은 언제 시행되나요?",
+          "question": "2027년 한약사 국가시험과 약사 국가시험의 시험일은 각각 언제이며, 어느 시험이 먼저 실시되나요?",
           "noncommittal": 0
         },
         {
-          "question": "2027년 한약사 국가시험과 약사 국가시험 중 어느 시험이 먼저 치러지며, 그 시험일은 언제인가요?",
+          "question": "2027년 한약사 국가시험과 약사 국가시험의 시험일은 각각 언제이며, 어느 시험이 먼저 실시되나요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "한약사 국가시험과 약사 국가시험 중 어느 시험이 먼저 치러지고, 각각의 시험일은 언제인가요?",
+          "question": "2027년 한약사 국가시험과 약사 국가시험은 각각 언제 실시되며, 어느 시험이 먼저 치러지나요?",
           "noncommittal": 0
         },
         {
-          "question": "2027년도 한약사 국가시험과 약사 국가시험 중 어느 시험이 먼저 치러지며, 각 시험은 언제 실시되나요?",
+          "question": "한약사 국가시험과 약사 국가시험 중 어느 시험이 먼저 치러지며, 각각의 시험일은 언제인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2027년도 한약사 제28회 국가시험과 약사 제78회 국가시험의 시험일은 각각 언제이고, 어느 시험이 먼저 실시되나요?",
+          "question": "2027년 한약사 국가시험과 약사 국가시험 중 먼저 실시되는 시험은 무엇이며, 각 시험은 언제 실시되나요?",
           "noncommittal": 0
         }
       ]
@@ -1080,43 +1146,43 @@
     "G08": [
       [
         {
-          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제이며, 며칠 차이가 나나요?",
+          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제이며, 두 시험 사이에는 며칠의 차이가 있나요?",
+          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제이며, 두 시험일은 며칠 차이가 나나요?",
+          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제이고, 두 시험의 접수 상태는 어떤가요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제이며, 두 시험의 날짜 차이는 며칠인가요?",
+          "question": "2026년 작업치료사 시험은 몇 월 며칠이며, 임상병리사 시험은 며칠에 치러지나요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제이며, 두 시험일은 며칠 차이가 나나요?",
+          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제이고, 며칠 차이가 나나요?",
+          "question": "2026년 제54회 작업치료사 시험일과 임상병리사 시험일은 각각 언제인가요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "2026년 작업치료사 시험과 임상병리사 시험은 각각 언제 치러지며, 시험일은 며칠 차이가 나나요?",
+          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제이고, 며칠 차이가 나나요?",
+          "question": "2026년 제54회 작업치료사 시험일과 임상병리사 시험일은 각각 언제인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제이며, 두 시험일은 며칠 차이가 나나요?",
+          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제인가요?",
           "noncommittal": 0
         }
       ]
@@ -1124,43 +1190,43 @@
     "G09": [
       [
         {
-          "question": "국시원 CBT 시험의 공통 준비물은 무엇이고, 시험 중에 사용할 수 없는 물품에는 어떤 것이 있나요?",
+          "question": "국시원 CBT 시험에 응시할 때 신분증과 응시표를 가져가야 하나요?",
           "noncommittal": 0
         },
         {
-          "question": "국시원 CBT 시험에 응시할 때 필요한 공통 준비물은 무엇인가요?",
+          "question": "국시원 CBT 시험에 응시할 때 반드시 챙겨야 하는 신분증과 응시표는 무엇인가요?",
           "noncommittal": 0
         },
         {
-          "question": "국시원 CBT 시험 응시 시 신분증과 응시표 외에 필요한 공통 준비물은 무엇이며, 시험 중에 휴대하거나 사용할 수 없는 전자기기는 무엇인가요?",
+          "question": "국시원 CBT 시험에 응시할 때 신분증과 응시표를 가져가야 하나요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "국시원 CBT 시험에 응시할 때 필요한 공통 준비물은 무엇이며, 시험 중에 휴대하거나 사용할 수 없는 물품에는 어떤 것들이 있나요?",
+          "question": "국시원 CBT 시험에 응시하려면 신분증과 응시표를 반드시 가져가야 하나요?",
           "noncommittal": 0
         },
         {
-          "question": "국시원 CBT 시험에 응시할 때 공통으로 필요한 준비물은 무엇인가요?",
+          "question": "국시원 CBT 시험에 응시할 때 신분증과 응시표가 필요한가요?",
           "noncommittal": 0
         },
         {
-          "question": "국시원 CBT 시험에 응시할 때 공통으로 필요한 준비물은 무엇이고, 시험 중에 휴대하거나 사용할 수 없는 물품은 무엇인가요?",
+          "question": "국시원 CBT 시험에 응시할 때 신분증과 응시표가 필요한가요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "국시원 CBT 시험에 응시할 때 필요한 공통 준비물은 무엇이고, 시험 중에 사용할 수 없는 물품은 무엇인가요?",
+          "question": "국시원 CBT 시험에 응시할 때 신분증을 가져오지 않으면 시험에 응시할 수 없나요?",
           "noncommittal": 0
         },
         {
-          "question": "국시원 CBT 시험에 응시할 때 필요한 공통 준비물은 무엇인가요?",
+          "question": "국시원 CBT 시험에 응시하려면 신분증과 응시표를 꼭 가져가야 하나요?",
           "noncommittal": 0
         },
         {
-          "question": "국시원 CBT 시험을 볼 때 공통 준비물은 무엇이고, 시험 중 사용이 금지되는 물품은 무엇인가요?",
+          "question": "국시원 CBT 시험에 응시하려면 신분증과 응시표를 꼭 가져가야 하나요?",
           "noncommittal": 0
         }
       ]
@@ -1168,43 +1234,43 @@
     "G10": [
       [
         {
-          "question": "치과위생사 제54회 필기시험 시행일은 언제이고 응시수수료는 얼마인가요?",
-          "noncommittal": 0
-        },
-        {
-          "question": "치과위생사 제54회 필기시험의 시행일과 응시수수료 금액은 어떻게 되나요?",
+          "question": "치과위생사 제54회 필기시험 일정과 응시수수료는 어떻게 되나요?",
           "noncommittal": 0
         },
         {
           "question": "2026년 12월 13일에 실시되는 치과위생사 제54회 필기시험의 응시수수료는 얼마인가요?",
           "noncommittal": 0
+        },
+        {
+          "question": "치과위생사 제54회 필기시험의 시행 날짜와 응시수수료는 각각 얼마인가요?",
+          "noncommittal": 0
         }
       ],
       [
         {
-          "question": "2026년 치과위생사 제54회 필기시험은 언제 실시되며 원서접수 기간은 언제인가요?",
+          "question": "치과위생사 제54회 필기시험은 언제 치러지며, 응시수수료는 얼마인가요?",
           "noncommittal": 0
         },
+        {
+          "question": "치과위생사 제54회 필기시험은 언제 실시되며 응시수수료는 얼마인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 치과위생사 제54회 필기시험은 언제 치러지며 응시수수료는 얼마인가요?",
+          "noncommittal": 0
+        }
+      ],
+      [
         {
           "question": "치과위생사 제54회 필기시험 날짜와 응시수수료는 각각 얼마인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 12월 13일에 시행되는 치과위생사 제54회 필기시험의 응시수수료는 얼마인가요?",
-          "noncommittal": 0
-        }
-      ],
-      [
-        {
-          "question": "2026년 치과위생사 제54회 필기시험은 언제 실시되며 응시수수료는 얼마인가요?",
+          "question": "치과위생사 제54회 필기시험 실시일과 응시수수료 금액은 각각 얼마인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 치과위생사 국가시험 제54회 필기시험 날짜와 응시수수료는 어떻게 되나요?",
-          "noncommittal": 0
-        },
-        {
-          "question": "2026년 12월에 시행되는 치과위생사 제54회 필기시험의 응시수수료는 얼마인가요?",
+          "question": "2026년 치과위생사 제54회 필기시험의 실시일과 응시수수료는 각각 언제이며 얼마인가요?",
           "noncommittal": 0
         }
       ]
@@ -1216,39 +1282,39 @@
           "noncommittal": 0
         },
         {
+          "question": "보건교육사 2급 제18회 시험일과 합격자 발표 예정일은 각각 언제인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년 1월 29일에 치러지는 보건교육사 2급 제18회 시험의 합격자 발표 예정일은 언제인가요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "보건교육사 2급 제18회 시험은 언제 실시되고, 합격자 발표는 언제 예정되어 있나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "보건교육사 2급 제18회 시험은 언제 실시되며, 합격자는 언제 발표되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "보건교육사 2급 제18회 시험은 언제 실시되며, 합격자 발표는 언제 예정되어 있나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "보건교육사 2급 제18회 시험일과 합격자 발표 예정일은 각각 언제인가요?",
+          "noncommittal": 0
+        },
+        {
           "question": "보건교육사 2급 제18회 시험일과 합격자 발표 예정일은 언제인가요?",
           "noncommittal": 0
         },
         {
-          "question": "2027년 1월 29일에 실시되는 보건교육사 2급 제18회 시험의 합격자 발표는 언제 예정되어 있나요?",
-          "noncommittal": 0
-        }
-      ],
-      [
-        {
           "question": "보건교육사 2급 제18회 시험은 언제 실시되며, 합격자 발표는 언제 예정되어 있나요?",
-          "noncommittal": 0
-        },
-        {
-          "question": "2027년 1월 29일에 실시되는 보건교육사 2급 제18회 시험의 합격자 발표는 언제 예정되어 있나요?",
-          "noncommittal": 0
-        },
-        {
-          "question": "보건교육사 2급 제18회 시험은 언제 실시되며 합격자 발표는 언제 예정되어 있나요?",
-          "noncommittal": 0
-        }
-      ],
-      [
-        {
-          "question": "보건교육사 2급 제18회 시험일과 합격자 발표일은 언제인가요?",
-          "noncommittal": 0
-        },
-        {
-          "question": "보건교육사 2급 제18회 시험일과 합격자 발표일은 언제인가요?",
-          "noncommittal": 0
-        },
-        {
-          "question": "보건교육사 2급 제18회 시험이 2027년 1월 29일에 치러진다면 합격자 발표 예정일은 언제인가요?",
           "noncommittal": 0
         }
       ]
@@ -1256,43 +1322,43 @@
     "G12": [
       [
         {
-          "question": "2026년 응급구조사 1급과 2급 실기 및 필기 시험은 각각 언제 치러지나요?",
+          "question": "2026년 제32회 응급구조사 시험의 급수별 실기 및 필기 일정은 언제였나요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 응급구조사 1급과 2급의 실기 및 필기 시험은 각각 언제 실시되나요?",
+          "question": "2026년 제32회 응급구조사 시험의 급수별 실기 및 필기 일정은 언제였나요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 응급구조사 1급과 2급의 실기 및 필기 시험은 각각 언제 시행되나요?",
+          "question": "2026년 응급구조사 가장 최근 회차인 제32회 시험 일정은 언제였나요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "2026년 응급구조사 1급과 2급의 실기 및 필기 시험일은 언제인가요?",
+          "question": "2026년 제32회 응급구조사 시험 일정은 언제였나요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 응급구조사 1급과 2급의 실기 및 필기 시험은 각각 언제 시행되나요?",
+          "question": "2026년 제32회 응급구조사 1급·2급 실기 및 필기 시험은 각각 언제 실시되었나요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 응급구조사 1급과 2급의 실기 및 필기 시험일은 언제인가요?",
+          "question": "2026년 응급구조사 제32회 시험의 1급·2급 실기 및 필기 시험일은 언제인가요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "2026년 응급구조사 1급과 2급의 실기 및 필기 시험은 각각 언제 시행되나요?",
+          "question": "2026년 응급구조사 제32회 시험의 1급 실기, 2급 실기, 1급·2급 필기 일정은 언제였나요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 응급구조사 1급과 2급의 실기 및 필기 시험일은 언제인가요?",
+          "question": "2026년 응급구조사 제32회 시험의 급수별 실기 및 필기 일정은 언제였나요?",
           "noncommittal": 0
         },
         {
-          "question": "2026년 응급구조사 1급·2급 실기와 필기 시험은 각각 언제 시행되나요?",
+          "question": "2026년 응급구조사 시험의 가장 최근 회차인 제32회 급수별 시험일은 언제였나요?",
           "noncommittal": 0
         }
       ]
@@ -1300,43 +1366,43 @@
     "G13": [
       [
         {
-          "question": "2027년부터 청소년지도사 2급은 어떤 방식으로 검정하게 되고, 1급과 3급은 어떻게 달라지나요?",
+          "question": "2027년부터 2급 청소년지도사 자격은 어떤 방식으로 취득하게 되나요?",
           "noncommittal": 0
         },
         {
-          "question": "2027년부터 청소년지도사 2급 검정 방식과 이수 과목은 어떻게 달라지고, 1급 필기시험과 3급 자격에는 어떤 변화가 있나요?",
+          "question": "2027년부터 2급 청소년지도사 자격은 어떤 방식으로 취득하게 되고, 그 밖에 시험 제도와 자격 체계는 어떻게 바뀌나요?",
           "noncommittal": 0
         },
         {
-          "question": "2027년부터 청소년지도사 2급, 1급, 3급 자격은 각각 어떻게 달라지나요?",
+          "question": "2027년부터 2급 청소년지도사는 필기·면접시험 대신 어떤 방식으로 자격을 취득하게 되나요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "2027년부터 2급 청소년지도사는 서류심사로 대체되고, 1급 필기시험의 주관식이 폐지되며, 3급 자격이 없어진다는데 구체적으로 어떤 내용인가요?",
+          "question": "2027년부터 청소년지도사 자격 제도는 어떻게 개편되나요?",
           "noncommittal": 0
         },
         {
-          "question": "2027년부터 청소년지도사 2급은 어떤 방식으로 검정하며, 1급과 3급은 어떻게 달라지나요?",
+          "question": "2027년부터 2급 청소년지도사는 필기·면접시험 대신 어떤 방식으로 자격을 취득하게 되나요?",
           "noncommittal": 0
         },
         {
-          "question": "2027년부터 청소년지도사 2급 검정은 필기·면접시험을 무엇으로 대체하며, 1급 필기시험과 3급 자격에는 어떤 변화가 있나요?",
+          "question": "2027년부터 2급 청소년지도사 자격은 어떤 방식으로 취득하게 되나요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "2027년부터 청소년지도사 2급은 어떤 방식으로 취득하게 되나요?",
+          "question": "2027년부터 2급 청소년지도사 자격을 취득하는 방식은 어떻게 변경되나요?",
           "noncommittal": 0
         },
         {
-          "question": "2027년부터 청소년지도사 2급, 1급, 3급의 자격 검정 방식은 어떻게 달라지나요?",
+          "question": "2027년부터 2급 청소년지도사 자격은 필기·면접시험 대신 어떤 방식으로 취득하게 되나요?",
           "noncommittal": 0
         },
         {
-          "question": "2027년부터 청소년지도사 2급은 필기·면접시험 대신 어떤 방식으로 검정되며, 1급 필기시험과 3급 자격에는 어떤 변화가 있나요?",
+          "question": "2027년부터 2급 청소년지도사 자격은 필기·면접시험 대신 어떤 방식으로 취득하게 되나요?",
           "noncommittal": 0
         }
       ]
@@ -1344,43 +1410,43 @@
     "G14": [
       [
         {
-          "question": "작업치료사 국가시험 응시 시 신분증, 응시표, 컴퓨터용 흑색 수성사인펜 등을 포함해 챙겨야 할 것은 무엇인가요?",
+          "question": "작업치료사 국가시험에 응시할 때 신분증, 응시표, 컴퓨터용 흑색 수성사인펜 등 필요한 준비물에는 무엇이 있나요?",
           "noncommittal": 0
         },
         {
-          "question": "작업치료사 국가시험에 응시할 때 반드시 챙겨야 하는 준비물에는 어떤 것들이 있나요?",
+          "question": "작업치료사 국가시험 응시 시 신분증, 응시표, 컴퓨터용 흑색 수성사인펜, 필기도구를 준비해야 하고, 신분증이 없으면 시험에 응시할 수 없나요?",
           "noncommittal": 0
         },
         {
-          "question": "작업치료사 국가시험 당일 반드시 챙겨야 할 준비물은 무엇이며, 시험 중 휴대할 수 없는 전자기기에는 어떤 것들이 있나요?",
+          "question": "작업치료사 국가시험에 지참해야 하는 물품에는 신분증, 응시표, 컴퓨터용 흑색 수성사인펜, 필기도구가 포함되는데, 이 중 신분증이 없으면 어떻게 되나요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "작업치료사 국가시험 당일에 챙겨야 할 물품에는 어떤 것들이 있나요?",
+          "question": "작업치료사 국가시험에 응시할 때 신분증, 응시표, 수성사인펜 등 어떤 준비물을 챙겨야 하고, 신분증이 없으면 응시할 수 없나요?",
           "noncommittal": 0
         },
         {
-          "question": "작업치료사 국가시험 응시 때 필요한 신분증, 응시표, 수성사인펜 등 준비물과 시험장에서 허용되는 시계 종류는 무엇인가요?",
+          "question": "작업치료사 국가시험 응시 시 필요한 준비물에는 어떤 것들이 있나요?",
           "noncommittal": 0
         },
         {
-          "question": "작업치료사 국가시험 응시 시 반드시 챙겨야 하는 물품에는 어떤 것들이 있나요?",
+          "question": "작업치료사 국가시험에서 신분증이 없으면 응시할 수 없나요?",
           "noncommittal": 0
         }
       ],
       [
         {
-          "question": "작업치료사 국가시험 응시 시 신분증, 응시표, 컴퓨터용 흑색 수성사인펜, 필기도구 등 챙겨야 할 준비물은 무엇인가요?",
+          "question": "작업치료사 국가시험에 신분증이 없으면 응시할 수 없나요?",
           "noncommittal": 0
         },
         {
-          "question": "작업치료사 국가시험에 응시할 때 신분증, 응시표, 컴퓨터용 흑색 수성사인펜, 필기도구 등 어떤 준비물을 챙겨야 하나요?",
+          "question": "작업치료사 국가시험에 응시하려면 신분증과 응시표 외에 어떤 준비물이 필요한가요?",
           "noncommittal": 0
         },
         {
-          "question": "작업치료사 국가시험 응시 시 신분증, 응시표, 컴퓨터용 흑색 수성사인펜 등 가져가야 할 준비물과 시험 중 전자기기 및 시계 사용 규정은 어떻게 되나요?",
+          "question": "작업치료사 국가시험 응시 시 반드시 챙겨야 하는 신분증, 응시표, 컴퓨터용 흑색 수성사인펜, 필기도구는 무엇인가요?",
           "noncommittal": 0
         }
       ]
@@ -1388,121 +1454,120 @@
     "G15": [
       [
         {
-          "question": "국시원 간호사 연도별 합격 현황에서 제66회(2026년) 간호사 국가시험의 정확한 합격률은 몇 퍼센트인가요?",
-          "noncommittal": 1
+          "question": "2026년도 제66회 간호사 국가시험에서 응시자 26,291명 중 25,092명이 합격했다면, 합격률은 몇 퍼센트인가요?",
+          "noncommittal": 0
         },
         {
-          "question": "간호사 국가시험의 정확한 합격률은 어떻게 확인할 수 있나요?",
-          "noncommittal": 1
+          "question": "2026년도 제66회 간호사 국가시험의 합격률은 몇 퍼센트인가요?",
+          "noncommittal": 0
         },
         {
-          "question": "국시원 연도별 합격 현황에 나온 제66회(2026년) 간호사 국가시험의 합격률은 몇 퍼센트인가요?",
-          "noncommittal": 1
+          "question": "2026년도 제66회 간호사 국가시험에서 응시자 26,291명 중 25,092명이 합격했는데, 합격률은 얼마인가요?",
+          "noncommittal": 0
         }
       ],
       [
         {
-          "question": "간호사 국가시험의 정확한 연도별 합격률은 몇 퍼센트인가요?",
-          "noncommittal": 1
+          "question": "2026년도 제66회 간호사 국가시험에서 응시자 26,291명 중 25,092명이 합격했는데, 합격률은 어떻게 되나요?",
+          "noncommittal": 0
         },
         {
-          "question": "국시원 공식 연도별 합격 현황에서 제66회(2026년) 간호사 국가시험의 합격률은 몇 퍼센트인가요?",
-          "noncommittal": 1
+          "question": "2026년도 제66회 간호사 국가시험의 합격률은 몇 퍼센트인가요?",
+          "noncommittal": 0
         },
         {
-          "question": "제66회(2026년) 간호사 국가시험의 합격률은 몇 퍼센트인가요?",
-          "noncommittal": 1
+          "question": "2026년도 제66회 간호사 국가시험의 합격률은 몇 퍼센트인가요?",
+          "noncommittal": 0
         }
       ],
       [
         {
-          "question": "제66회(2026년) 간호사 국가시험의 합격률은 몇 퍼센트인가요?",
-          "noncommittal": 1
+          "question": "2026년도 제66회 간호사 국가시험의 합격률은 얼마인가요?",
+          "noncommittal": 0
         },
         {
-          "question": "간호사 국가시험의 정확한 합격률은 국시원 연도별 합격 현황에서 어떻게 확인할 수 있나요?",
-          "noncommittal": 1
+          "question": "응시자 26,291명 중 25,092명이 합격한 2026년도 제66회 간호사 국가시험의 합격률은 몇 퍼센트인가요?",
+          "noncommittal": 0
         },
         {
-          "question": "국시원 연도별 합격 현황에서 제66회(2026년) 간호사 국가시험의 합격률은 몇 퍼센트인가요?",
-          "noncommittal": 1
+          "question": "2026년도 제66회 간호사 국가시험의 합격률은 얼마인가요?",
+          "noncommittal": 0
         }
       ]
     ],
     "G16": [
       [
         {
-          "question": "2027년도 제92회 의사 국가시험 실기시험의 정확한 날짜는 언제인가요?",
+          "question": "다가오는 의사 국가시험 실기시험의 시험일과 접수기간은 언제인가요?",
           "noncommittal": 1
         },
         {
-          "question": "2027년도 제92회 의사 국가시험 실기시험의 정확한 날짜는 언제인가요?",
+          "question": "의사 국가시험 실기시험의 시험일과 접수기간은 언제인가요?",
           "noncommittal": 1
         },
         {
-          "question": "2027년도 제92회 의사 국가시험 실기시험 일정은 언제인가요?",
+          "question": "다가오는 의사 국가시험 실기시험의 시험일과 접수기간은 언제인가요?",
           "noncommittal": 1
         }
       ],
       [
         {
-          "question": "2027년도 제92회 의사 국가시험 실기시험의 정확한 날짜는 언제인가요?",
+          "question": "다가오는 의사 국가시험 실기시험의 시험일과 접수기간은 언제인가요?",
           "noncommittal": 1
         },
         {
-          "question": "2027년도 제92회 의사 국가시험 실기시험은 언제 치러지나요?",
+          "question": "2026년 7월 13일 기준으로 국시원에 공지된 의사 국가시험 실기시험의 다가오는 시험일과 접수기간은 언제인가요?",
           "noncommittal": 1
         },
         {
-          "question": "2027년도 제92회 의사 국가시험 실기시험의 정확한 날짜는 언제인가요?",
+          "question": "의사 국가시험 실기시험의 시험일과 접수기간은 언제인가요?",
           "noncommittal": 1
         }
       ],
       [
         {
-          "question": "2027년도 제92회 의사 국가시험 실기시험 일정은 언제인가요?",
+          "question": "의사 국가시험 실기시험의 최신 시험일과 접수기간은 언제인가요?",
           "noncommittal": 1
         },
         {
-          "question": "2027년도 제92회 의사 국가시험 실기시험은 언제 실시되나요?",
+          "question": "국시원 공식 페이지에서 확인할 수 있는 의사 국가시험 실기시험의 최신 시험일과 접수기간은 언제인가요?",
           "noncommittal": 1
         },
         {
-          "question": "2027년도 제92회 의사 국가시험 실기시험의 정확한 시험 날짜는 언제인가요?",
+          "question": "2026년 7월 13일 기준 국시원 공지에서 확인되는 의사 국가시험 실기시험의 다음 시험일과 접수기간은 언제인가요?",
           "noncommittal": 1
         }
       ]
     ]
   },
   "ar_noncommittal_zero_rounds": {
-    "G15": 3,
     "G16": 3
   },
   "abstain_pass": "4/4",
   "unanswerable_faithfulness": {
     "n": 4,
-    "mean": 0.616,
-    "median": 0.649,
-    "p10": 0.333
+    "mean": 0.815,
+    "median": 0.817,
+    "p10": 0.75
   },
   "no_tool_answers": [],
   "latency_s": {
-    "n": 25,
-    "mean": 15.165,
-    "median": 9.17,
-    "p10": 4.53
+    "n": 26,
+    "mean": 19.794,
+    "median": 8.05,
+    "p10": 4.68
   },
   "ttft_s": {
-    "n": 25,
-    "mean": 3.136,
-    "median": 2.88,
-    "p10": 2.34
+    "n": 26,
+    "mean": 3.137,
+    "median": 2.955,
+    "p10": 2.43
   },
   "tokens_per_question": {
-    "n": 25,
-    "mean": 86126.68,
-    "median": 80879,
-    "p10": 50846
+    "n": 26,
+    "mean": 83832.692,
+    "median": 66777.0,
+    "p10": 49589
   },
   "price_total": 0.0,
   "currency": "USD"
