@@ -1196,11 +1196,13 @@ def agent_chat_stream(body: ChatIn, user=Depends(_login_user)):
         try:
             for u in _dify_updates(url, key, payload, user=user):
                 if u.get("type") != "open":
-                    yield _sse(u)
+                    # Dify가 실패한 대화는 기록(예: 모델이 거절한 질문)이 다음 요청에 다시 실려 또 실패할 수 있다:
+                    # 화면이 다음 메시지부터 새 대화로 시작하게 reset을 붙인다 (우리 쪽 시간 초과는 제외)
+                    yield _sse({**u, "reset": True} if u.get("type") == "error" and u.get("code") != "timeout" else u)
                     continue
                 if u["status"] != 200:
                     status, detail = _dify_fail(u["status"], body.conversation_id)
-                    yield _sse({"type": "error", "code": str(status), "message": detail})
+                    yield _sse({"type": "error", "code": str(status), "message": detail, "reset": True})
                     return
         except httpx.HTTPError:
             yield _sse({"type": "error", "code": "connect",

@@ -374,6 +374,8 @@ a.card:hover, .card.clickable:hover { border-color: var(--accent-line); box-shad
 .turn { display: flex; flex-direction: column; gap: 6px; animation: turn-in .38s var(--ease-out); }
 @keyframes turn-in { from { opacity: .2; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .turn.user { align-items: flex-end; }
+.turn.notice { align-items: center; }
+.turn.notice .bubble { font-size: 13px; color: var(--muted, inherit); opacity: .8; }
 .turn.user .bubble { background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 20px 20px 6px 20px; padding: 10px 16px; max-width: 80%; }
 .assist-row { display: flex; align-items: flex-start; gap: 12px; }
 .assist-content { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
