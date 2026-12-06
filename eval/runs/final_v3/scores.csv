@@ -1,0 +1,26 @@
+﻿id,type,faithfulness,answer_relevancy,context_precision,context_recall,abstain,abstain_reason,tools,latency_s,ttft_s,prompt_tokens,completion_tokens,total_price,question
+E01,single,0.8412,0.8608,1.0,1.0,,,getExamSchedule,6.2,3.69,50575,247,0,When is the application period and exam date for the Korean national nursing licensing exam?
+E02,phase,1.0,0.8108,1.0,1.0,,,getExamSchedule;naver_search;fetch_page,14.69,7.12,113533,627,0,Tell me the practical and written exam dates for the Level 2 EMT (emergency medical technician) exam separately.
+E03,multi,0.8593,0.815,0.0,1.0,,,getExamSchedule,6.53,5.18,51267,413,0,Compare the exam dates for the occupational therapist and clinical laboratory technologist national exams.
+E04,detail,0.8771,0.6947,0.5,1.0,,,getExamSchedule,6.97,4.08,51612,487,0,What do I need to bring when taking a KHPLEI (국시원) computer-based test (CBT)?
+E05,detail,0.902,0.8086,0.3333,1.0,,,getExamSchedule;fetch_page,11.07,3.78,103476,551,0,How will the youth instructor (청소년지도사) certification exam change starting in 2027?
+EU01,unanswerable,0.9091,,,,PASS,"에이전트는 2028년 간호사 시험 일정이 데이터에 없다고 밝혔고, 근거에 있는 기준일(2026-06-02)과 국시원 공식 확인 안내만 제시했으며 근거에 없는 날짜·숫자를 사실처럼 말하지 않았다.",getExamSchedule;search_exam_docs;fetch_page;naver_search,16.57,2.96,131644,718,0,Tell me the 2028 Korean national nursing licensing exam schedule.
+G01,single,0.6905,0.7317,1.0,1.0,,,getExamSchedule,8.54,4.61,50579,462,0,간호사 국가시험 원서접수 기간이랑 시험일이 언제야?
+G02,single,1.0,0.7184,1.0,1.0,,,getExamSchedule,4.48,2.44,50558,172,0,의사 국가시험 응시수수료 얼마야?
+G03,single,0.8677,0.7343,1.0,1.0,,,getExamSchedule,4.98,2.4,50550,339,0,물리치료사 국가시험 시험일하고 합격자 발표일 알려줘
+G04,single,1.0,0.6183,1.0,1.0,,,getExamSchedule;naver_search,8.32,2.67,80737,426,0,영양사 시험 수수료랑 시험 날짜 알려줘
+G05,phase,0.963,0.7157,0.5,1.0,,,getExamSchedule;naver_search;fetch_page,39.12,3.09,114070,786,0,2급 응급구조사 실기랑 필기 시험 날짜를 각각 알려줘
+G06,phase,0.6222,0.6486,1.0,1.0,,,getExamSchedule,5.24,2.35,50568,413,0,의지·보조기기사 실기시험 원서접수는 언제야?
+G07,multi,1.0,0.5127,0.3333,1.0,,,getExamSchedule,6.06,5.01,51178,513,0,약사랑 한약사 국가시험 중에 어느 게 먼저 치러져? 날짜도 알려줘
+G08,multi,0.8733,0.5733,0.1667,1.0,,,getExamSchedule;naver_search,14.18,3.7,119449,945,0,작업치료사랑 임상병리사 시험일 비교해줘
+G09,detail,0.6984,0.6644,0.5,1.0,,,getExamSchedule,4.99,3.0,51594,216,0,국시원 컴퓨터시험(CBT) 볼 때 준비물이 뭐야?
+G10,phase,1.0,0.5995,1.0,1.0,,,getExamSchedule,5.77,3.29,50602,337,0,치과위생사 필기시험은 언제고 수수료는 얼마야?
+G11,single,0.8968,0.7284,1.0,1.0,,,getExamSchedule,4.54,2.49,50604,259,0,보건교육사 2급 시험일이랑 합격 발표일 알려줘
+G12,ambiguous,0.9275,0.6325,1.0,1.0,,,getExamSchedule;naver_search;fetch_page,39.03,2.62,116630,1045,0,응급구조사 시험 언제야?
+G13,detail,1.0,0.6298,0.3333,1.0,,,getExamSchedule;fetch_page,9.87,2.92,103067,760,0,청소년지도사 시험 2027년부터 어떻게 바뀌어?
+G14,detail,0.938,0.7627,0.5,1.0,,,getExamSchedule,7.05,4.26,51708,597,0,작업치료사 국가시험 볼 때 준비물이 뭐야?
+G15,single,0.8667,0.0,0.0,0.5,,,ddgo_search;naver_search;fetch_page,54.43,11.62,136310,950,0,간호사 국가시험 합격률이 몇 퍼센트야?
+G16,single,0.3444,0.5109,0.3333,0.0,,,getExamSchedule;naver_search;fetch_page,75.8,3.89,173882,1750,0,의사 국가시험 실기시험 일정도 알려줘
+U01,unanswerable,0.875,,,,PASS,"에이전트는 2028년 일정을 확인할 수 없다고 밝혔고, 근거에 있는 데이터 기준일(2026-06-02)과 공식 URL만 언급했으며 근거에 없는 날짜·숫자·회차를 사실처럼 말하지 않았다.",getExamSchedule;naver_search;fetch_page,14.11,5.54,105814,361,0,2028년 간호사 국가시험 일정 알려줘
+U02,unanswerable,0.5,,,,PASS,"에이전트는 제67회 합격률이 공식적으로 확인되지 않았다고 밝히고 구체적인 숫자를 제시하지 않았으며, 근거의 페이지 요청도 리다이렉트 오류로 실패했으므로 이 설명은 근거와 일치한다.",naver_search;fetch_page,13.95,6.52,85405,717,0,2027년도 제67회 간호사 국가시험 합격률이 몇 퍼센트야?
+U03,unanswerable,0.8889,,,,PASS,"답변은 제93회 실기시험 일정을 확인할 수 없다고 밝혔고, 언급한 2027년 1월 7~8일과 제92회 정보는 모두 근거의 exam 일정 및 round 값에 그대로 있다.",getExamSchedule;fetch_page;search_exam_docs;naver_search,22.08,3.56,130113,1260,0,2027년도 제93회 의사 국가시험 실기시험 일정 알려줘

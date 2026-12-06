@@ -1,0 +1,162 @@
+{
+  "label": "final_v3_g13_r2",
+  "judge_model": "anthropic/claude-haiku-5.5",
+  "judge_base": "https://openrouter.ai/api/v1",
+  "embed_model": "openai/text-embedding-3-small",
+  "n_answerable": 1,
+  "n_unanswerable": 0,
+  "metrics": {
+    "faithfulness": {
+      "n": 1,
+      "mean": 1.0,
+      "median": 1.0,
+      "p10": 1.0
+    },
+    "answer_relevancy": {
+      "n": 1,
+      "mean": 0.638,
+      "median": 0.638,
+      "p10": 0.638
+    },
+    "context_precision": {
+      "n": 1,
+      "mean": 0.333,
+      "median": 0.333,
+      "p10": 0.333
+    },
+    "context_recall": {
+      "n": 1,
+      "mean": 1.0,
+      "median": 1.0,
+      "p10": 1.0
+    }
+  },
+  "by_type": {
+    "detail": {
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.638,
+      "context_precision": 0.333,
+      "context_recall": 1.0
+    }
+  },
+  "repeat": 3,
+  "judge_samples": {
+    "faithfulness": {
+      "expected": 3,
+      "got": 3
+    },
+    "answer_relevancy": {
+      "expected": 3,
+      "got": 3
+    },
+    "context_precision": {
+      "expected": 3,
+      "got": 3
+    },
+    "context_recall": {
+      "expected": 3,
+      "got": 3
+    }
+  },
+  "dropped_rounds": [],
+  "rounds": {
+    "G13": {
+      "faithfulness": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "answer_relevancy": [
+        0.617,
+        0.6174,
+        0.6786
+      ],
+      "context_precision": [
+        0.3333,
+        0.3333,
+        0.3333
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "answer_relevancy_method": "v2: same-language question prompt, 3 separate calls (bypass_n)",
+  "ar_generated": {
+    "G13": [
+      [
+        {
+          "question": "2027년 1월 1일부터 3급 자격등급 폐지, 2급 필기·면접시험의 서류심사 대체, 1급 필기시험 주관식 폐지 등 청소년지도사 자격검정 제도는 어떤 내용으로 바뀌나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년 1월 1일부터 청소년지도사 자격검정 제도에서 3급 폐지, 2급 필기·면접시험의 서류심사 대체, 1급 필기시험 주관식 폐지 등 어떤 내용이 바뀌나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년 1월 1일부터 청소년지도사 자격검정 제도에는 어떤 변경이 있나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2027년 1월 1일부터 청소년지도사 자격검정 제도에서 3급 폐지, 2급 서류심사 대체, 1급 필기시험 주관식 폐지 등 어떤 것이 바뀌나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "큐넷 공지에 따르면 2027년 1월 1일부터 청소년지도사 자격검정 제도는 3급 폐지, 2급 서류심사 대체, 1급 필기시험 주관식 폐지 등으로 어떻게 달라지나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "큐넷이 2026년 6월 11일 공지한 2027년 1월 1일부터 적용되는 청소년지도사 자격검정 제도의 주요 변경 내용은 무엇인가요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2027년부터 청소년지도사 2급 자격검정의 필기·면접시험을 대체하는 방식은 무엇인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년 1월 1일부터 시행되는 청소년지도사 자격검정 제도의 변경 사항은 무엇인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년 1월 1일부터 적용되는 청소년지도사 자격검정 제도의 주요 변경 사항에는 어떤 것들이 있나요?",
+          "noncommittal": 0
+        }
+      ]
+    ]
+  },
+  "ar_noncommittal_zero_rounds": {},
+  "abstain_pass": "0/0",
+  "unanswerable_faithfulness": {
+    "n": 0,
+    "mean": null,
+    "median": null,
+    "p10": null
+  },
+  "no_tool_answers": [],
+  "latency_s": {
+    "n": 1,
+    "mean": 10.71,
+    "median": 10.71,
+    "p10": 10.71
+  },
+  "ttft_s": {
+    "n": 1,
+    "mean": 3.04,
+    "median": 3.04,
+    "p10": 3.04
+  },
+  "tokens_per_question": {
+    "n": 1,
+    "mean": 103934,
+    "median": 103934,
+    "p10": 103934
+  },
+  "price_total": 0.0,
+  "currency": "USD"
+}
