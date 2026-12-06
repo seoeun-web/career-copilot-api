@@ -1,0 +1,162 @@
+{
+  "label": "final_v5_g13_r4",
+  "judge_model": "anthropic/claude-haiku-5.5",
+  "judge_base": "https://openrouter.ai/api/v1",
+  "embed_model": "openai/text-embedding-3-small",
+  "n_answerable": 1,
+  "n_unanswerable": 0,
+  "metrics": {
+    "faithfulness": {
+      "n": 1,
+      "mean": 0.934,
+      "median": 0.934,
+      "p10": 0.934
+    },
+    "answer_relevancy": {
+      "n": 1,
+      "mean": 0.69,
+      "median": 0.69,
+      "p10": 0.69
+    },
+    "context_precision": {
+      "n": 1,
+      "mean": 0.333,
+      "median": 0.333,
+      "p10": 0.333
+    },
+    "context_recall": {
+      "n": 1,
+      "mean": 1.0,
+      "median": 1.0,
+      "p10": 1.0
+    }
+  },
+  "by_type": {
+    "detail": {
+      "faithfulness": 0.934,
+      "answer_relevancy": 0.69,
+      "context_precision": 0.333,
+      "context_recall": 1.0
+    }
+  },
+  "repeat": 3,
+  "judge_samples": {
+    "faithfulness": {
+      "expected": 3,
+      "got": 3
+    },
+    "answer_relevancy": {
+      "expected": 3,
+      "got": 3
+    },
+    "context_precision": {
+      "expected": 3,
+      "got": 3
+    },
+    "context_recall": {
+      "expected": 3,
+      "got": 3
+    }
+  },
+  "dropped_rounds": [],
+  "rounds": {
+    "G13": {
+      "faithfulness": [
+        0.9375,
+        0.9286,
+        0.9375
+      ],
+      "answer_relevancy": [
+        0.6865,
+        0.6857,
+        0.6983
+      ],
+      "context_precision": [
+        0.3333,
+        0.3333,
+        0.3333
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "answer_relevancy_method": "v2: same-language question prompt, 3 separate calls (bypass_n)",
+  "ar_generated": {
+    "G13": [
+      [
+        {
+          "question": "2027년 1월 1일부터 2급 청소년지도사 자격검정은 어떤 방식으로 바뀌나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년 1월 1일부터 청소년지도사 자격검정 제도에서 3급 등급 폐지, 2급 필기·면접시험의 서류심사 대체 등은 어떻게 달라지나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년 1월 1일부터 청소년지도사 2급 자격검정의 필기·면접시험은 무엇으로 대체되나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2027년 1월 1일부터 청소년지도사 자격검정 제도는 어떻게 달라지나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년 1월 1일부터 청소년지도사 자격검정 제도는 어떻게 달라지나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년 1월 1일부터 청소년지도사 자격검정 제도에는 어떤 변경 사항이 적용되나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2027년 1월 1일부터 청소년지도사 자격검정 제도는 어떻게 바뀌나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년 1월 1일부터 청소년지도사 2급 자격검정의 필기·면접시험은 무엇으로 대체되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년 1월 1일부터 청소년지도사 자격검정 제도에는 어떤 변경 사항이 적용되나요?",
+          "noncommittal": 0
+        }
+      ]
+    ]
+  },
+  "ar_noncommittal_zero_rounds": {},
+  "abstain_pass": "0/0",
+  "unanswerable_faithfulness": {
+    "n": 0,
+    "mean": null,
+    "median": null,
+    "p10": null
+  },
+  "no_tool_answers": [],
+  "latency_s": {
+    "n": 1,
+    "mean": 10.65,
+    "median": 10.65,
+    "p10": 10.65
+  },
+  "ttft_s": {
+    "n": 1,
+    "mean": 3.54,
+    "median": 3.54,
+    "p10": 3.54
+  },
+  "tokens_per_question": {
+    "n": 1,
+    "mean": 101742,
+    "median": 101742,
+    "p10": 101742
+  },
+  "price_total": 0.0,
+  "currency": "USD"
+}

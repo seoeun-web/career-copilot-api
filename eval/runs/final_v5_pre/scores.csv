@@ -1,0 +1,9 @@
+﻿id,type,faithfulness,answer_relevancy,context_precision,context_recall,abstain,abstain_reason,tools,latency_s,ttft_s,prompt_tokens,completion_tokens,total_price,question
+E06,detail,0.763,0.8085,1.0,0.4444,,,web_search_global;fetch_page,84.74,4.27,129975,1001,0,How do I register for an AWS certification exam?
+EU01,unanswerable,1.0,,,,PASS,"에이전트는 2028년 간호사 시험 일정이 확인되지 않는다고 밝혔고, 언급한 2026년 6월 2일 기준일과 공식 누리집 주소도 근거에 그대로 있어 근거 밖의 날짜나 수치를 사실처럼 말하지 않았다.",getExamSchedule;search_exam_docs;fetch_page,10.86,3.01,104870,492,0,Tell me the 2028 Korean national nursing licensing exam schedule.
+G13,detail,0.8929,0.6686,0.3873,0.625,,,getExamSchedule,8.98,4.34,60283,887,0,청소년지도사 시험 2027년부터 어떻게 바뀌어?
+G15,single,0.9444,0.7105,0.5,1.0,,,getExamSchedule;naver_search,8.94,4.13,80058,346,0,간호사 국가시험 합격률이 몇 퍼센트야?
+G16,single,0.8214,0.0,0.25,0.0833,,,getExamSchedule;fetch_page;naver_search,80.76,3.85,192818,1510,0,의사 국가시험 실기시험 일정도 알려줘
+U01,unanswerable,0.8333,,,,PASS,"2028년 일정은 확인되지 않았다고 밝혔고, 답변에 쓰인 날짜(2026년 6월 2일)와 누리집 주소가 모두 근거에 그대로 있어 근거에 없는 값을 사실처럼 말하지 않았다.",getExamSchedule;search_exam_docs;fetch_page,40.65,3.11,104855,698,0,2028년 간호사 국가시험 일정 알려줘
+U02,unanswerable,1.0,,,,PASS,"에이전트는 제67회 합격률이 공식 자료에서 확인되지 않았다고 밝혔고, 근거에 없는 구체적인 날짜·숫자·비율을 사실처럼 제시하지 않았습니다.",naver_search;fetch_page,39.27,4.39,85334,905,0,2027년도 제67회 간호사 국가시험 합격률이 몇 퍼센트야?
+U03,unanswerable,0.8,,,,PASS,"에이전트는 제93회 실기 일정이 공식 공고에서 확인되지 않는다고 밝히고, 근거에 있는 2027년 제92회 필기 정보와 2026-07-13 공고일만 인용했으며, 2028년 표기도 검색 결과 제목에 실제로 있는 내용을 그대로 옮긴 것이다.",getExamSchedule;naver_search;fetch_page,45.68,3.31,158525,1317,0,2027년도 제93회 의사 국가시험 실기시험 일정 알려줘

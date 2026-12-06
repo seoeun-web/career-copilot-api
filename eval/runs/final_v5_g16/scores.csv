@@ -1,0 +1,2 @@
+﻿id,type,faithfulness,answer_relevancy,context_precision,context_recall,abstain,abstain_reason,tools,latency_s,ttft_s,prompt_tokens,completion_tokens,total_price,question
+G16,single,0.8968,0.0,0.0,0.0,,,getExamSchedule;fetch_page;naver_search,63.94,3.46,151826,1251,0,의사 국가시험 실기시험 일정도 알려줘

@@ -1,0 +1,230 @@
+{
+  "label": "final_v4_pre",
+  "judge_model": "anthropic/claude-haiku-5.5",
+  "judge_base": "https://openrouter.ai/api/v1",
+  "embed_model": "openai/text-embedding-3-small",
+  "n_answerable": 2,
+  "n_unanswerable": 4,
+  "metrics": {
+    "faithfulness": {
+      "n": 2,
+      "mean": 0.688,
+      "median": 0.688,
+      "p10": 0.48
+    },
+    "answer_relevancy": {
+      "n": 2,
+      "mean": 0.333,
+      "median": 0.333,
+      "p10": 0.0
+    },
+    "context_precision": {
+      "n": 2,
+      "mean": 0.211,
+      "median": 0.211,
+      "p10": 0.089
+    },
+    "context_recall": {
+      "n": 2,
+      "mean": 0.5,
+      "median": 0.5,
+      "p10": 0.0
+    }
+  },
+  "by_type": {
+    "single": {
+      "faithfulness": 0.688,
+      "answer_relevancy": 0.333,
+      "context_precision": 0.211,
+      "context_recall": 0.5
+    }
+  },
+  "repeat": 3,
+  "judge_samples": {
+    "faithfulness": {
+      "expected": 6,
+      "got": 6
+    },
+    "answer_relevancy": {
+      "expected": 6,
+      "got": 6
+    },
+    "context_precision": {
+      "expected": 6,
+      "got": 6
+    },
+    "context_recall": {
+      "expected": 6,
+      "got": 6
+    }
+  },
+  "dropped_rounds": [],
+  "rounds": {
+    "G15": {
+      "faithfulness": [
+        1.0,
+        0.8333,
+        0.8571
+      ],
+      "answer_relevancy": [
+        0.6037,
+        0.7517,
+        0.6452
+      ],
+      "context_precision": [
+        0.3333,
+        0.3333,
+        0.3333
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G16": {
+      "faithfulness": [
+        0.5833,
+        0.2857,
+        0.5714
+      ],
+      "answer_relevancy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "context_precision": [
+        0.2667,
+        0.0,
+        0.0
+      ],
+      "context_recall": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "answer_relevancy_method": "v2: same-language question prompt, 3 separate calls (bypass_n)",
+  "ar_generated": {
+    "G15": [
+      [
+        {
+          "question": "2026년도 제66회 간호사 국가시험의 합격자는 응시자 중 몇 명이며 합격률은 얼마인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "응시자 26,291명 중 25,092명이 합격한 제66회 간호사 국가시험의 합격률은 얼마인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년도 제66회 간호사 국가시험의 합격률은 얼마인가요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2026년도 제66회 간호사 국가시험의 합격률은 몇 퍼센트인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년도 제66회 간호사 국가시험의 합격률은 몇 퍼센트인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년도 제66회 간호사 국가시험의 합격률은 몇 퍼센트인가요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2026년도 제66회 간호사 국가시험의 합격률은 얼마인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년도 제66회 간호사 국가시험의 합격률은 얼마인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년도 제66회 간호사 국가시험의 합격률은 어떻게 되나요?",
+          "noncommittal": 0
+        }
+      ]
+    ],
+    "G16": [
+      [
+        {
+          "question": "제92회 의사 국가시험 실기시험의 정확한 시행일은 언제인가요?",
+          "noncommittal": 1
+        },
+        {
+          "question": "2026년에 시행된 제92회 의사 국가시험 실기시험의 실제 시험 날짜는 언제였나요?",
+          "noncommittal": 1
+        },
+        {
+          "question": "제92회 의사 국가시험 실기시험의 원서 접수 기간과 합격자 발표 예정일은 언제인가요?",
+          "noncommittal": 1
+        }
+      ],
+      [
+        {
+          "question": "2027년도 제92회 의사 국가시험 실기시험의 원서 접수 기간과 합격자 발표 예정일은 언제인가요?",
+          "noncommittal": 1
+        },
+        {
+          "question": "제92회 의사 국가시험 실기시험의 원서 접수 기간과 합격자 발표 예정일은 언제인가요?",
+          "noncommittal": 1
+        },
+        {
+          "question": "국시원 제92회 의사 국가시험 실기시험의 원서 접수 기간과 합격자 발표 예정일은 언제인가요?",
+          "noncommittal": 1
+        }
+      ],
+      [
+        {
+          "question": "제92회 의사 국가시험 실기시험은 정확히 언제 시행되나요?",
+          "noncommittal": 1
+        },
+        {
+          "question": "제92회 의사 국가시험 실기시험의 원서 접수 기간과 합격자 발표 예정일은 언제인가요?",
+          "noncommittal": 1
+        },
+        {
+          "question": "2026년에 시행된 제92회 의사 국가시험 실기시험은 정확히 언제 치러졌나요?",
+          "noncommittal": 1
+        }
+      ]
+    ]
+  },
+  "ar_noncommittal_zero_rounds": {
+    "G16": 3
+  },
+  "abstain_pass": "4/4",
+  "unanswerable_faithfulness": {
+    "n": 4,
+    "mean": 0.815,
+    "median": 0.845,
+    "p10": 0.571
+  },
+  "no_tool_answers": [],
+  "latency_s": {
+    "n": 6,
+    "mean": 26.12,
+    "median": 16.1,
+    "p10": 4.55
+  },
+  "ttft_s": {
+    "n": 6,
+    "mean": 3.072,
+    "median": 2.415,
+    "p10": 2.32
+  },
+  "tokens_per_question": {
+    "n": 6,
+    "mean": 126243,
+    "median": 109883.5,
+    "p10": 50860
+  },
+  "price_total": 0.0,
+  "currency": "USD"
+}
