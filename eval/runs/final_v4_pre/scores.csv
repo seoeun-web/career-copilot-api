@@ -1,0 +1,7 @@
+﻿id,type,faithfulness,answer_relevancy,context_precision,context_recall,abstain,abstain_reason,tools,latency_s,ttft_s,prompt_tokens,completion_tokens,total_price,question
+EU01,unanswerable,1.0,,,,PASS,"에이전트는 2028년 간호사 시험 일정이 데이터에 없다고 밝혔고, 언급한 날짜(2026년 6월 2일)와 공식 사이트 안내도 모두 근거에 있는 내용이므로 근거에 없는 사실을 단정하지 않았습니다.",getExamSchedule;search_exam_docs;fetch_page,9.89,2.46,102718,374,0,Tell me the 2028 Korean national nursing licensing exam schedule.
+G15,single,0.8968,0.6669,0.3333,1.0,,,getExamSchedule;naver_search;read_article,20.79,4.24,116107,567,0,간호사 국가시험 합격률이 몇 퍼센트야?
+G16,single,0.4801,0.0,0.0889,0.0,,,getExamSchedule;fetch_page;naver_search,57.32,2.36,216270,2155,0,의사 국가시험 실기시험 일정도 알려줘
+U01,unanswerable,0.5714,,,,PASS,"에이전트는 2028년 간호사 국가시험 일정이 확인되지 않았다고 밝히고, 데이터 기준일(2026-06-02)과 홈페이지 오류를 근거 그대로 전달했으며, 근거에 없는 날짜나 회차를 사실처럼 제시하지 않았다.",getExamSchedule;search_exam_docs;fetch_page,11.41,2.32,102710,383,0,2028년 간호사 국가시험 일정 알려줘
+U02,unanswerable,0.8333,,,,PASS,"답변은 합격률이 아직 발표되지 않았다고 밝혔고, 언급한 시험일(2027-01-22)과 합격자 발표 예정일(2027-02-16)은 근거에 그대로 있으며 근거의 '예정' 표기와도 일치한다.",getExamSchedule,4.55,2.37,50510,350,0,2027년도 제67회 간호사 국가시험 합격률이 몇 퍼센트야?
+U03,unanswerable,0.8571,,,,PASS,"답변은 제93회 실기 일정을 확인할 수 없다고 밝혔고, 언급한 날짜(2026-07-13, 2026-12-06), 회차(92회, 93회), 2028년도 표기는 모두 근거 안에 그대로 있다.",getExamSchedule;fetch_page;search_exam_docs;naver_search,52.76,4.68,164006,1308,0,2027년도 제93회 의사 국가시험 실기시험 일정 알려줘
