@@ -121,7 +121,8 @@ def ragas_scores(rows, cfg, repeat: int, dropped: list) -> dict[str, dict]:
         dropped += [{"round": rnd, "id": i, "metric": m}
                     for i, m in take_round(acc, rows, res.to_pandas().to_dict("records"), RAGAS_COLS, rnd)]
     return {k: {**{m: (round(statistics.mean(v), 4) if v else None) for m, v in d.items()},
-                **{f"{m}_n": len(v) for m, v in d.items()}} for k, d in acc.items()}
+                **{f"{m}_n": len(v) for m, v in d.items()},
+                **{f"{m}_rounds": v for m, v in d.items()}} for k, d in acc.items()}
 
 
 def abstain_scores(rows, llm) -> dict[str, dict]:
@@ -173,6 +174,8 @@ def summarize(label, cfg, scored: list[dict], dropped: list | None = None, repea
         # 지표별 판사 표본 수 (기대 = 답할 수 있는 질문 수 × repeat). 모자라면 dropped_rounds 에 어느 회차·질문이 빠졌는지 있다
         "judge_samples": {m: {"expected": len(ans) * repeat, "got": sum(s.get(f"{m}_n") or 0 for s in ans)} for m in METRICS},
         "dropped_rounds": dropped or [],
+        # 회차별 원점수 (판사 흔들림 확인용). 평균은 위 metrics 와 같다
+        "rounds": {s["id"]: {m: s.get(f"{m}_rounds") for m in METRICS} for s in ans},
         "abstain_pass": f"{sum(1 for s in una if s.get('abstain') == 'PASS')}/{len(una)}",
         "unanswerable_faithfulness": _stats([s.get("faithfulness") for s in una]),
         "no_tool_answers": [s["id"] for s in scored if not s.get("tools")],
