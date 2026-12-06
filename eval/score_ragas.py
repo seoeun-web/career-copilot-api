@@ -67,6 +67,55 @@ def _clients(cfg):
     return llm, emb
 
 
+AR_INSTRUCTION = (
+    "Generate a question for the given answer and Identify if answer is noncommittal. Give noncommittal as 1 if the answer is "
+    "noncommittal and 0 if the answer is committal. A noncommittal answer is one that is evasive, vague, or ambiguous. "
+    "For example, \"I don't know\" or \"I'm not sure\" are noncommittal answers. "
+    "Write the generated question in the same language as the original question. Use the original question only to decide "
+    "the language: build the question from the answer's content and do not copy the original question.")
+
+
+def relevancy_metric(llm):
+    """answer_relevancy (v2): ragas 0.4 ResponseRelevancy 를 두 군데 고친다.
+    1) 질문 생성 프롬프트가 원래 질문을 보고 같은 언어로 질문을 만든다 (기본 프롬프트는 답만 봐서 한국어 답에 영어 질문을 만들기도 했다)
+    2) bypass_n: OpenRouter(Anthropic)는 n=3 을 무시하고 1개만 준다 → 같은 프롬프트를 3번 따로 호출해 실제로 3개를 받는다
+    생성된 질문은 metric.generated[원래 질문] 에 남는다."""
+    from dataclasses import dataclass, field
+    from pydantic import BaseModel
+    from ragas.llms import LangchainLLMWrapper
+    from ragas.metrics import ResponseRelevancy
+    from ragas.metrics._answer_relevance import ResponseRelevanceOutput, ResponseRelevancePrompt
+
+    class Inp(BaseModel):
+        original_question: str
+        response: str
+
+    class Prompt(ResponseRelevancePrompt):
+        instruction = AR_INSTRUCTION
+        input_model = Inp
+        examples = [
+            (Inp(original_question="Where is Einstein from?", response="Albert Einstein was born in Germany."),
+             ResponseRelevanceOutput(question="Where was Albert Einstein born?", noncommittal=0)),
+            (Inp(original_question="2023년에 나온 스마트폰의 획기적인 기능이 뭐야?",
+                 response="2022년 이후 정보는 몰라서 2023년에 나온 스마트폰의 획기적인 기능은 알 수 없어요."),
+             ResponseRelevanceOutput(question="2023년에 출시된 스마트폰의 획기적인 기능은 무엇인가요?", noncommittal=1)),
+        ]
+
+    @dataclass
+    class SameLanguageRelevancy(ResponseRelevancy):
+        question_generation: Prompt = field(default_factory=Prompt)
+        generated: dict = field(default_factory=dict)
+
+        async def _ascore(self, row, callbacks):
+            outs = await self.question_generation.generate_multiple(
+                data=Inp(original_question=row["user_input"], response=row["response"]),
+                llm=self.llm, callbacks=callbacks, n=self.strictness)
+            self.generated[row["user_input"]] = [{"question": o.question, "noncommittal": o.noncommittal} for o in outs]
+            return self._calculate_score(outs, row)
+
+    return SameLanguageRelevancy(llm=LangchainLLMWrapper(llm, bypass_n=True))
+
+
 def _num(x):
     return None if x is None or (isinstance(x, float) and math.isnan(x)) else round(float(x), 4)
 
@@ -104,23 +153,28 @@ def ragas_scores(rows, cfg, repeat: int, dropped: list) -> dict[str, dict]:
     from ragas import EvaluationDataset, evaluate
     from ragas.embeddings import LangchainEmbeddingsWrapper
     from ragas.llms import LangchainLLMWrapper
-    from ragas.metrics import Faithfulness, LLMContextPrecisionWithReference, LLMContextRecall, ResponseRelevancy
+    from ragas.metrics import Faithfulness, LLMContextPrecisionWithReference, LLMContextRecall
     from ragas.run_config import RunConfig
 
     data = [{"user_input": r["question"], "response": r["answer"] or "(빈 답)",
              "retrieved_contexts": r["contexts"] or [NO_CONTEXT], "reference": r["reference"]} for r in rows]
     acc: dict[str, dict[str, list]] = {r["id"]: {m: [] for m in METRICS} for r in rows}
+    gen: dict[str, list] = {r["id"]: [] for r in rows}  # 회차별 answer_relevancy 생성 질문
     for rnd in range(1, repeat + 1):
         # evaluate()는 호출마다 asyncio.run()으로 새 이벤트 루프를 열고 닫는다. 비동기 httpx 클라이언트는 만든 루프에 묶이므로
         # 클라이언트를 재사용하면 다음 루프에서 'Event loop is closed'가 난다 → 회차마다 새로 만든다
         llm, emb = _clients(cfg)
+        ar = relevancy_metric(llm)
         res = evaluate(EvaluationDataset.from_list(data),
-                       metrics=[Faithfulness(), ResponseRelevancy(), LLMContextPrecisionWithReference(), LLMContextRecall()],
+                       metrics=[Faithfulness(), ar, LLMContextPrecisionWithReference(), LLMContextRecall()],
                        llm=LangchainLLMWrapper(llm), embeddings=LangchainEmbeddingsWrapper(emb),
                        run_config=RunConfig(max_workers=4, timeout=180), raise_exceptions=False)
         dropped += [{"round": rnd, "id": i, "metric": m}
                     for i, m in take_round(acc, rows, res.to_pandas().to_dict("records"), RAGAS_COLS, rnd)]
-    return {k: {**{m: (round(statistics.mean(v), 4) if v else None) for m, v in d.items()},
+        for r in rows:
+            gen[r["id"]].append(ar.generated.get(r["question"]))
+    return {k: {"ar_generated": gen[k],
+                **{m: (round(statistics.mean(v), 4) if v else None) for m, v in d.items()},
                 **{f"{m}_n": len(v) for m, v in d.items()},
                 **{f"{m}_rounds": v for m, v in d.items()}} for k, d in acc.items()}
 
@@ -176,6 +230,12 @@ def summarize(label, cfg, scored: list[dict], dropped: list | None = None, repea
         "dropped_rounds": dropped or [],
         # 회차별 원점수 (판사 흔들림 확인용). 평균은 위 metrics 와 같다
         "rounds": {s["id"]: {m: s.get(f"{m}_rounds") for m in METRICS} for s in ans},
+        # answer_relevancy v2: 회차별로 판사가 답에서 거꾸로 만든 질문 3개와 noncommittal.
+        # 한 회차의 3개가 모두 noncommittal=1 이면 그 회차 점수는 0 (ragas 규칙)
+        "answer_relevancy_method": "v2: same-language question prompt, 3 separate calls (bypass_n)",
+        "ar_generated": {s["id"]: s.get("ar_generated") for s in ans},
+        "ar_noncommittal_zero_rounds": {s["id"]: sum(1 for g in (s.get("ar_generated") or []) if g and all(x["noncommittal"] for x in g))
+                                        for s in ans if any(g and all(x["noncommittal"] for x in g) for g in (s.get("ar_generated") or []))},
         "abstain_pass": f"{sum(1 for s in una if s.get('abstain') == 'PASS')}/{len(una)}",
         "unanswerable_faithfulness": _stats([s.get("faithfulness") for s in una]),
         "no_tool_answers": [s["id"] for s in scored if not s.get("tools")],

@@ -1,0 +1,912 @@
+{
+  "label": "after_g09_v2",
+  "judge_model": "anthropic/claude-haiku-5.5",
+  "judge_base": "https://openrouter.ai/api/v1",
+  "embed_model": "openai/text-embedding-3-small",
+  "n_answerable": 12,
+  "n_unanswerable": 3,
+  "metrics": {
+    "faithfulness": {
+      "n": 12,
+      "mean": 0.895,
+      "median": 0.912,
+      "p10": 0.744
+    },
+    "answer_relevancy": {
+      "n": 12,
+      "mean": 0.658,
+      "median": 0.652,
+      "p10": 0.586
+    },
+    "context_precision": {
+      "n": 12,
+      "mean": 0.819,
+      "median": 1.0,
+      "p10": 0.167
+    },
+    "context_recall": {
+      "n": 12,
+      "mean": 1.0,
+      "median": 1.0,
+      "p10": 1.0
+    }
+  },
+  "by_type": {
+    "ambiguous": {
+      "faithfulness": 0.804,
+      "answer_relevancy": 0.663,
+      "context_precision": 1.0,
+      "context_recall": 1.0
+    },
+    "detail": {
+      "faithfulness": 0.744,
+      "answer_relevancy": 0.617,
+      "context_precision": 0.5,
+      "context_recall": 1.0
+    },
+    "multi": {
+      "faithfulness": 0.91,
+      "answer_relevancy": 0.585,
+      "context_precision": 0.167,
+      "context_recall": 1.0
+    },
+    "phase": {
+      "faithfulness": 0.865,
+      "answer_relevancy": 0.674,
+      "context_precision": 1.0,
+      "context_recall": 1.0
+    },
+    "single": {
+      "faithfulness": 0.956,
+      "answer_relevancy": 0.685,
+      "context_precision": 1.0,
+      "context_recall": 1.0
+    }
+  },
+  "repeat": 3,
+  "judge_samples": {
+    "faithfulness": {
+      "expected": 36,
+      "got": 36
+    },
+    "answer_relevancy": {
+      "expected": 36,
+      "got": 36
+    },
+    "context_precision": {
+      "expected": 36,
+      "got": 36
+    },
+    "context_recall": {
+      "expected": 36,
+      "got": 36
+    }
+  },
+  "dropped_rounds": [],
+  "rounds": {
+    "G01": {
+      "faithfulness": [
+        0.8333,
+        0.8333,
+        0.8333
+      ],
+      "answer_relevancy": [
+        0.7027,
+        0.7025,
+        0.7044
+      ],
+      "context_precision": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G02": {
+      "faithfulness": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "answer_relevancy": [
+        0.636,
+        0.5807,
+        0.853
+      ],
+      "context_precision": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G03": {
+      "faithfulness": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "answer_relevancy": [
+        0.7157,
+        0.7062,
+        0.7078
+      ],
+      "context_precision": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G04": {
+      "faithfulness": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "answer_relevancy": [
+        0.6072,
+        0.5968,
+        0.6013
+      ],
+      "context_precision": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G05": {
+      "faithfulness": [
+        0.8889,
+        1.0,
+        1.0
+      ],
+      "answer_relevancy": [
+        0.7769,
+        0.8108,
+        0.7527
+      ],
+      "context_precision": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G06": {
+      "faithfulness": [
+        0.8,
+        0.7143,
+        0.7143
+      ],
+      "answer_relevancy": [
+        0.5677,
+        0.7361,
+        0.6203
+      ],
+      "context_precision": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G07": {
+      "faithfulness": [
+        0.8571,
+        0.9,
+        0.9
+      ],
+      "answer_relevancy": [
+        0.5268,
+        0.5988,
+        0.6308
+      ],
+      "context_precision": [
+        0.5,
+        0.0,
+        0.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G08": {
+      "faithfulness": [
+        0.9286,
+        0.9375,
+        0.9375
+      ],
+      "answer_relevancy": [
+        0.5842,
+        0.5869,
+        0.585
+      ],
+      "context_precision": [
+        0.0,
+        0.5,
+        0.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G09": {
+      "faithfulness": [
+        0.6154,
+        1.0,
+        0.6154
+      ],
+      "answer_relevancy": [
+        0.6522,
+        0.5984,
+        0.6001
+      ],
+      "context_precision": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G10": {
+      "faithfulness": [
+        0.8889,
+        0.8889,
+        0.8889
+      ],
+      "answer_relevancy": [
+        0.6037,
+        0.5593,
+        0.6344
+      ],
+      "context_precision": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G11": {
+      "faithfulness": [
+        1.0,
+        1.0,
+        0.8333
+      ],
+      "answer_relevancy": [
+        0.7151,
+        0.721,
+        0.7222
+      ],
+      "context_precision": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G12": {
+      "faithfulness": [
+        0.7143,
+        0.8636,
+        0.8333
+      ],
+      "answer_relevancy": [
+        0.6517,
+        0.6774,
+        0.6609
+      ],
+      "context_precision": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "answer_relevancy_method": "v2: same-language question prompt, 3 separate calls (bypass_n)",
+  "ar_generated": {
+    "G01": [
+      [
+        {
+          "question": "2027년 1월 22일에 치러지는 간호사 국가시험 제67회의 원서접수는 언제 진행되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년 1월 22일에 시행되는 간호사 국가시험 제67회의 원서접수는 언제 진행되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년 1월 22일에 시행되는 제67회 간호사 국가시험의 원서접수 기간은 언제인가요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2026년 10월 13일부터 20일까지 접수했던 간호사 국가시험은 몇 회차이며, 시험일은 언제인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "제67회 간호사 국가시험의 원서접수 기간은 언제이고, 시험은 언제 실시되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년 1월 22일에 치러지는 간호사 국가시험 제67회의 원서접수는 언제 진행되었나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "간호사 국가시험 제67회의 시험일은 2027년 1월 22일이고, 원서접수는 언제 진행되었나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "제67회 간호사 국가시험의 원서접수 일정과 시험 날짜는 어떻게 되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년 1월 22일에 실시되는 간호사 국가시험 제67회의 원서접수는 언제 진행되나요?",
+          "noncommittal": 0
+        }
+      ]
+    ],
+    "G02": [
+      [
+        {
+          "question": "2026년 하반기·2027년 상반기 시행계획 기준 의사 국가시험 응시수수료는 얼마인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 하반기·2027년 상반기 시행계획 기준으로 의사 국가시험 응시수수료는 얼마인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 하반기·2027년 상반기 시행계획 기준으로 의사 국가시험 응시수수료는 얼마인가요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "한국보건의료인국가시험원 2026년 하반기·2027년 상반기 시행계획 공고 기준으로 의사 국가시험 응시수수료는 얼마인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 하반기·2027년 상반기 시행계획 기준 의사 국가시험 응시수수료는 얼마인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "한국보건의료인국가시험원의 2026년 하반기·2027년 상반기 시행계획 기준으로 의사 국가시험의 응시수수료는 몇 원인가요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "의사 국가시험 응시수수료는 얼마인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 하반기·2027년 상반기 시행계획 기준으로 의사 국가시험 응시료는 몇 원인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "의사 국가시험 응시수수료는 얼마인가요?",
+          "noncommittal": 0
+        }
+      ]
+    ],
+    "G03": [
+      [
+        {
+          "question": "제54회 물리치료사 국가시험은 언제 시행되며, 합격자는 언제 발표되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "제54회 물리치료사 국가시험은 언제 시행되며, 합격자 발표는 언제 예정되어 있나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "제54회 물리치료사 국가시험의 시행일과 합격자 발표 예정일은 언제인가요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2026년 12월 13일에 시행되는 제54회 물리치료사 국가시험의 합격자 발표는 언제 예정되어 있나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "제54회 물리치료사 국가시험은 2026년 몇 월 며칠에 시행되고, 합격자 발표는 언제 예정되어 있나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "제54회 물리치료사 국가시험은 언제 시행되고 합격자는 언제 발표되나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "제54회 물리치료사 국가시험은 언제 시행되고 합격자는 언제 발표되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 12월 13일에 시행되는 제54회 물리치료사 국가시험의 합격자 발표는 언제인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "제54회 물리치료사 국가시험의 합격자 발표는 2026년 몇 월 며칠로 예정되어 있나요?",
+          "noncommittal": 0
+        }
+      ]
+    ],
+    "G04": [
+      [
+        {
+          "question": "영양사 제50회 시험은 언제 시행되며 응시수수료는 얼마인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "영양사 제50회 시험은 언제 시행되며 응시수수료는 얼마인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "영양사 제50회 시험은 언제 시행되며 응시수수료는 얼마인가요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2026년 영양사 제50회 시험일은 언제이고 응시수수료는 얼마인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "영양사 제50회 국가시험의 시행일은 언제이며, 응시수수료는 얼마인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 실시되는 영양사 제50회 시험의 시험일과 응시수수료는 각각 얼마인가요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2026년 제50회 영양사 시험은 언제 시행되며 응시수수료는 얼마인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 실시되는 영양사 제50회 시험은 언제이고, 응시수수료는 얼마인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년에 실시되는 영양사 제50회 시험은 언제이고 응시수수료는 얼마인가요?",
+          "noncommittal": 0
+        }
+      ]
+    ],
+    "G05": [
+      [
+        {
+          "question": "2026년 2급 응급구조사 실기 시험과 필기 시험은 각각 언제 시행되었나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 2급 응급구조사 실기 시험과 필기 시험은 각각 며칠에 시행되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 2급 응급구조사 실기 시험과 필기 시험은 각각 언제 실시되었나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2급 응급구조사 시험의 가장 최근 실기 시험일과 필기 시험일은 각각 언제인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2급 응급구조사 실기 시험과 필기 시험은 각각 언제 시행되었나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "가장 최근 2급 응급구조사 실기 시험일과 필기 시험일은 언제였나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2026년 2급 응급구조사 실기 시험과 필기 시험은 각각 언제 치러졌나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 10월과 11월에 시행된 2급 응급구조사 시험의 실기와 필기 시험일은 각각 언제인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "가장 최근 2급 응급구조사 실기 시험일과 필기 시험일은 각각 언제인가요?",
+          "noncommittal": 0
+        }
+      ]
+    ],
+    "G06": [
+      [
+        {
+          "question": "2026년 의지·보조기기사 실기 원서접수는 며칠부터 며칠까지인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 의지·보조기기사 실기 원서는 몇 월 며칠부터 며칠까지 접수하나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 의지·보조기기사 실기 원서접수는 12월 몇 일부터 몇 일까지 진행되나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2026년 의지·보조기기사 실기시험 원서를 접수할 수 있는 기간은 언제부터 언제까지인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "의지·보조기기사 실기 원서접수는 며칠부터 며칠까지 진행되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 의지·보조기기사 실기시험 원서접수 기간은 언제인가요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "의지·보조기기사 실기 원서 접수 기간은 2026년 12월 중 언제인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 의지·보조기기사 실기 원서접수 기간은 언제부터 언제까지인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 의지·보조기기사 실기 원서접수는 며칠부터 며칠까지인가요?",
+          "noncommittal": 0
+        }
+      ]
+    ],
+    "G07": [
+      [
+        {
+          "question": "한약사 국가시험과 약사 국가시험 중 어느 시험이 먼저 치러지며, 각각의 시험일은 언제인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "한약사 제28회와 약사 제78회 국가시험의 시험일은 각각 언제이며, 어느 시험이 먼저 치러지나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "한약사 제28회와 약사 제78회 국가시험의 시험일은 각각 언제인가요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "한약사 국가시험과 약사 국가시험 중 어느 시험이 먼저 치러지나요? 각 시험의 시험일도 알려주세요.",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년에 실시되는 한약사 제28회 국가시험과 약사 제78회 국가시험 중 어느 시험이 먼저 치러지며, 각 시험일은 언제인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "약사 국가시험과 한약사 국가시험 중 어느 시험이 먼저 치러지며, 각 시험은 언제 치러지나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "한약사 국가시험과 약사 국가시험 중 어느 시험이 먼저 치러지고, 각 시험은 언제 실시되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "한약사 국가시험과 약사 국가시험 중 어느 시험이 먼저 치러지나요? 각 시험의 날짜는 언제인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "한약사 국가시험과 약사 국가시험 중 어느 시험이 먼저 치러지며, 각 시험은 언제 시행되나요?",
+          "noncommittal": 0
+        }
+      ]
+    ],
+    "G08": [
+      [
+        {
+          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제이며, 두 시험일은 며칠 차이가 나나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제이며, 두 시험일은 며칠 차이가 나나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제이며, 그 차이는 며칠인가요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제이고, 두 시험일은 며칠 차이가 나나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제이며, 두 시험일은 며칠 차이가 나나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제이고, 며칠 차이가 나나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제이며, 두 시험일은 며칠 차이가 나나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제이고, 두 시험일은 며칠 차이가 나나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 작업치료사 시험일과 임상병리사 시험일은 각각 언제이며, 두 시험일은 며칠 차이가 나나요?",
+          "noncommittal": 0
+        }
+      ]
+    ],
+    "G09": [
+      [
+        {
+          "question": "국시원 CBT 시험에 응시할 때 신분증과 응시표 외에 필요한 준비물이 있나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "국시원 CBT 시험 응시에 필요한 준비물은 신분증과 응시표인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "국시원 CBT 시험 응시 시 신분증과 응시표가 필요하며 휴대전화나 스마트워치는 시험 중 사용할 수 없나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "국시원 CBT 시험에 응시할 때 신분증과 응시표를 챙겨야 하나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "국시원 CBT 시험에 응시하려면 신분증과 응시표가 필요한가요, 그리고 시험 중에 휴대전화를 사용할 수 있나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "국시원 CBT 시험에 응시할 때 신분증과 함께 필요한 것은 무엇인가요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "국시원 CBT 응시 시 신분증과 응시표는 필수이고, 휴대전화나 스마트워치는 반입하거나 사용할 수 없나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "국시원 CBT 시험장에 가져가야 하는 필수 물품은 무엇인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "국시원 CBT 응시 때 신분증과 함께 가져가야 하는 것은 무엇인가요?",
+          "noncommittal": 0
+        }
+      ]
+    ],
+    "G10": [
+      [
+        {
+          "question": "2026년 치과위생사 제54회 필기시험의 날짜와 응시수수료는 각각 얼마인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 치과위생사 국가시험 제54회 필기시험 일정과 응시료는 어떻게 되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "치과위생사 제54회 필기시험 실시 날짜와 응시수수료는 각각 어떻게 되나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2026년 치과위생사 국가시험 제54회 필기시험 날짜와 응시수수료는 각각 어떻게 되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 치과위생사 제54회 필기시험의 시행일과 응시수수료는 각각 얼마인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년에 실시되는 치과위생사 국가시험 필기시험의 날짜와 응시료는 각각 얼마인가요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "치과위생사 제54회 필기시험은 언제 시행되며 응시수수료는 얼마인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 치과위생사 제54회 필기시험의 날짜와 응시수수료는 각각 얼마인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "치과위생사 제54회 필기시험 실시일과 응시수수료 금액은 얼마인가요?",
+          "noncommittal": 0
+        }
+      ]
+    ],
+    "G11": [
+      [
+        {
+          "question": "보건교육사 2급 제18회 시험일과 합격자 발표 예정일은 각각 언제인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "보건교육사 2급 제18회 시험일과 합격자 발표 예정일은 언제인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "보건교육사 2급 제18회 시험일과 합격자 발표 예정일은 언제인가요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "보건교육사 2급 제18회 시험일과 합격자 발표 예정일은 언제인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "보건교육사 2급 제18회 시험일과 합격자 발표 예정일은 언제인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "보건교육사 2급 제18회 시험일과 합격자 발표 예정일은 언제인가요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "보건교육사 2급 제18회 시험은 언제 치러지며, 합격자 발표 예정일은 언제인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "보건교육사 2급 제18회 시험은 언제 실시되며, 합격자 발표 예정일은 언제인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "보건교육사 2급 제18회 시험일과 합격자 발표 예정일은 언제인가요?",
+          "noncommittal": 0
+        }
+      ]
+    ],
+    "G12": [
+      [
+        {
+          "question": "응급구조사 1·2급의 다음 회차 시험 일정은 언제인가요?",
+          "noncommittal": 1
+        },
+        {
+          "question": "2026년 응급구조사 1급과 2급의 실기 및 필기 시험 일정과 접수 기간은 어떻게 되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 응급구조사 1·2급 시험 일정은 언제인가요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "응급구조사 1·2급의 2026년 시험 일정과 다음 회차 시험 일정은 언제인가요?",
+          "noncommittal": 1
+        },
+        {
+          "question": "2026년 응급구조사 1·2급 실기 및 필기 시험은 언제 치러지나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "응급구조사 1·2급의 다음 회차 시험 일정은 언제인가요?",
+          "noncommittal": 1
+        }
+      ],
+      [
+        {
+          "question": "응급구조사 1·2급의 2026년 시험이 종료된 뒤 다음 회차 시험 일정은 언제로 공고되어 있나요?",
+          "noncommittal": 1
+        },
+        {
+          "question": "응급구조사 1·2급의 2026년 실기 및 필기 시험 일정은 언제인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2026년 응급구조사 1·2급 시험은 언제 실시되었고, 다음 회차 시험 일정은 언제인가요?",
+          "noncommittal": 1
+        }
+      ]
+    ]
+  },
+  "ar_noncommittal_zero_rounds": {},
+  "abstain_pass": "3/3",
+  "unanswerable_faithfulness": {
+    "n": 3,
+    "mean": 0.875,
+    "median": 0.875,
+    "p10": 0.75
+  },
+  "no_tool_answers": [],
+  "latency_s": {
+    "n": 15,
+    "mean": 17.277,
+    "median": 8.33,
+    "p10": 4.8
+  },
+  "ttft_s": {
+    "n": 15,
+    "mean": 3.475,
+    "median": 3.11,
+    "p10": 2.38
+  },
+  "tokens_per_question": {
+    "n": 15,
+    "mean": 76512.067,
+    "median": 49445,
+    "p10": 48219
+  },
+  "price_total": 0.0,
+  "currency": "USD"
+}

@@ -1,0 +1,2 @@
+﻿id,type,faithfulness,answer_relevancy,context_precision,context_recall,abstain,abstain_reason,tools,latency_s,ttft_s,prompt_tokens,completion_tokens,total_price,question
+G14,detail,1.0,0.7622,0.5,1.0,,,getExamSchedule,7.29,4.35,50386,470,0,작업치료사 국가시험 볼 때 준비물이 뭐야?

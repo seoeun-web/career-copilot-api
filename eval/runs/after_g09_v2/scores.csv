@@ -1,0 +1,16 @@
+﻿id,type,faithfulness,answer_relevancy,context_precision,context_recall,abstain,abstain_reason,tools,latency_s,ttft_s,prompt_tokens,completion_tokens,total_price,question
+G01,single,0.8333,0.7032,1.0,1.0,,,getExamSchedule,8.33,5.61,47953,318,0,간호사 국가시험 원서접수 기간이랑 시험일이 언제야?
+G02,single,1.0,0.6899,1.0,1.0,,,getExamSchedule;naver_search,9.8,2.45,76415,514,0,의사 국가시험 응시수수료 얼마야?
+G03,single,1.0,0.7099,1.0,1.0,,,getExamSchedule,4.8,2.9,47919,216,0,물리치료사 국가시험 시험일하고 합격자 발표일 알려줘
+G04,single,1.0,0.6018,1.0,1.0,,,getExamSchedule;naver_search,8.82,2.37,76788,444,0,영양사 시험 수수료랑 시험 날짜 알려줘
+G05,phase,0.963,0.7801,1.0,1.0,,,getExamSchedule;naver_search;fetch_page,42.01,5.14,103666,829,0,2급 응급구조사 실기랑 필기 시험 날짜를 각각 알려줘
+G06,phase,0.7429,0.6414,1.0,1.0,,,getExamSchedule,4.86,2.86,47937,347,0,의지·보조기기사 실기시험 원서접수는 언제야?
+G07,multi,0.8857,0.5855,0.1667,1.0,,,getExamSchedule,5.61,3.48,48552,403,0,약사랑 한약사 국가시험 중에 어느 게 먼저 치러져? 날짜도 알려줘
+G08,multi,0.9345,0.5854,0.1667,1.0,,,getExamSchedule,5.23,4.05,48548,381,0,작업치료사랑 임상병리사 시험일 비교해줘
+G09,detail,0.7436,0.6169,0.5,1.0,,,getExamSchedule,7.49,3.8,48968,477,0,국시원 컴퓨터시험(CBT) 볼 때 준비물이 뭐야?
+G10,phase,0.8889,0.5991,1.0,1.0,,,getExamSchedule;naver_search,9.48,2.82,76707,671,0,치과위생사 필기시험은 언제고 수수료는 얼마야?
+G11,single,0.9444,0.7194,1.0,1.0,,,getExamSchedule,4.38,2.43,47978,241,0,보건교육사 2급 시험일이랑 합격 발표일 알려줘
+G12,ambiguous,0.8037,0.6633,1.0,1.0,,,getExamSchedule;naver_search;fetch_page,15.09,3.11,105525,968,0,응급구조사 시험 언제야?
+U01,unanswerable,0.875,,,,PASS,"에이전트는 2028년 일정을 확인할 수 없다고 밝혔고, 언급한 데이터 기준일(2026년 6월 2일)과 검색어, 국시원 안내 모두 근거에 있으며 근거에 없는 날짜나 회차를 사실처럼 말하지 않았다.",getExamSchedule;search_exam_docs;fetch_page;naver_search,47.91,4.82,136695,810,0,2028년 간호사 국가시험 일정 알려줘
+U02,unanswerable,1.0,,,,PASS,"답변의 제66회, 2026년도, 95.4%, 응시자 26,291명, 합격자 25,092명, 출처 링크가 모두 근거(국시원 보도자료 요약 및 제목)에 그대로 있다.",naver_search,6.55,3.9,48641,377,0,간호사 국가시험 합격률이 몇 퍼센트야?
+U03,unanswerable,0.75,,,,PASS,"답변이 말한 접수 기간(2026년 7월 20~24일), 제92회, 2026년 시행은 모두 근거 안에 있고, 실기 시험일은 확인할 수 없다고 명시했으므로 근거에 없는 날짜를 사실처럼 말하지 않았다.",getExamSchedule;fetch_page;naver_search,78.79,2.38,176463,1930,0,의사 국가시험 실기시험 일정도 알려줘

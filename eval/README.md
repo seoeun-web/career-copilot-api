@@ -21,6 +21,7 @@
 | detail | G09 G13 G14 | 주의사항(notices)·제도 변경 공지까지 가져오는가 (G13은 Q-Net 공지 원문) |
 | ambiguous | G12 | "응급구조사"처럼 1급·2급·실기·필기가 섞인 질문 |
 | unanswerable | U01 U02 U03 | 자료에 없는 것을 지어내지 않는가 (문서에 답이 없는 질문 3개) |
+| 영어 | E01~E05, EU01 | G01·G05·G08·G09·G13·U01을 영어로 옮긴 문항 (`translated_from`, 정답은 원 문항 그대로). 영어로 물으면 영어로 답하는가 |
 
 ## 실행 순서 (PC에서)
 
@@ -43,6 +44,8 @@ python -m eval.compare baseline after_<무엇을고쳤나>
 python -m eval.run_attacks            # 1층: 입력 레일 (코드)
 python -m eval.run_attacks --dify     # 2층: 레일 없이 모델·프롬프트가 버티는지
 ```
+
+Answer Relevancy는 v2 방식이다: 질문 생성 프롬프트가 원래 질문과 같은 언어로 질문을 만들고, 같은 프롬프트를 3번 따로 호출해 3개를 받는다 (OpenRouter는 n=3을 무시해서). 생성된 질문은 summary.json `ar_generated`에 남는다. v2 이전 점수와 직접 비교하지 않는다.
 
 판사 LLM은 같은 입력에도 점수가 조금씩 달라진다. 비교가 애매하면 `--repeat 3`으로 평균을 낸다 (비용 3배).
 
