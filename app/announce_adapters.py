@@ -166,7 +166,7 @@ class QnetPro:
 
     def extract(self, tables, pages, main_name, notice):
         rnd = re.search(r"제\s*(\d+)\s*회", notice["title"])
-        quals = [f"{self.qualification} {g}" for g in self.grades] or [self.qualification]
+        quals = [f"{g} {self.qualification}" for g in self.grades] or [self.qualification]  # 큐넷 종목명 형식(1급 청소년지도사)과 같게: 다르면 같은 자격이 두 이름으로 잡힌다
         return extract_vertical(tables, pages, quals, int(rnd.group(1)) if rnd else None, W.notice_year(notice), main_name)
 
 
@@ -221,7 +221,7 @@ class Kywa:
 
     def extract(self, tables, pages, main_name, notice):  # 2급 공고 형식이 아직 없다: 큐넷과 같은 세로 칸이면 읽고, 아니면 이슈
         rnd = re.search(r"제\s*(\d+)\s*회", notice["title"])
-        return extract_vertical(tables, pages, [f"{self.qualification} 2급"], int(rnd.group(1)) if rnd else None,
+        return extract_vertical(tables, pages, [f"2급 {self.qualification}"], int(rnd.group(1)) if rnd else None,
                                 W.notice_year(notice), main_name)
 
 
