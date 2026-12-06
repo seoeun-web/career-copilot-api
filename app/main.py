@@ -43,6 +43,8 @@ def _json(name):
 _load_dotenv()
 CATEGORIES = _json("exam_categories.json")
 RULES = _json("rules.json")
+NOTICE_BOARDS = _json("notice_boards.json")  # seriesCd → 자격 계열명 (큐넷 국가전문자격 공지 게시판)
+NOTICE_BOARD_URL = json.loads((ROOT / "config" / "notice_boards.json").read_text(encoding="utf-8"))["_url"]
 S.UNSPLIT_MAX_DAYS = int(RULES["unsplit_max_days"])
 GRADE_SPECIFIC_SERIES = set(RULES["pro_grade_specific_series"])
 UPCOMING_MONTHS = int(RULES["upcoming_months"])  # year 생략 시 '다가오는 일정' 범위
@@ -172,6 +174,10 @@ class ExamResponse(BaseModel):
     official_url: str | None = Field(None, description="사용자가 직접 확인할 수 있는 공식 사이트")
     fetched_at: str = Field(description="조회 시각 (Asia/Seoul, ISO 8601)")
     items: list[ExamItem] = []
+    notice_board_url: str | None = Field(None, description=(
+        "큐넷이 주관하는 국가전문자격(청소년지도사·청소년상담사 등)이면 그 자격의 큐넷 공지사항 목록 주소. "
+        "제도 변경·시행계획 공고를 찾을 때 fetch_page로 열면 notices(공지 목록)가 오고, 관련 공지의 url을 다시 열면 본문이 온다. "
+        "해당 없으면 이 필드가 없다"))
     next_action: str | None = Field(None, description="빠진 정보(응시료, 다음 회차)가 있을 때 에이전트가 할 다음 행동. 빠진 것이 없으면 이 필드가 없다")
 
 
@@ -294,6 +300,7 @@ def exam_schedule(
                                   "true면 각 항목에 notices(주의사항·별첨·문의처)를 넣는다. fee(응시수수료)·fee_raw는 항상 들어 있다."),
 ):
     resp = _exam_schedule(name, year)
+    resp.notice_board_url = notice_board_url(resp.query.get("matched") or [])
     if resp.status == "ok":  # 일정과 비용을 한 번에 안내: 빠진 응시료와 그 밖의 필수 비용은 웹 검색으로
         site = "국시원" if "국시원" in (resp.source or "") else "큐넷"
         names = ", ".join(resp.query.get("matched") or [name])
@@ -307,12 +314,20 @@ def exam_schedule(
             f"공식 출처({site}, 시행기관 공고)를 우선하고 링크와 공고 연도를 붙일 것. 찾지 못한 비용은 '확인 안 됨'이라고 할 것.",
             resp.next_action]))
     body = resp.model_dump(exclude=None if include_details else {"items": {"__all__": DETAIL_FIELDS}})
-    if body["next_action"] is None:
-        del body["next_action"]
+    for k in ("next_action", "notice_board_url"):
+        if body[k] is None:
+            del body[k]
     return JSONResponse(body)
 
 
 DETAIL_FIELDS = {"notices"}
+
+
+def notice_board_url(matched: list[str]) -> str | None:
+    """찾은 자격명 중 큐넷 국가전문자격 계열(config/notice_boards.json)에 속한 것의 공지 목록 주소. 여러 계열이면 ' / '로 잇는다."""
+    names = set(matched)
+    series = [q["seriescd"] for q in src.qualifications() if q["jmfldnm"] in names and q["seriescd"] in NOTICE_BOARDS]
+    return " / ".join(NOTICE_BOARD_URL.format(gid=g) for g in dict.fromkeys(series)) or None
 
 
 # ======================= 자격정보: 응시자격·시험과목 원문 (app/qualinfo.py) =======================
