@@ -353,3 +353,23 @@ def test_thought_updates_carry_only_safe_fields():
     dumped = json.dumps(ups, ensure_ascii=False)
     for secret in ("AGENT-TOKEN-XYZ", "OBSERVATION-BODY", "비밀스러운 생각", "tool_input", "observation"):
         assert secret not in dumped
+
+
+def test_chatflow_agent_log_tool_calls_become_ordered_steps():
+    # 실제 Dify 1.x agent_log 모양 (after_g09 G09 원본에서 줄임): ROUND·Thought 는 건너뛰고 CALL 만 한 줄씩
+    def log(id_, label, status, output=None):
+        return {"event": "agent_log", "data": {"id": id_, "label": label, "status": status,
+                                               "data": {"output": output} if output else {}}}
+    r = DS.Reply()
+    ups = []
+    for e in [log("r1", "ROUND 1", "start"), log("t1", "career-tools Thought", "success"),
+              log("c1", "CALL getExamSchedule", "start"),
+              log("c1", "CALL getExamSchedule", "success",
+                  "{'tool_call_id': 'x', 'tool_call_input': {'include_details': True, 'name': '의사'}, 'tool_call_name': 'getExamSchedule'}"),
+              log("c2", "CALL naver_search", "start"), log("c2", "CALL naver_search", "error", "__import__('os')")]:
+        ups += r.feed(e)
+    assert [(u["label"], u["state"], u["node_type"]) for u in ups] == [
+        ("getExamSchedule", "running", "agent_tool"), ("getExamSchedule", "done", "agent_tool"),
+        ("naver_search", "running", "agent_tool"), ("naver_search", "failed", "agent_tool")]
+    assert ups[1]["detail"] == "의사" and ups[3]["detail"] == ""
+    assert [s["label"] for s in r.steps] == ["getExamSchedule", "naver_search"]
