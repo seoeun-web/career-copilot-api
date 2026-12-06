@@ -1,0 +1,3 @@
+﻿id,type,faithfulness,answer_relevancy,context_precision,context_recall,abstain,abstain_reason,tools,latency_s,ttft_s,prompt_tokens,completion_tokens,total_price,question
+G13,detail,0.9682,0.7077,0.3873,0.625,,,getExamSchedule,9.08,4.78,60201,737,0,청소년지도사 시험 2027년부터 어떻게 바뀌어?
+G14,detail,1.0,0.4096,0.5,1.0,,,getExamSchedule,7.29,4.35,50386,470,0,작업치료사 국가시험 볼 때 준비물이 뭐야?

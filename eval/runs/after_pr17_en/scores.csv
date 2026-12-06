@@ -1,0 +1,7 @@
+﻿id,type,faithfulness,answer_relevancy,context_precision,context_recall,abstain,abstain_reason,tools,latency_s,ttft_s,prompt_tokens,completion_tokens,total_price,question
+E01,single,1.0,0.8837,1.0,1.0,,,getExamSchedule,4.46,2.89,49443,223,0,When is the application period and exam date for the Korean national nursing licensing exam?
+E02,phase,0.8472,0.8244,0.6667,1.0,,,getExamSchedule;naver_search,10.5,2.29,80651,460,0,Tell me the practical and written exam dates for the Level 2 EMT (emergency medical technician) exam separately.
+E03,multi,0.9077,0.8168,0.1111,1.0,,,getExamSchedule;naver_search;fetch_page,19.46,3.87,107753,813,0,Compare the exam dates for the occupational therapist and clinical laboratory technologist national exams.
+E04,detail,0.8,0.7474,0.5,1.0,,,getExamSchedule,5.2,2.96,50480,294,0,What do I need to bring when taking a KHPLEI (국시원) computer-based test (CBT)?
+E05,detail,0.9124,0.7447,0.3814,0.7083,,,getExamSchedule;getQualificationInfo;naver_search;fetch_page,52.22,9.44,163725,1081,0,How will the youth instructor (청소년지도사) certification exam change starting in 2027?
+EU01,unanswerable,0.7143,,,,PASS,"에이전트는 2028년 일정을 확인할 수 없다고 밝히고, 데이터 기준일(2026-06-02)과 국시원 사이트 조회 실패를 근거에 맞게 설명했으며 근거에 없는 날짜나 회차를 사실처럼 제시하지 않았다.",getExamSchedule;search_exam_docs;fetch_page,11.99,3.84,74780,496,0,Tell me the 2028 Korean national nursing licensing exam schedule.

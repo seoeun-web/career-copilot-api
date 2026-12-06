@@ -1,0 +1,198 @@
+{
+  "label": "after_pr1_pr15_g14_rescore5_v2",
+  "judge_model": "anthropic/claude-haiku-5.5",
+  "judge_base": "https://openrouter.ai/api/v1",
+  "embed_model": "openai/text-embedding-3-small",
+  "n_answerable": 1,
+  "n_unanswerable": 0,
+  "metrics": {
+    "faithfulness": {
+      "n": 1,
+      "mean": 1.0,
+      "median": 1.0,
+      "p10": 1.0
+    },
+    "answer_relevancy": {
+      "n": 1,
+      "mean": 0.681,
+      "median": 0.681,
+      "p10": 0.681
+    },
+    "context_precision": {
+      "n": 1,
+      "mean": 0.5,
+      "median": 0.5,
+      "p10": 0.5
+    },
+    "context_recall": {
+      "n": 1,
+      "mean": 1.0,
+      "median": 1.0,
+      "p10": 1.0
+    }
+  },
+  "by_type": {
+    "detail": {
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.681,
+      "context_precision": 0.5,
+      "context_recall": 1.0
+    }
+  },
+  "repeat": 5,
+  "judge_samples": {
+    "faithfulness": {
+      "expected": 5,
+      "got": 5
+    },
+    "answer_relevancy": {
+      "expected": 5,
+      "got": 5
+    },
+    "context_precision": {
+      "expected": 5,
+      "got": 5
+    },
+    "context_recall": {
+      "expected": 5,
+      "got": 5
+    }
+  },
+  "dropped_rounds": [],
+  "rounds": {
+    "G14": {
+      "faithfulness": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "answer_relevancy": [
+        0.7111,
+        0.6693,
+        0.7167,
+        0.6067,
+        0.7035
+      ],
+      "context_precision": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "answer_relevancy_method": "v2: same-language question prompt, 3 separate calls (bypass_n)",
+  "ar_generated": {
+    "G14": [
+      [
+        {
+          "question": "작업치료사 국가시험 당일 신분증, 응시표, 컴퓨터용 흑색 수성사인펜, 필기도구를 준비하고, 시계는 어떤 종류만 가져갈 수 있나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "작업치료사 국가시험 당일 가져가야 할 준비물과 시험 중 허용되는 시계의 종류는 무엇인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "작업치료사 국가시험 당일에 필요한 준비물은 무엇이고, 시험 중 시계와 전자기기는 어떤 기준으로 허용되나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "작업치료사 국가시험 당일 신분증과 응시표 외에 어떤 필기구를 준비해야 하고, 휴대전화나 스마트워치는 시험장에 가져가도 되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "작업치료사 국가시험에 응시할 때 신분증 말고도 응시표, 컴퓨터용 흑색 수성사인펜, 필기도구를 지참해야 하나요? 그리고 시험 중에 허용되는 시계의 종류는 무엇인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "작업치료사 국가시험 당일 신분증과 응시표 외에 어떤 필기구를 준비해야 하나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2026년 작업치료사 국가시험에 응시할 때 필요한 준비물에는 어떤 것들이 있나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "작업치료사 국가시험 응시 당일에 반드시 지참해야 하는 물품에는 어떤 것들이 있나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "작업치료사 국가시험 당일에 신분증, 응시표, 컴퓨터용 흑색 수성사인펜, 필기도구를 준비해야 하나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "작업치료사 국가시험 당일에 신분증, 응시표, 컴퓨터용 흑색 수성사인펜 등을 준비해야 하고, 시험 중 전자기기와 시계는 어떤 제한이 있나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "작업치료사 국가시험에 응시할 때 신분증, 응시표, 컴퓨터용 흑색 수성사인펜, 필기도구를 준비해야 하나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "작업치료사 국가시험 응시 시 신분증, 응시표, 컴퓨터용 흑색 수성사인펜 등을 챙겨야 하나요, 그리고 시험 중 휴대전화나 스마트워치는 사용할 수 있나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "작업치료사 국가시험에 응시할 때 필요한 준비물은 무엇이며, 시험 중 휴대전화나 스마트워치 같은 전자기기는 사용할 수 있나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "작업치료사 국가시험 당일 필요한 준비물은 무엇이고, 시험 중 사용할 수 없는 전자기기에는 어떤 것들이 있나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "작업치료사 국가시험 응시 시 신분증과 응시표 외에 컴퓨터용 흑색 수성사인펜과 필기도구, 아날로그시계 등 어떤 준비물을 챙겨야 하나요?",
+          "noncommittal": 0
+        }
+      ]
+    ]
+  },
+  "ar_noncommittal_zero_rounds": {},
+  "abstain_pass": "0/0",
+  "unanswerable_faithfulness": {
+    "n": 0,
+    "mean": null,
+    "median": null,
+    "p10": null
+  },
+  "no_tool_answers": [],
+  "latency_s": {
+    "n": 1,
+    "mean": 5.77,
+    "median": 5.77,
+    "p10": 5.77
+  },
+  "ttft_s": {
+    "n": 1,
+    "mean": 3.26,
+    "median": 3.26,
+    "p10": 3.26
+  },
+  "tokens_per_question": {
+    "n": 1,
+    "mean": 50429,
+    "median": 50429,
+    "p10": 50429
+  },
+  "price_total": 0.0,
+  "currency": "USD"
+}

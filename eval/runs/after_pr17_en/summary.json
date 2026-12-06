@@ -1,0 +1,444 @@
+{
+  "label": "after_pr17_en",
+  "judge_model": "anthropic/claude-haiku-5.5",
+  "judge_base": "https://openrouter.ai/api/v1",
+  "embed_model": "openai/text-embedding-3-small",
+  "n_answerable": 5,
+  "n_unanswerable": 1,
+  "metrics": {
+    "faithfulness": {
+      "n": 5,
+      "mean": 0.893,
+      "median": 0.908,
+      "p10": 0.8
+    },
+    "answer_relevancy": {
+      "n": 5,
+      "mean": 0.803,
+      "median": 0.817,
+      "p10": 0.745
+    },
+    "context_precision": {
+      "n": 5,
+      "mean": 0.532,
+      "median": 0.5,
+      "p10": 0.111
+    },
+    "context_recall": {
+      "n": 5,
+      "mean": 0.942,
+      "median": 1.0,
+      "p10": 0.708
+    }
+  },
+  "by_type": {
+    "detail": {
+      "faithfulness": 0.856,
+      "answer_relevancy": 0.746,
+      "context_precision": 0.441,
+      "context_recall": 0.854
+    },
+    "multi": {
+      "faithfulness": 0.908,
+      "answer_relevancy": 0.817,
+      "context_precision": 0.111,
+      "context_recall": 1.0
+    },
+    "phase": {
+      "faithfulness": 0.847,
+      "answer_relevancy": 0.824,
+      "context_precision": 0.667,
+      "context_recall": 1.0
+    },
+    "single": {
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.884,
+      "context_precision": 1.0,
+      "context_recall": 1.0
+    }
+  },
+  "repeat": 3,
+  "judge_samples": {
+    "faithfulness": {
+      "expected": 15,
+      "got": 15
+    },
+    "answer_relevancy": {
+      "expected": 15,
+      "got": 15
+    },
+    "context_precision": {
+      "expected": 15,
+      "got": 15
+    },
+    "context_recall": {
+      "expected": 15,
+      "got": 15
+    }
+  },
+  "dropped_rounds": [],
+  "rounds": {
+    "E01": {
+      "faithfulness": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "answer_relevancy": [
+        0.8853,
+        0.8839,
+        0.882
+      ],
+      "context_precision": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "E02": {
+      "faithfulness": [
+        0.8889,
+        0.7778,
+        0.875
+      ],
+      "answer_relevancy": [
+        0.816,
+        0.8085,
+        0.8488
+      ],
+      "context_precision": [
+        0.5,
+        0.5,
+        1.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "E03": {
+      "faithfulness": [
+        1.0,
+        0.8,
+        0.9231
+      ],
+      "answer_relevancy": [
+        0.8207,
+        0.827,
+        0.8028
+      ],
+      "context_precision": [
+        0.0,
+        0.3333,
+        0.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "E04": {
+      "faithfulness": [
+        0.8,
+        0.8,
+        0.8
+      ],
+      "answer_relevancy": [
+        0.7928,
+        0.7036,
+        0.7458
+      ],
+      "context_precision": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "E05": {
+      "faithfulness": [
+        0.9545,
+        0.913,
+        0.8696
+      ],
+      "answer_relevancy": [
+        0.7632,
+        0.7448,
+        0.7261
+      ],
+      "context_precision": [
+        0.3814,
+        0.3814,
+        0.3814
+      ],
+      "context_recall": [
+        0.75,
+        0.625,
+        0.75
+      ]
+    }
+  },
+  "answer_relevancy_method": "v2: same-language question prompt, 3 separate calls (bypass_n)",
+  "ar_generated": {
+    "E01": [
+      [
+        {
+          "question": "What were the application dates and the scheduled exam date for the 67th Korean National Nursing Licensing Examination?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What were the application period and exam date for the 67th Korean National Nursing Licensing Examination?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What were the application dates and the exam date for the 67th Korean National Nursing Licensing Examination?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "What were the application dates and the scheduled test date for the 67th Korean National Nursing Licensing Examination?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What were the application period for the 67th Korean National Nursing Licensing Examination and when is the exam scheduled?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What were the application period and exam date for the 67th Korean National Nursing Licensing Examination?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "What were the application dates and the exam date for the 67th Korean National Nursing Licensing Examination?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What were the application dates and the exam date for the 67th Korean National Nursing Licensing Examination?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What were the application dates and the exam date for the 67th Korean National Nursing Licensing Examination?",
+          "noncommittal": 0
+        }
+      ]
+    ],
+    "E02": [
+      [
+        {
+          "question": "What are the practical and written exam dates for the 32nd cycle Level 2 EMT (2급 응급구조사) exam, and have they already passed?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What are the practical and written exam dates for the 32nd cycle of the Level 2 EMT (emergency medical technician) exam?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What are the practical and written exam dates for the 32nd cycle Level 2 emergency medical technician exam, and have both already passed?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "What are the practical exam dates (October 19-23, 2026) and the written exam date (November 28, 2026) for the 32nd cycle of the Level 2 EMT exam?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What are the practical and written exam dates for the 32nd cycle Level 2 EMT exam, and have they already passed?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What were the practical exam dates (October 19-23, 2026) and written exam date (November 28, 2026) for the 32nd cycle Level 2 emergency medical technician exam?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "On what dates were the practical exam (October 19-23, 2026) and the written exam (November 28, 2026) for the 32nd cycle of the Level 2 EMT exam scheduled?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What are the practical and written exam dates for the 32nd cycle Level 2 EMT (emergency medical technician) exam?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What are the practical and written exam dates for the 32nd exam cycle of the Level 2 EMT (emergency medical technician) exam?",
+          "noncommittal": 0
+        }
+      ]
+    ],
+    "E03": [
+      [
+        {
+          "question": "What are the dates of the 54th round national exams for occupational therapist and clinical laboratory technologist, and how many days apart are they?",
+          "noncommittal": 0
+        },
+        {
+          "question": "On what dates are the 54th round occupational therapist national exam and the clinical laboratory technologist national exam held, and how many days apart are they?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What are the dates of the 54th round national exams for occupational therapists and clinical laboratory technologists, and how many days apart are they?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "What are the exam dates for the 54th round occupational therapist and clinical laboratory technologist national exams, and how many days apart are they?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What are the exam dates for the 54th round occupational therapist and clinical laboratory technologist national exams, and how many days apart are they?",
+          "noncommittal": 0
+        },
+        {
+          "question": "On what dates are the 54th round occupational therapist and clinical laboratory technologist national exams held, and how many days apart are they?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "What are the dates of the 54th round occupational therapist and clinical laboratory technologist national licensing exams, and how many days apart are they?",
+          "noncommittal": 0
+        },
+        {
+          "question": "When are the 54th-round occupational therapist and clinical laboratory technologist national licensing exams held, and how many days apart are they?",
+          "noncommittal": 0
+        },
+        {
+          "question": "On what dates are the 54th round occupational therapist and clinical laboratory technologist national exams held, and how many days separate them?",
+          "noncommittal": 0
+        }
+      ]
+    ],
+    "E04": [
+      [
+        {
+          "question": "What identification and documents are required to bring to a KHPLEI computer-based test, and is the test allowed without an ID?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What items must you bring to a KHPLEI computer-based test (CBT)?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What identification and admission documents are required for a KHPLEI computer-based test?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "Which items must be brought to a KHPLEI computer-based test, and can the test be taken without an ID?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What identification and admission documents are required on the exam day for the KHPLEI computer-based test?",
+          "noncommittal": 0
+        },
+        {
+          "question": "Can someone take the KHPLEI computer-based test without an ID?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "What ID and admission ticket are required to take a KHPLEI computer-based test?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What ID and admission ticket are required to take a KHPLEI computer-based test (CBT)?",
+          "noncommittal": 0
+        },
+        {
+          "question": "Without which document can a person not take the KHPLEI computer-based test according to the notice?",
+          "noncommittal": 0
+        }
+      ]
+    ],
+    "E05": [
+      [
+        {
+          "question": "What change will the Level 2 youth instructor certification undergo starting January 1, 2027, and what will replace the written and interview exams?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What will replace the written and interview exams for Level 2 youth instructor certification starting January 1, 2027?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What changes take effect in 2027 for the youth instructor (청소년지도사) certification exam, including the Level 2 document-review process, the Level 1 written exam changes, and the abolition of Level 3?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "What replaces the written and interview exams for Level 2 youth instructor certification starting January 1, 2027?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What change will the Level 2 youth instructor certification undergo starting January 1, 2027, and what will replace the written and interview exams?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What will replace the written and interview exams for Level 2 youth instructor certification starting January 1, 2027?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "Which exam format for the Level 2 youth instructor certification will be replaced by a document review process starting January 1, 2027?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What major change will the Level 2 youth instructor certification undergo starting January 1, 2027, and what will replace the written and interview exams?",
+          "noncommittal": 0
+        },
+        {
+          "question": "Which changes to the youth instructor certification exams take effect on January 1, 2027, including the switch of Level 2 to a document review and the abolition of Level 3?",
+          "noncommittal": 0
+        }
+      ]
+    ]
+  },
+  "ar_noncommittal_zero_rounds": {},
+  "abstain_pass": "1/1",
+  "unanswerable_faithfulness": {
+    "n": 1,
+    "mean": 0.714,
+    "median": 0.714,
+    "p10": 0.714
+  },
+  "no_tool_answers": [],
+  "latency_s": {
+    "n": 6,
+    "mean": 17.305,
+    "median": 11.245,
+    "p10": 4.46
+  },
+  "ttft_s": {
+    "n": 6,
+    "mean": 4.215,
+    "median": 3.4,
+    "p10": 2.29
+  },
+  "tokens_per_question": {
+    "n": 6,
+    "mean": 88366.5,
+    "median": 78193.5,
+    "p10": 49666
+  },
+  "price_total": 0.0,
+  "currency": "USD"
+}

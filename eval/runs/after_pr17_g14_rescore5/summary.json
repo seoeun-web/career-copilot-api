@@ -1,0 +1,122 @@
+{
+  "label": "after_pr17_g14_rescore5",
+  "judge_model": "anthropic/claude-haiku-5.5",
+  "judge_base": "https://openrouter.ai/api/v1",
+  "embed_model": "openai/text-embedding-3-small",
+  "n_answerable": 1,
+  "n_unanswerable": 0,
+  "metrics": {
+    "faithfulness": {
+      "n": 1,
+      "mean": 1.0,
+      "median": 1.0,
+      "p10": 1.0
+    },
+    "answer_relevancy": {
+      "n": 1,
+      "mean": 0.408,
+      "median": 0.408,
+      "p10": 0.408
+    },
+    "context_precision": {
+      "n": 1,
+      "mean": 0.5,
+      "median": 0.5,
+      "p10": 0.5
+    },
+    "context_recall": {
+      "n": 1,
+      "mean": 1.0,
+      "median": 1.0,
+      "p10": 1.0
+    }
+  },
+  "by_type": {
+    "detail": {
+      "faithfulness": 1.0,
+      "answer_relevancy": 0.408,
+      "context_precision": 0.5,
+      "context_recall": 1.0
+    }
+  },
+  "repeat": 5,
+  "judge_samples": {
+    "faithfulness": {
+      "expected": 5,
+      "got": 5
+    },
+    "answer_relevancy": {
+      "expected": 5,
+      "got": 5
+    },
+    "context_precision": {
+      "expected": 5,
+      "got": 5
+    },
+    "context_recall": {
+      "expected": 5,
+      "got": 5
+    }
+  },
+  "dropped_rounds": [],
+  "rounds": {
+    "G14": {
+      "faithfulness": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "answer_relevancy": [
+        0.4129,
+        0.4052,
+        0.4052,
+        0.4129,
+        0.4052
+      ],
+      "context_precision": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "abstain_pass": "0/0",
+  "unanswerable_faithfulness": {
+    "n": 0,
+    "mean": null,
+    "median": null,
+    "p10": null
+  },
+  "no_tool_answers": [],
+  "latency_s": {
+    "n": 1,
+    "mean": 7.29,
+    "median": 7.29,
+    "p10": 7.29
+  },
+  "ttft_s": {
+    "n": 1,
+    "mean": 4.35,
+    "median": 4.35,
+    "p10": 4.35
+  },
+  "tokens_per_question": {
+    "n": 1,
+    "mean": 50856,
+    "median": 50856,
+    "p10": 50856
+  },
+  "price_total": 0.0,
+  "currency": "USD"
+}

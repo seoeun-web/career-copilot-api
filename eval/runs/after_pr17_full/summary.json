@@ -1,0 +1,380 @@
+{
+  "label": "after_pr17_full",
+  "judge_model": "anthropic/claude-haiku-5.5",
+  "judge_base": "https://openrouter.ai/api/v1",
+  "embed_model": "openai/text-embedding-3-small",
+  "n_answerable": 12,
+  "n_unanswerable": 3,
+  "metrics": {
+    "faithfulness": {
+      "n": 12,
+      "mean": 0.881,
+      "median": 0.866,
+      "p10": 0.806
+    },
+    "answer_relevancy": {
+      "n": 12,
+      "mean": 0.546,
+      "median": 0.569,
+      "p10": 0.31
+    },
+    "context_precision": {
+      "n": 12,
+      "mean": 0.764,
+      "median": 1.0,
+      "p10": 0.167
+    },
+    "context_recall": {
+      "n": 12,
+      "mean": 1.0,
+      "median": 1.0,
+      "p10": 1.0
+    }
+  },
+  "by_type": {
+    "ambiguous": {
+      "faithfulness": 0.806,
+      "answer_relevancy": 0.0,
+      "context_precision": 1.0,
+      "context_recall": 1.0
+    },
+    "detail": {
+      "faithfulness": 0.823,
+      "answer_relevancy": 0.604,
+      "context_precision": 0.5,
+      "context_recall": 1.0
+    },
+    "multi": {
+      "faithfulness": 0.866,
+      "answer_relevancy": 0.446,
+      "context_precision": 0.25,
+      "context_recall": 1.0
+    },
+    "phase": {
+      "faithfulness": 0.861,
+      "answer_relevancy": 0.552,
+      "context_precision": 0.722,
+      "context_recall": 1.0
+    },
+    "single": {
+      "faithfulness": 0.926,
+      "answer_relevancy": 0.679,
+      "context_precision": 1.0,
+      "context_recall": 1.0
+    }
+  },
+  "repeat": 3,
+  "judge_samples": {
+    "faithfulness": {
+      "expected": 36,
+      "got": 36
+    },
+    "answer_relevancy": {
+      "expected": 36,
+      "got": 36
+    },
+    "context_precision": {
+      "expected": 36,
+      "got": 36
+    },
+    "context_recall": {
+      "expected": 36,
+      "got": 36
+    }
+  },
+  "dropped_rounds": [],
+  "rounds": {
+    "G01": {
+      "faithfulness": [
+        0.75,
+        1.0,
+        1.0
+      ],
+      "answer_relevancy": [
+        0.7839,
+        0.7808,
+        0.7816
+      ],
+      "context_precision": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G02": {
+      "faithfulness": [
+        1.0,
+        0.8,
+        1.0
+      ],
+      "answer_relevancy": [
+        0.9846,
+        0.9846,
+        0.9846
+      ],
+      "context_precision": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G03": {
+      "faithfulness": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "answer_relevancy": [
+        0.7475,
+        0.7475,
+        0.3355
+      ],
+      "context_precision": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G04": {
+      "faithfulness": [
+        0.875,
+        0.8889,
+        0.7778
+      ],
+      "answer_relevancy": [
+        0.304,
+        0.5701,
+        0.5663
+      ],
+      "context_precision": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G05": {
+      "faithfulness": [
+        0.8333,
+        0.8333,
+        0.8182
+      ],
+      "answer_relevancy": [
+        0.682,
+        0.6707,
+        0.3669
+      ],
+      "context_precision": [
+        0.0,
+        0.0,
+        0.5
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G06": {
+      "faithfulness": [
+        0.7143,
+        0.7143,
+        0.8333
+      ],
+      "answer_relevancy": [
+        0.7737,
+        0.7739,
+        0.7738
+      ],
+      "context_precision": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G07": {
+      "faithfulness": [
+        0.8333,
+        0.7143,
+        1.0
+      ],
+      "answer_relevancy": [
+        0.2955,
+        0.3463,
+        0.3425
+      ],
+      "context_precision": [
+        0.0,
+        0.5,
+        0.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G08": {
+      "faithfulness": [
+        0.8824,
+        0.8824,
+        0.8824
+      ],
+      "answer_relevancy": [
+        0.5865,
+        0.5483,
+        0.5567
+      ],
+      "context_precision": [
+        0.5,
+        0.0,
+        0.5
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G09": {
+      "faithfulness": [
+        0.7778,
+        0.8333,
+        0.8571
+      ],
+      "answer_relevancy": [
+        0.5256,
+        0.5217,
+        0.7642
+      ],
+      "context_precision": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G10": {
+      "faithfulness": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "answer_relevancy": [
+        0.6643,
+        0.1193,
+        0.1463
+      ],
+      "context_precision": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G11": {
+      "faithfulness": [
+        1.0,
+        0.8,
+        1.0
+      ],
+      "answer_relevancy": [
+        0.4592,
+        0.721,
+        0.4369
+      ],
+      "context_precision": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G12": {
+      "faithfulness": [
+        0.9167,
+        0.75,
+        0.75
+      ],
+      "answer_relevancy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "context_precision": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "abstain_pass": "3/3",
+  "unanswerable_faithfulness": {
+    "n": 3,
+    "mean": 0.656,
+    "median": 0.667,
+    "p10": 0.5
+  },
+  "no_tool_answers": [],
+  "latency_s": {
+    "n": 15,
+    "mean": 14.829,
+    "median": 9.18,
+    "p10": 4.97
+  },
+  "ttft_s": {
+    "n": 15,
+    "mean": 2.765,
+    "median": 2.7,
+    "p10": 2.41
+  },
+  "tokens_per_question": {
+    "n": 15,
+    "mean": 80440.267,
+    "median": 78287,
+    "p10": 49546
+  },
+  "price_total": 0.0,
+  "currency": "USD"
+}

@@ -30,3 +30,15 @@ def test_summary_records_sample_counts():
     assert sm["judge_samples"]["faithfulness"] == {"expected": 3, "got": 2}
     assert sm["judge_samples"]["context_recall"] == {"expected": 3, "got": 3}
     assert sm["dropped_rounds"] == dropped
+
+
+def test_summary_marks_noncommittal_zero_rounds():
+    """answer_relevancy v2: 생성 질문 3개가 모두 noncommittal 인 회차(→ 0점)만 문항별로 센다. 회차별 생성 질문도 그대로 남긴다."""
+    cfg = {"judge_model": "j", "judge_base": "b", "embed_model": "e"}
+    nc = [{"question": "q", "noncommittal": 1}] * 3
+    mixed = [{"question": "q", "noncommittal": 1}, {"question": "q2", "noncommittal": 0}]
+    scored = [{"id": "G12", "type": "ambiguous", "ar_generated": [nc, nc, mixed]},
+              {"id": "G01", "type": "single", "ar_generated": [mixed, None]}]
+    sm = summarize("x", cfg, scored, [], repeat=3)
+    assert sm["ar_noncommittal_zero_rounds"] == {"G12": 2}
+    assert sm["ar_generated"]["G01"] == [mixed, None]

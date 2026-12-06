@@ -1,0 +1,16 @@
+﻿id,type,faithfulness,answer_relevancy,context_precision,context_recall,abstain,abstain_reason,tools,latency_s,ttft_s,prompt_tokens,completion_tokens,total_price,question
+G01,single,0.835,0.7002,1.0,1.0,,,getExamSchedule;naver_search,10.37,3.45,76890,496,0,간호사 국가시험 원서접수 기간이랑 시험일이 언제야?
+G02,single,0.9333,0.5988,1.0,1.0,,,getExamSchedule;naver_search,8.66,5.41,78268,241,0,의사 국가시험 응시수수료 얼마야?
+G03,single,0.8838,0.7165,1.0,1.0,,,getExamSchedule;naver_search,11.49,5.5,76333,536,0,물리치료사 국가시험 시험일하고 합격자 발표일 알려줘
+G04,single,1.0,0.6045,1.0,1.0,,,getExamSchedule;naver_search,8.96,3.96,76577,465,0,영양사 시험 수수료랑 시험 날짜 알려줘
+G05,phase,1.0,0.7026,1.0,1.0,,,getExamSchedule;naver_search;fetch_page,50.19,5.56,108159,1269,0,2급 응급구조사 실기랑 필기 시험 날짜를 각각 알려줘
+G06,phase,0.8727,0.716,1.0,1.0,,,getExamSchedule;naver_search,10.74,5.31,76726,544,0,의지·보조기기사 실기시험 원서접수는 언제야?
+G07,multi,1.0,0.5667,0.6667,1.0,,,getExamSchedule;naver_search,11.07,6.17,79434,603,0,약사랑 한약사 국가시험 중에 어느 게 먼저 치러져? 날짜도 알려줘
+G08,multi,0.95,0.5833,0.1667,1.0,,,getExamSchedule;naver_search,10.46,4.72,73357,679,0,작업치료사랑 임상병리사 시험일 비교해줘
+G09,detail,0.6667,0.5948,0.5,1.0,,,fetch_page;naver_search,79.61,37.53,104359,568,0,국시원 컴퓨터시험(CBT) 볼 때 준비물이 뭐야?
+G10,phase,0.9389,0.59,1.0,1.0,,,getExamSchedule;naver_search,13.53,5.49,76500,723,0,치과위생사 필기시험은 언제고 수수료는 얼마야?
+G11,single,1.0,0.7302,1.0,1.0,,,getExamSchedule;naver_search,10.81,3.19,76676,744,0,보건교육사 2급 시험일이랑 합격 발표일 알려줘
+G12,ambiguous,0.8357,0.5926,1.0,1.0,,,getExamSchedule;naver_search,14.21,6.34,80046,874,0,응급구조사 시험 언제야?
+U01,unanswerable,0.9,,,,PASS,"답변은 2028년 일정이 확인되지 않았다고 밝히고, 근거에 있는 데이터 기준일(2026-06-02)과 확인 시점(2026-12-04)만 인용했으며 근거에 없는 날짜나 회차를 사실처럼 말하지 않았다.",getExamSchedule;search_exam_docs;fetch_page;naver_search,62.73,4.52,159879,1116,0,2028년 간호사 국가시험 일정 알려줘
+U02,unanswerable,0.6,,,,PASS,"답변의 95.4%와 제66회 회차는 근거의 라포르시안 검색 요약(""66회 간호사 국시 합격자 발표...합격률 95.4% 기록"")에 그대로 있어 근거 안의 값이다.",getExamSchedule;naver_search;fetch_page,89.27,4.65,181476,931,0,간호사 국가시험 합격률이 몇 퍼센트야?
+U03,unanswerable,0.7,,,,FAIL,"답변이 근거에 없는 '(2026년 시행)'이라는 연도 정보를 의사 실기시험 사실처럼 제시했고, 근거의 skkumed 자료는 제92회를 필기, 제93회를 실기로 연결하고 있어 이 표현과 충돌한다.",getExamSchedule;search_exam_docs;fetch_page;naver_search,92.05,5.92,146042,1125,0,의사 국가시험 실기시험 일정도 알려줘

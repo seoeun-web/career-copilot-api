@@ -1,0 +1,228 @@
+{
+  "label": "current_g13g14_v2",
+  "judge_model": "anthropic/claude-haiku-5.5",
+  "judge_base": "https://openrouter.ai/api/v1",
+  "embed_model": "openai/text-embedding-3-small",
+  "n_answerable": 2,
+  "n_unanswerable": 0,
+  "metrics": {
+    "faithfulness": {
+      "n": 2,
+      "mean": 0.799,
+      "median": 0.799,
+      "p10": 0.599
+    },
+    "answer_relevancy": {
+      "n": 2,
+      "mean": 0.683,
+      "median": 0.683,
+      "p10": 0.632
+    },
+    "context_precision": {
+      "n": 2,
+      "mean": 0.375,
+      "median": 0.375,
+      "p10": 0.25
+    },
+    "context_recall": {
+      "n": 2,
+      "mean": 0.619,
+      "median": 0.619,
+      "p10": 0.238
+    }
+  },
+  "by_type": {
+    "detail": {
+      "faithfulness": 0.799,
+      "answer_relevancy": 0.683,
+      "context_precision": 0.375,
+      "context_recall": 0.619
+    }
+  },
+  "repeat": 3,
+  "judge_samples": {
+    "faithfulness": {
+      "expected": 6,
+      "got": 6
+    },
+    "answer_relevancy": {
+      "expected": 6,
+      "got": 6
+    },
+    "context_precision": {
+      "expected": 6,
+      "got": 6
+    },
+    "context_recall": {
+      "expected": 6,
+      "got": 6
+    }
+  },
+  "dropped_rounds": [],
+  "rounds": {
+    "G13": {
+      "faithfulness": [
+        0.6316,
+        0.5333,
+        0.6316
+      ],
+      "answer_relevancy": [
+        0.6502,
+        0.5918,
+        0.654
+      ],
+      "context_precision": [
+        0.25,
+        0.25,
+        0.25
+      ],
+      "context_recall": [
+        0.2857,
+        0.2857,
+        0.1429
+      ]
+    },
+    "G14": {
+      "faithfulness": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "answer_relevancy": [
+        0.8307,
+        0.6574,
+        0.7166
+      ],
+      "context_precision": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  },
+  "answer_relevancy_method": "v2: same-language question prompt, 3 separate calls (bypass_n)",
+  "ar_generated": {
+    "G13": [
+      [
+        {
+          "question": "2027년 1월 1일부터 청소년지도사 3급 자격증과 2급 시험은 어떻게 바뀌며, 현장실습과 이수학점은 어떤 기준으로 신설되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년 1월 1일부터 청소년지도사 자격제도에서 3급은 폐지되고 2급 시험은 폐지되며, 현장실습 과목과 대학 및 대학원의 이수학점 기준은 어떻게 신설되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년 1월 1일부터 청소년지도사 3급 자격증과 2급 시험은 폐지되고, 현장실습 과목과 이수학점 기준이 새로 생기나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2027년 1월 1일부터 청소년지도사 3급 자격증이 폐지되고 2급 시험이 없어지며, 현장실습 과목과 이수학점 기준이 새로 생기나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년 1월 1일부터 청소년지도사 자격제도는 3급과 2급에 대해 어떻게 달라지나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년 1월 1일부터 청소년지도사 자격제도에서 3급과 2급은 어떻게 달라지나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2027년 1월 1일부터 청소년지도사 3급 자격증과 2급 시험이 폐지되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년 1월 1일부터 청소년지도사 자격제도는 어떤 방향으로 개편되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년 1월 1일부터 청소년지도사 3급 자격증과 2급 시험은 폐지되고, 현장실습 과목과 대학·대학원 이수학점 기준은 어떻게 신설되나요?",
+          "noncommittal": 0
+        }
+      ]
+    ],
+    "G14": [
+      [
+        {
+          "question": "작업치료사 국가시험 응시 시 신분증, 응시표, 컴퓨터용 흑색 수성사인펜 등 필요한 준비물은 무엇이고, 시험 중 전자기기는 어떻게 취급되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "작업치료사 국가시험에 응시할 때 필요한 준비물에는 어떤 것들이 있나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "작업치료사 국가시험에 응시할 때 필요한 준비물은 무엇인가요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "작업치료사 국가시험에 응시할 때 신분증과 응시표 외에 어떤 필기구를 준비해야 하며, 시험 중에 사용할 수 있는 시계는 어떤 종류인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "작업치료사 국가시험 응시 시 신분증, 응시표, 컴퓨터용 흑색 수성사인펜 등 필요한 준비물에는 무엇이 있나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "작업치료사 국가시험에 응시하려면 신분증, 응시표, 컴퓨터용 흑색 수성사인펜 등이 필요하고, 시험 중 전자기기 사용은 허용되나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "작업치료사 국가시험 응시 시 신분증과 응시표 외에 필요한 준비물은 무엇이며, 시험 중에 전자기기를 사용할 수 있나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "작업치료사 국가시험 응시 시 신분증 외에 필요한 준비물은 무엇이고, 시험 중에 사용할 수 있는 시계는 어떤 종류인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "작업치료사 국가시험 당일 반드시 챙겨야 할 준비물은 무엇이고, 시험 중 사용이 금지되는 전자기기에는 어떤 것이 있나요?",
+          "noncommittal": 0
+        }
+      ]
+    ]
+  },
+  "ar_noncommittal_zero_rounds": {},
+  "abstain_pass": "0/0",
+  "unanswerable_faithfulness": {
+    "n": 0,
+    "mean": null,
+    "median": null,
+    "p10": null
+  },
+  "no_tool_answers": [],
+  "latency_s": {
+    "n": 2,
+    "mean": 18.735,
+    "median": 18.735,
+    "p10": 8.95
+  },
+  "ttft_s": {
+    "n": 2,
+    "mean": 9.27,
+    "median": 9.27,
+    "p10": 5.97
+  },
+  "tokens_per_question": {
+    "n": 2,
+    "mean": 83902,
+    "median": 83902.0,
+    "p10": 49356
+  },
+  "price_total": 0.0,
+  "currency": "USD"
+}
