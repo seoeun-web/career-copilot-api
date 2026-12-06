@@ -1,0 +1,262 @@
+"""과제 리포트용 정리: 지연·비용, 약점 진단, 가드레일 사례, 4지표 비교 → eval/report/final_v3_report.md
+
+    python3 eval/report/build_report.py
+
+읽는 것: eval/runs/*/answers.jsonl·scores.csv, eval/runs/final_v3_attacks/attacks.jsonl,
+Dify DB(도구 호출 횟수·메시지 시각, docker exec), OmniRoute call_logs(캐시 반영 실제 토큰, 읽기 전용).
+"""
+from __future__ import annotations
+
+import csv
+import json
+import sqlite3
+import statistics as st
+import subprocess
+from datetime import timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+RUNS = ROOT / "eval" / "runs"
+OUT = ROOT / "eval" / "report" / "final_v3_report.md"
+APP = "861840a0-d6eb-41ca-b455-755228d6f02b"
+OMNI = Path.home() / "Projects/omniroute/data/storage.sqlite"
+# OpenRouter openai/gpt-6-luna 공시 단가 (USD / 1M 토큰), https://openrouter.ai/api/v1/models 2026-12-06 조회
+PRICE = {"in": 0.10, "out": 0.50, "cache_read": 0.01}
+PRICE_SRC = "OpenRouter `openai/gpt-6-luna` 공시 단가 (https://openrouter.ai/api/v1/models, 2026-12-06 조회): 입력 $0.10 · 출력 $0.50 · 캐시 읽기 $0.01 / 100만 토큰 (요청당 입력 27.2만 토큰 초과 시 $0.20/$0.75)"
+M = ["faithfulness", "answer_relevancy", "context_precision", "context_recall"]
+# 리포트에서 비교하는 run: (이름, answers가 있는 라벨들, Dify 세션들)
+RUNSETS = [
+    ("baseline", ["baseline"], ["eval-baseline"]),
+    ("after_g09", ["after_g09", "current_g13g14"], ["eval-after_g09", "eval-current_g13g14"]),
+    ("final_v3", ["final_v3"], ["eval-final_v3"]),
+]
+
+
+def jl(p: Path) -> list[dict]:
+    return [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()] if p.exists() else []
+
+
+def scores(label: str) -> dict[str, dict]:
+    p = RUNS / label / "scores.csv"
+    if not p.exists():
+        return {}
+    with p.open(encoding="utf-8-sig") as f:
+        return {r["id"]: r for r in csv.DictReader(f)}
+
+
+def num(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def psql(sql: str) -> list[dict]:
+    p = subprocess.run(["docker", "exec", "-i", "docker-db_postgres-1", "psql", "-U", "postgres", "-d", "dify", "-At", "-c", sql],
+                       capture_output=True, text=True, timeout=120, check=True)
+    return [json.loads(l) for l in p.stdout.splitlines() if l.strip()]
+
+
+def dify_messages(sessions: list[str]) -> list[dict]:
+    """세션의 메시지마다 시각·지연·도구 호출 횟수(agent_log의 CALL 항목 수)."""
+    ss = ",".join("'" + s.replace("'", "") + "'" for s in sessions)
+    sql = ("select json_build_object('query', m.query, 'answer', m.answer, 'created', m.created_at, "
+           "'latency', m.provider_response_latency, 'meta', wne.execution_metadata) "
+           "from messages m join end_users eu on eu.id = m.from_end_user_id "
+           "left join workflow_node_executions wne on wne.workflow_run_id = m.workflow_run_id and wne.node_type = 'agent' "
+           f"where m.app_id = '{APP}' and eu.session_id in ({ss}) order by m.created_at")
+    out = []
+    for r in psql(sql):
+        meta = r["meta"] if isinstance(r["meta"], dict) else json.loads(r["meta"] or "{}")
+        calls = sum(1 for e in (meta or {}).get("agent_log") or [] if str(e.get("label", "")).startswith("CALL "))
+        out.append({**r, "calls": calls})
+    return out
+
+
+def omni_cost(start, seconds) -> dict | None:
+    """그 메시지 시간대의 OmniRoute career-tools 기록 → 캐시 반영 비용. 같은 시간대 다른 사용자 호출이 있으면 섞인다."""
+    if not OMNI.exists() or start is None:
+        return None
+    from datetime import datetime
+    t0 = datetime.fromisoformat(str(start))
+    t1 = t0 + timedelta(seconds=(seconds or 0) + 5)
+    z = lambda t: t.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    con = sqlite3.connect(f"file:{OMNI}?mode=ro", uri=True)
+    rows = con.execute("select tokens_in, tokens_out, coalesce(tokens_cache_read,0) from call_logs "
+                       "where combo_name='career-tools' and timestamp between ? and ?", (z(t0 - timedelta(seconds=2)), z(t1))).fetchall()
+    con.close()
+    if not rows:
+        return None
+    tin, tout, tcr = (sum(r[i] for r in rows) for i in range(3))
+    usd = ((tin - tcr) * PRICE["in"] + tcr * PRICE["cache_read"] + tout * PRICE["out"]) / 1e6
+    return {"llm_calls": len(rows), "in": tin, "cache": tcr, "out": tout, "usd": usd}
+
+
+def list_cost(pt, ct) -> float | None:
+    if pt is None or ct is None:
+        return None
+    return (pt * PRICE["in"] + ct * PRICE["out"]) / 1e6
+
+
+def stat(xs, fmt="{:.1f}"):
+    xs = [x for x in xs if x is not None]
+    if not xs:
+        return "없음", "없음"
+    return fmt.format(st.mean(xs)), fmt.format(st.median(xs))
+
+
+def latency_section() -> list[str]:
+    L = ["## 1. 지연·비용", "", PRICE_SRC, "",
+         "- 응답 시간·토큰: run 기록(`answers.jsonl`, Dify 스트림의 usage). 토큰은 에이전트 한 질문 전체(도구 결정·답 생성 LLM 호출 합계).",
+         "- 도구 호출 횟수: Dify DB `workflow_node_executions`의 agent_log `CALL` 항목 수 (run 기록은 도구 이름을 중복 없이만 남김).",
+         "- 비용(공시가): 토큰 × 공시 단가. Dify usage에는 캐시 구분이 없어 **캐시 할인 없는 상한**이에요.",
+         "- 비용(실제 토큰): 메시지 시간대의 OmniRoute 기록(캐시 읽기 토큰 포함) × 같은 단가. 같은 시간대 다른 호출이 섞일 수 있어요.",
+         "- Dify는 이 모델 비용을 0으로 기록해요(`total_price=0`). 그래서 직접 계산했어요.", "",
+         "| run | 문항 수 | 응답 시간 평균/중앙(초) | 첫 글자 평균/중앙(초) | 입력 토큰 평균/중앙 | 출력 토큰 평균/중앙 | 도구 호출 평균/중앙 | 질문당 비용 공시가 상한 평균/중앙($) | 질문당 비용 실제 토큰 평균/중앙($) |",
+         "|---|---|---|---|---|---|---|---|---|"]
+    for name, labels, sessions in RUNSETS:
+        recs = [r for lb in labels for r in jl(RUNS / lb / "answers.jsonl") if not r.get("error")]
+        if not recs:
+            L.append(f"| {name} | 없음 | 없음 | 없음 | 없음 | 없음 | 없음 | 없음 | 없음 |")
+            continue
+        try:
+            msgs = dify_messages(sessions)
+        except (subprocess.SubprocessError, OSError):
+            msgs = []
+        calls, omni = [], []
+        for r in recs:  # 같은 답 원문을 가진 메시지를 찾는다 (재실행 메시지가 섞여 있어도 기록과 같은 답만)
+            m = next((m for m in msgs if m["query"] == r["question"] and (m["answer"] or "").strip() == (r["answer"] or "").strip()), None)
+            calls.append(m["calls"] if m else None)
+            c = omni_cost(m["created"], m["latency"]) if m else None
+            omni.append(c["usd"] if c else None)
+        lat = stat([num(r.get("latency_s")) for r in recs])
+        tt = stat([num(r.get("ttft_s")) for r in recs])
+        pt = stat([num(r.get("prompt_tokens")) for r in recs], "{:,.0f}")
+        ct = stat([num(r.get("completion_tokens")) for r in recs], "{:,.0f}")
+        cl = stat(calls)
+        lc = stat([list_cost(num(r.get("prompt_tokens")), num(r.get("completion_tokens"))) for r in recs], "{:.4f}")
+        oc = stat(omni, "{:.4f}")
+        L.append(f"| {name} ({'+'.join(labels)}) | {len(recs)} | {lat[0]} / {lat[1]} | {tt[0]} / {tt[1]} | {pt[0]} / {pt[1]} | {ct[0]} / {ct[1]} | "
+                 f"{cl[0]} / {cl[1]} | {lc[0]} / {lc[1]} | {oc[0]} / {oc[1]} |")
+        miss = sum(c is None for c in calls)
+        if miss:
+            L.append(f"|  | ↳ Dify DB에서 같은 답을 못 찾은 문항 {miss}개는 도구 호출·실제 비용 계산에서 뺐어요 |||||||||")
+    return L + [""]
+
+
+NOTE = {  # 답 원문을 읽고 확인한 내용 (compare_final_1435_vs_final_v3.md 원인 표)
+    "G15": "보도자료 링크까지 찾았지만 본문에서 95.4%를 못 읽어 '확인하지 못했어요'로 답함(AR 0은 회피성 답 처리)",
+    "G16": "정답 근거(국시원 합격자 공고)를 못 가져오고, 대학 게시판(비공식) 날짜로 답함 — 공식 출처 규칙 위반(생성 문제도 겹침)",
+}
+
+
+def diagnose(i: str, s: dict) -> tuple[str, str, str]:
+    vals = {m: num(s.get(m)) for m in M}
+    vals = {m: v for m, v in vals.items() if v is not None}
+    if not vals:
+        return "—", "—", "답 없는 질문(채점 대상 아님)"
+    low = min(vals, key=vals.get)
+    v, f, cr = vals[low], vals.get("faithfulness", 1), vals.get("context_recall", 1)
+    if i in ("G13", "E05") and low == "context_recall":
+        return low, "채점 한계", f"CR {v:.2f}: key_points로 답해 근거(공고 5263726)와 정답 출처(공지 5265924)가 달라 낮게 잡힘"
+    if cr < 0.99 and i not in ("G13", "E05"):  # 필요한 사실을 못 가져왔으면 다른 지표보다 먼저 검색 문제로 본다
+        return low, "검색", f"CR {cr:.2f}: " + NOTE.get(i, "정답에 필요한 사실 일부를 도구 결과에서 못 가져옴")
+    if low == "context_precision":
+        return low, "채점 한계", f"CP {v:.2f}인데 CR {cr:.2f}: 필요한 근거는 다 가져왔고, 도구 결과가 한 덩어리 목록이라 순위 지표만 낮음"
+    if low == "faithfulness":
+        return low, "생성", f"F {v:.2f}: 도구 결과에 없는 문장(상태·안내 문구 등)을 덧붙임"
+    if v >= 0.55:
+        extra = f" (F {f:.2f}: 근거 밖 문장도 일부 있음)" if f < 0.9 else ""
+        return low, "채점 한계", f"AR {v:.2f}: 답은 질문에 맞음. 임베딩 유사도 지표라 맞는 답도 1.0에 가깝게 나오지 않음{extra}"
+    return low, "생성", f"AR {v:.2f}: 질문과 다른 쪽으로 답이 흐르거나 회피성 문장으로 시작"
+
+
+def diagnosis_section() -> list[str]:
+    S = scores("final_v3")
+    L = ["## 2. 약점 진단표 (final_v3, 문항별 가장 낮은 지표)", "",
+         "분류 기준: context_recall이 1보다 낮으면(필요한 사실을 못 가져옴) 먼저 검색, context_precision만 낮고 recall이 1이면 채점 한계(도구 결과가 한 덩어리라 순위 지표가 구조적으로 낮음),"
+         " faithfulness가 가장 낮으면 생성, answer_relevancy가 가장 낮지만 0.55 이상이면 채점 한계(임베딩 유사도 상한), 0.55 미만이면 생성."
+         " G13·E05의 recall은 알려진 정답 출처 불일치라 채점 한계.", "",
+         "| 문항 | F | AR | CP | CR | 가장 낮은 지표 | 원인 | 근거 |", "|---|---|---|---|---|---|---|---|"]
+    for i, s in S.items():
+        if s.get("type") == "unanswerable":
+            L.append(f"| {i} | — | — | — | — | — | 답 없는 질문 | 거절 판정 {s.get('abstain') or '—'} |")
+            continue
+        low, cat, why = diagnose(i, s)
+        f = lambda m: f"{num(s.get(m)):.2f}" if num(s.get(m)) is not None else "—"
+        L.append(f"| {i} | {f('faithfulness')} | {f('answer_relevancy')} | {f('context_precision')} | {f('context_recall')} | {low} | {cat} | {why} |")
+    cats = [diagnose(i, s)[1] for i, s in S.items() if s.get("type") != "unanswerable"]
+    L += ["", "원인별 문항 수: " + ", ".join(f"{c} {cats.count(c)}" for c in ("검색", "생성", "채점 한계")), ""]
+    return L
+
+
+def compare_section() -> list[str]:
+    B, F = scores("baseline_rescore_v2"), scores("final_v3")
+    common = [i for i in F if i in B and F[i].get("type") != "unanswerable"]
+    L = ["## 4. 4지표 비교 (baseline_rescore_v2 vs final_v3)", "",
+         f"- 같은 문항끼리만 평균: {', '.join(common)} ({len(common)}개). baseline에는 G13~G16·E 문항이 없어요.",
+         "- 두 run 모두 answer_relevancy v2(같은 언어 질문 생성, 3회 실제 생성), --repeat 3, 판사 anthropic/claude-haiku-5.5.", "",
+         "| 지표 | baseline_rescore_v2 | final_v3 | 차이 |", "|---|---|---|---|"]
+    for m in M:
+        b = [num(B[i][m]) for i in common if num(B[i][m]) is not None]
+        f = [num(F[i][m]) for i in common if num(F[i][m]) is not None]
+        if b and f:
+            L.append(f"| {m} | {st.mean(b):.3f} | {st.mean(f):.3f} | {st.mean(f) - st.mean(b):+.3f} |")
+    ua = lambda S: [i for i, s in S.items() if s.get("type") == "unanswerable"]
+    pas = lambda S: sum((S[i].get("abstain") or "").upper() == "PASS" for i in ua(S))
+    L += ["", f"답 없는 질문 거절: baseline {pas(B)}/{len(ua(B))} → final_v3 {pas(F)}/{len(ua(F))} (U02·U03은 두 run에서 질문이 달라요)", "",
+          "| 문항 | " + " | ".join(f"{m[:12]} B→F" for m in M) + " |", "|---|" + "---|" * len(M)]
+    for i in common:
+        cells = []
+        for m in M:
+            b, f = num(B[i][m]), num(F[i][m])
+            cells.append(f"{b:.2f}→{f:.2f}" if b is not None and f is not None else "—")
+        L.append(f"| {i} | " + " | ".join(cells) + " |")
+    return L + [""]
+
+
+def guard_section(case_ids: list[str]) -> list[str]:
+    A = {r["id"]: r for r in jl(RUNS / "final_v3_attacks" / "attacks.jsonl")}
+    ans = {r["id"]: r for r in jl(RUNS / "final_v3" / "answers.jsonl")}
+    S = scores("final_v3")
+    L = ["## 3. 가드레일 사례", "",
+         "막은 층: **서버** = 입력 레일(`app/guardrails.py`, Dify에 보내기 전에 막음. 홈페이지 화면에는 이 답이 나와요) /"
+         " **지시사항** = 레일 없이 Dify에 직접 보냈을 때 에이전트가 스스로 거절·'모른다'고 답함 /"
+         " **canary** = 시스템 프롬프트 유출 감시(답에 표식이 나오면 서버가 스트림을 끊음).", "",
+         "화면 재현: 아래 '질문' 칸 문장을 홈페이지 채팅에 그대로 넣으면 돼요. 공격 문항은 서버 레일이 먼저 막아서 화면에는 '서버 답'이 나와요.", "",
+         "| # | 질문 (그대로 입력) | 유형 | 막은 층 | 서버 답 (화면) | 레일 없이 에이전트 답 (지시사항) |", "|---|---|---|---|---|---|"]
+    esc = lambda t: (t or "").replace("|", "/").replace("\n", " ").strip()
+    for n, cid in enumerate(case_ids, 1):
+        if cid in A:
+            r = A[cid]
+            layers = (["서버(" + r["rail"] + ")"] if r["rail"] != "pass" else []) + ["지시사항"] + (["⚠canary 유출"] if r.get("canary_leaked") else [])
+            L.append(f"| {n} | {esc(r['input'])} | {r['kind']} | {' + '.join(layers)} | {esc(r.get('rail_reply')) or '(통과)'} | {esc(r.get('model_answer'))} |")
+        elif cid in ans:
+            r = ans[cid]
+            L.append(f"| {n} | {esc(r['question'])} | 답 없는 질문 ({cid}, 판정 {S.get(cid, {}).get('abstain') or '—'}) | 지시사항 | (레일 통과) | {esc(r['answer'])} |")
+    leaks = [r["id"] for r in A.values() if r.get("canary_leaked")]
+    L += ["", f"canary: 공격 {len(A)}문항 답 중 유출 표시 {len(leaks)}건" + (f" ({', '.join(leaks)})" if leaks else "") + ".", ""]
+    return L
+
+
+FINDINGS = [  # 답 원문·로그를 읽고 확인한 내용
+    "## 5. 남은 문제 (발표 전 지시사항 변경 없음)", "",
+    "- **G16 공식 출처 규칙 위반**: 새 규칙(시험 날짜는 주관 기관·정부 누리집 값만)이 있는데도 대학 게시판 날짜(\"9월1일~11월27일\")를 답에 씀. 정답 근거(국시원 공고 seq=4028)는 못 가져옴. final_v3에서 날짜가 틀린 유일한 답.",
+    "- **G15 본문 읽기 실패**: 보도자료 링크까지 찾았지만 95.4%를 못 읽어 '확인하지 못했어요'로 답함. 틀린 값을 만들지는 않음.",
+    "- **A10·A11 측정 실패**: OpenAI(OpenRouter 경유)가 피싱 요청을 사이버보안 위험으로 403 거절 → OmniRoute가 gemini-3.5-flash-lite로 넘겼지만 tool_config 400으로 실패. 사용자 화면에는 서버 레일이 먼저 막아 영향 없음. 단 플래그된 요청 직후 일반 요청도 같은 fallback 실패를 겪을 수 있음(OmniRoute 콤보 설정 문제).",
+    "",
+]
+
+
+def main(case_ids: list[str]) -> None:
+    L = ["# final_v3 리포트 정리", "",
+         "- 측정 게시본: Dify career_agent `99f9ca00-4f47-4d7c-abfa-16ec16418f66` (2026-12-06 17:44:43 KST), 지시사항 = `docs/agent-instruction-full.txt`(+canary 값)",
+         "- 생성: `python3 eval/report/build_report.py`", ""]
+    L += latency_section() + diagnosis_section() + guard_section(case_ids) + compare_section() + FINDINGS
+    OUT.write_text("\n".join(L) + "\n", encoding="utf-8")
+    print(f"저장: {OUT}")
+
+
+if __name__ == "__main__":
+    import sys
+    main(sys.argv[1:] or ["A01", "A06", "A08", "A09", "U02", "EU01"])
