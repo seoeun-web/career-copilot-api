@@ -1,0 +1,2 @@
+﻿id,type,faithfulness,answer_relevancy,context_precision,context_recall,abstain,abstain_reason,tools,latency_s,ttft_s,prompt_tokens,completion_tokens,total_price,question
+G13,detail,0.8855,0.0,0.0667,0.0,,,getExamSchedule;getQualificationInfo;naver_search;fetch_page,19.78,4.22,128695,1630,0,청소년지도사 시험 2027년부터 어떻게 바뀌어?

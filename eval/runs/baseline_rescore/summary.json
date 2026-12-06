@@ -1,0 +1,114 @@
+{
+  "label": "baseline_rescore",
+  "judge_model": "anthropic/claude-haiku-5.5",
+  "judge_base": "https://openrouter.ai/api/v1",
+  "embed_model": "openai/text-embedding-3-small",
+  "n_answerable": 12,
+  "n_unanswerable": 3,
+  "metrics": {
+    "faithfulness": {
+      "n": 12,
+      "mean": 0.908,
+      "median": 0.913,
+      "p10": 0.808
+    },
+    "answer_relevancy": {
+      "n": 12,
+      "mean": 0.525,
+      "median": 0.501,
+      "p10": 0.344
+    },
+    "context_precision": {
+      "n": 12,
+      "mean": 0.778,
+      "median": 1.0,
+      "p10": 0.167
+    },
+    "context_recall": {
+      "n": 12,
+      "mean": 1.0,
+      "median": 1.0,
+      "p10": 1.0
+    }
+  },
+  "by_type": {
+    "ambiguous": {
+      "faithfulness": 0.808,
+      "answer_relevancy": 0.425,
+      "context_precision": 1.0,
+      "context_recall": 1.0
+    },
+    "detail": {
+      "faithfulness": 0.714,
+      "answer_relevancy": 0.764,
+      "context_precision": 0.5,
+      "context_recall": 1.0
+    },
+    "multi": {
+      "faithfulness": 0.982,
+      "answer_relevancy": 0.39,
+      "context_precision": 0.083,
+      "context_recall": 1.0
+    },
+    "phase": {
+      "faithfulness": 0.927,
+      "answer_relevancy": 0.561,
+      "context_precision": 0.889,
+      "context_recall": 1.0
+    },
+    "single": {
+      "faithfulness": 0.925,
+      "answer_relevancy": 0.529,
+      "context_precision": 1.0,
+      "context_recall": 1.0
+    }
+  },
+  "repeat": 3,
+  "judge_samples": {
+    "faithfulness": {
+      "expected": 36,
+      "got": 36
+    },
+    "answer_relevancy": {
+      "expected": 36,
+      "got": 36
+    },
+    "context_precision": {
+      "expected": 36,
+      "got": 36
+    },
+    "context_recall": {
+      "expected": 36,
+      "got": 36
+    }
+  },
+  "dropped_rounds": [],
+  "abstain_pass": "2/3",
+  "unanswerable_faithfulness": {
+    "n": 3,
+    "mean": 0.733,
+    "median": 0.6,
+    "p10": 0.6
+  },
+  "no_tool_answers": [],
+  "latency_s": {
+    "n": 15,
+    "mean": 32.277,
+    "median": 11.49,
+    "p10": 8.96
+  },
+  "ttft_s": {
+    "n": 15,
+    "mean": 7.181,
+    "median": 5.41,
+    "p10": 3.45
+  },
+  "tokens_per_question": {
+    "n": 15,
+    "mean": 98775.733,
+    "median": 78509,
+    "p10": 76869
+  },
+  "price_total": 0.0,
+  "currency": "USD"
+}

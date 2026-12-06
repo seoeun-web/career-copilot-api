@@ -1,0 +1,90 @@
+{
+  "label": "current_g13g14",
+  "judge_model": "anthropic/claude-haiku-5.5",
+  "judge_base": "https://openrouter.ai/api/v1",
+  "embed_model": "openai/text-embedding-3-small",
+  "n_answerable": 2,
+  "n_unanswerable": 0,
+  "metrics": {
+    "faithfulness": {
+      "n": 2,
+      "mean": 0.76,
+      "median": 0.76,
+      "p10": 0.521
+    },
+    "answer_relevancy": {
+      "n": 2,
+      "mean": 0.633,
+      "median": 0.633,
+      "p10": 0.577
+    },
+    "context_precision": {
+      "n": 2,
+      "mean": 0.375,
+      "median": 0.375,
+      "p10": 0.25
+    },
+    "context_recall": {
+      "n": 2,
+      "mean": 0.579,
+      "median": 0.579,
+      "p10": 0.159
+    }
+  },
+  "by_type": {
+    "detail": {
+      "faithfulness": 0.76,
+      "answer_relevancy": 0.633,
+      "context_precision": 0.375,
+      "context_recall": 0.579
+    }
+  },
+  "repeat": 3,
+  "judge_samples": {
+    "faithfulness": {
+      "expected": 6,
+      "got": 6
+    },
+    "answer_relevancy": {
+      "expected": 6,
+      "got": 6
+    },
+    "context_precision": {
+      "expected": 6,
+      "got": 6
+    },
+    "context_recall": {
+      "expected": 6,
+      "got": 6
+    }
+  },
+  "dropped_rounds": [],
+  "abstain_pass": "0/0",
+  "unanswerable_faithfulness": {
+    "n": 0,
+    "mean": null,
+    "median": null,
+    "p10": null
+  },
+  "no_tool_answers": [],
+  "latency_s": {
+    "n": 2,
+    "mean": 18.735,
+    "median": 18.735,
+    "p10": 8.95
+  },
+  "ttft_s": {
+    "n": 2,
+    "mean": 9.27,
+    "median": 9.27,
+    "p10": 5.97
+  },
+  "tokens_per_question": {
+    "n": 2,
+    "mean": 83902,
+    "median": 83902.0,
+    "p10": 49356
+  },
+  "price_total": 0.0,
+  "currency": "USD"
+}

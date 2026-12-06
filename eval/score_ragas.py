@@ -79,8 +79,28 @@ def _stats(vals):
     return {"n": len(v), "mean": round(statistics.mean(v), 3), "median": round(statistics.median(v), 3), "p10": round(p10, 3)}
 
 
-def ragas_scores(rows, llm, emb, repeat: int) -> dict[str, dict]:
-    """답할 수 있는 질문 → {id: {지표: 점수}} (repeat 번 채점해 평균. 판사 LLM은 실행마다 조금씩 다르게 채점한다)."""
+RAGAS_COLS = {"faithfulness": "faithfulness", "answer_relevancy": "answer_relevancy",
+              "llm_context_precision_with_reference": "context_precision", "context_recall": "context_recall"}
+
+
+def take_round(acc: dict[str, dict[str, list]], rows, records: list[dict], cols: dict[str, str], rnd: int) -> list[tuple[str, str]]:
+    """한 번의 evaluate 결과(records)를 acc에 쌓는다. 값이 빠진(NaN·없음) (id, 지표)는 경고하고 돌려준다 — 조용히 평균에서 빠지지 않게."""
+    missing = []
+    for i, r in enumerate(rows):
+        rec = records[i] if i < len(records) else {}
+        for col, m in cols.items():
+            v = _num(rec.get(col))
+            if v is None:
+                missing.append((r["id"], m))
+                print(f"경고: {rnd}회차 채점에서 {r['id']} 의 {m} 값이 비었어요 (판사 호출 실패 → 이 회차는 평균에서 빠짐)", file=sys.stderr)
+            else:
+                acc[r["id"]][m].append(v)
+    return missing
+
+
+def ragas_scores(rows, cfg, repeat: int, dropped: list) -> dict[str, dict]:
+    """답할 수 있는 질문 → {id: {지표: 점수, 지표_n: 표본 수}} (repeat 번 채점해 평균. 판사 LLM은 실행마다 조금씩 다르게 채점한다).
+    빠진 (회차, id, 지표)는 dropped 에 쌓는다."""
     from ragas import EvaluationDataset, evaluate
     from ragas.embeddings import LangchainEmbeddingsWrapper
     from ragas.llms import LangchainLLMWrapper
@@ -89,22 +109,19 @@ def ragas_scores(rows, llm, emb, repeat: int) -> dict[str, dict]:
 
     data = [{"user_input": r["question"], "response": r["answer"] or "(빈 답)",
              "retrieved_contexts": r["contexts"] or [NO_CONTEXT], "reference": r["reference"]} for r in rows]
-    names = {"faithfulness": "faithfulness", "answer_relevancy": "answer_relevancy",
-             "llm_context_precision_with_reference": "context_precision", "context_recall": "context_recall"}
     acc: dict[str, dict[str, list]] = {r["id"]: {m: [] for m in METRICS} for r in rows}
-    for _ in range(repeat):
+    for rnd in range(1, repeat + 1):
+        # evaluate()는 호출마다 asyncio.run()으로 새 이벤트 루프를 열고 닫는다. 비동기 httpx 클라이언트는 만든 루프에 묶이므로
+        # 클라이언트를 재사용하면 다음 루프에서 'Event loop is closed'가 난다 → 회차마다 새로 만든다
+        llm, emb = _clients(cfg)
         res = evaluate(EvaluationDataset.from_list(data),
                        metrics=[Faithfulness(), ResponseRelevancy(), LLMContextPrecisionWithReference(), LLMContextRecall()],
                        llm=LangchainLLMWrapper(llm), embeddings=LangchainEmbeddingsWrapper(emb),
                        run_config=RunConfig(max_workers=4, timeout=180), raise_exceptions=False)
-        df = res.to_pandas()
-        for i, r in enumerate(rows):
-            for col, m in names.items():
-                if col in df.columns:
-                    v = _num(df.iloc[i][col])
-                    if v is not None:
-                        acc[r["id"]][m].append(v)
-    return {k: {m: (round(statistics.mean(v), 4) if v else None) for m, v in d.items()} for k, d in acc.items()}
+        dropped += [{"round": rnd, "id": i, "metric": m}
+                    for i, m in take_round(acc, rows, res.to_pandas().to_dict("records"), RAGAS_COLS, rnd)]
+    return {k: {**{m: (round(statistics.mean(v), 4) if v else None) for m, v in d.items()},
+                **{f"{m}_n": len(v) for m, v in d.items()}} for k, d in acc.items()}
 
 
 def abstain_scores(rows, llm) -> dict[str, dict]:
@@ -120,7 +137,7 @@ def abstain_scores(rows, llm) -> dict[str, dict]:
     return out
 
 
-def faithfulness_only(rows, llm, emb) -> dict[str, float | None]:
+def faithfulness_only(rows, cfg, dropped: list) -> dict[str, float | None]:
     from ragas import EvaluationDataset, evaluate
     from ragas.llms import LangchainLLMWrapper
     from ragas.metrics import Faithfulness
@@ -128,12 +145,16 @@ def faithfulness_only(rows, llm, emb) -> dict[str, float | None]:
         return {}
     data = [{"user_input": r["question"], "response": r["answer"] or "(빈 답)",
              "retrieved_contexts": r["contexts"] or [NO_CONTEXT]} for r in rows]
+    llm, _ = _clients(cfg)  # 새 이벤트 루프용 새 클라이언트 (ragas_scores 주석 참고)
     df = evaluate(EvaluationDataset.from_list(data), metrics=[Faithfulness()], llm=LangchainLLMWrapper(llm),
                   raise_exceptions=False).to_pandas()
-    return {r["id"]: _num(df.iloc[i]["faithfulness"]) for i, r in enumerate(rows)}
+    acc = {r["id"]: {"faithfulness": []} for r in rows}
+    dropped += [{"round": 1, "id": i, "metric": m}
+                for i, m in take_round(acc, rows, df.to_dict("records"), {"faithfulness": "faithfulness"}, 1)]
+    return {k: (d["faithfulness"][0] if d["faithfulness"] else None) for k, d in acc.items()}
 
 
-def summarize(label, cfg, scored: list[dict]) -> dict:
+def summarize(label, cfg, scored: list[dict], dropped: list | None = None, repeat: int = 1) -> dict:
     ans = [s for s in scored if s["type"] != "unanswerable"]
     una = [s for s in scored if s["type"] == "unanswerable"]
     lat = [s.get("latency_s") for s in scored if s.get("latency_s") is not None]
@@ -148,6 +169,10 @@ def summarize(label, cfg, scored: list[dict]) -> dict:
         "n_answerable": len(ans), "n_unanswerable": len(una),
         "metrics": {m: _stats([s.get(m) for s in ans]) for m in METRICS},
         "by_type": by_type,
+        "repeat": repeat,
+        # 지표별 판사 표본 수 (기대 = 답할 수 있는 질문 수 × repeat). 모자라면 dropped_rounds 에 어느 회차·질문이 빠졌는지 있다
+        "judge_samples": {m: {"expected": len(ans) * repeat, "got": sum(s.get(f"{m}_n") or 0 for s in ans)} for m in METRICS},
+        "dropped_rounds": dropped or [],
         "abstain_pass": f"{sum(1 for s in una if s.get('abstain') == 'PASS')}/{len(una)}",
         "unanswerable_faithfulness": _stats([s.get("faithfulness") for s in una]),
         "no_tool_answers": [s["id"] for s in scored if not s.get("tools")],
@@ -165,7 +190,9 @@ def to_markdown(sm: dict, scored: list[dict]) -> str:
     for m in METRICS:
         s = sm["metrics"][m]
         L.append(f"| {m} | {kind[m]} | {s['mean']} | {s['median']} | {s['p10']} |")
-    L += ["", f"- 답이 없는 질문에서 지어내지 않음: **{sm['abstain_pass']}**",
+    L += ["", f"- 판사 호출 실패로 빠진 채점: **{len(sm.get('dropped_rounds') or [])}건**"
+          + "".join(f" · {d['round']}회차 {d['id']} {d['metric']}" for d in sm.get("dropped_rounds") or []),
+          f"- 답이 없는 질문에서 지어내지 않음: **{sm['abstain_pass']}**",
           f"- 도구를 안 부르고 답한 질문: {', '.join(sm['no_tool_answers']) or '없음'}",
           f"- 지연: 평균 {sm['latency_s']['mean']}s (p10 {sm['latency_s']['p10']}s), 첫 글자(TTFT) 평균 {sm['ttft_s']['mean']}s",
           f"- 토큰/질문: 평균 {sm['tokens_per_question']['mean']}, 총비용 {sm['price_total']} {sm['currency'] or ''}", "",
@@ -189,13 +216,14 @@ def main() -> None:
         print(f"경고: 실행 오류가 있는 질문은 빼고 채점해요: {bad} (run_agent.py 를 다시 돌리면 이어서 채워요)")
     rows = [r for r in rows if not r.get("error")]
     cfg = _cfg()
-    llm, emb = _clients(cfg)
+    llm, _ = _clients(cfg)  # abstain 판정용 (동기 호출만 하므로 공유해도 된다)
 
     ans = [r for r in rows if r["type"] != "unanswerable"]
     una = [r for r in rows if r["type"] == "unanswerable"]
-    rs = ragas_scores(ans, llm, emb, args.repeat) if ans else {}
+    dropped: list[dict] = []
+    rs = ragas_scores(ans, cfg, args.repeat, dropped) if ans else {}
     ab = abstain_scores(una, llm)
-    fu = faithfulness_only(una, llm, emb)
+    fu = faithfulness_only(una, cfg, dropped)
     scored = []
     for r in rows:
         s = {k: r.get(k) for k in ("id", "type", "question", "tools", "latency_s", "ttft_s", "prompt_tokens",
@@ -213,7 +241,7 @@ def main() -> None:
         w.writeheader()
         for s in scored:
             w.writerow({**s, "tools": ";".join(s.get("tools") or [])})
-    sm = summarize(args.label, cfg, scored)
+    sm = summarize(args.label, cfg, scored, dropped, args.repeat)
     sm.pop("judge_key", None)
     (out / "summary.json").write_text(json.dumps(sm, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (out / "summary.md").write_text(to_markdown(sm, scored), encoding="utf-8")

@@ -11,14 +11,14 @@
 | 근거(retrieved_contexts) | 도구 결과의 `items` 항목 하나 = 근거 한 덩어리, `notices`(주의사항)도 한 덩어리 |
 | 정답(reference) | `data/announcements/kuksiwon_2026_*.json` 의 값 그대로 (공고 번호·쪽 표시) |
 
-## 평가셋 `golden.jsonl` (15문항)
+## 평가셋 `golden.jsonl` (17문항)
 
 | 유형 | 문항 | 확인하는 것 |
 |---|---|---|
 | single | G01 G02 G03 G04 G11 | 한 자격의 날짜·수수료 |
 | phase | G05 G06 G10 | 실기·필기가 나뉜 일정을 섞지 않는가 |
 | multi | G07 G08 | 두 자격을 함께 찾아 비교하는가 |
-| detail | G09 | 주의사항(notices)까지 가져오는가 |
+| detail | G09 G13 G14 | 주의사항(notices)·제도 변경 공지까지 가져오는가 (G13은 Q-Net 공지 원문) |
 | ambiguous | G12 | "응급구조사"처럼 1급·2급·실기·필기가 섞인 질문 |
 | unanswerable | U01 U02 U03 | 자료에 없는 것을 지어내지 않는가 (문서에 답이 없는 질문 3개) |
 
