@@ -197,3 +197,16 @@ def test_certificate_failure_reports_renewal_needed(monkeypatch):
     new, cert_errors, errors = w.scan([KYWA, L66])  # KYWA 인증서가 깨져도 큐넷은 계속 본다 (여기선 큐넷도 접속 실패)
     assert new == [] and len(cert_errors) == 1 and "인증서 갱신 필요" in cert_errors[0] and "www.kywa.or.kr" in cert_errors[0]
     assert len(errors) == 1 and errors[0].startswith("[qnet_L66] ConnectError")
+
+
+def test_key_points_change_heading_with_effective_date():
+    # 변경 안내 제목 줄의 시행일은 본문 단락에 없어서, 제목 줄 자체를 key_point로 넣는다 (공고 제2026-078호 p.1 모양)
+    from app.announce_watch import extract_key_points
+    text = ("공고 제2026-078호\n<「청소년기본법 시행령 및 시행규칙」 변경사항 안내(‘27. 1. 1. 시행)>\n"
+            "○ 청소년지도사 2급 필기 및 면접시험 폐지 → 서류심사로 대체\n<응시 안내>\n○ 신분증을 지참해야 함\n")
+    pts, _ = extract_key_points([(1, text)])
+    texts = [p["text"] for p in pts]
+    assert texts[0] == "<「청소년기본법 시행령 및 시행규칙」 변경사항 안내(‘27. 1. 1. 시행)>"
+    assert "○ 청소년지도사 2급 필기 및 면접시험 폐지 → 서류심사로 대체" in texts
+    assert "<응시 안내>" not in texts  # 날짜 없는 제목 줄은 넣지 않음
+    assert pts[1]["source"].endswith("시행)>")  # 제목을 40자에서 자르지 않음

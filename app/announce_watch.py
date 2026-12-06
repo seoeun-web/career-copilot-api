@@ -332,6 +332,8 @@ _MARK = re.compile(r"^\s*([○❍▢□◦•※ㆍ⦁▪\-]|\d+\)|[가-하]\.)\
 _HEAD = re.compile(r"^\s*(❍|▢|<|\d+\.\s|[가-하]\.\s)")
 KEY_WORDS = ("폐지", "변경", "신분증", "준비물", "지참", "입실", "응시할 수 없", "응시 불가", "반입", "금지", "무효")
 SECTION_WORDS = ("변경", "개정", "폐지")  # 이런 제목 아래 문장은 키워드가 없어도 모두 (제도 변경 안내가 빠지지 않게)
+_DATE = re.compile(r"[‘'’]?\d{2,4}\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.")  # '27. 1. 1. / 2027. 1. 1.
+HEAD_MAX = 80  # source에 붙이는 제목 길이 (40이면 "(‘27. 1. 1. 시행)>"의 시행이 잘렸음)
 
 
 def _ws(s: str) -> str:
@@ -383,6 +385,13 @@ def extract_key_points(pages) -> tuple[list[dict], list[dict]]:
     no = announcement_no(pages)
     points, shown, seen = [], [], set()
     for b in _blocks(pages):
+        head = _ws(b["head"])
+        # 변경 안내 제목 줄에 시행일이 있으면 제목 줄 자체도 넣는다 (본문 단락에는 시행일이 없음)
+        if head and head not in seen and any(w in head for w in SECTION_WORDS) and _DATE.search(head) and verbatim(head, pages):
+            seen.add(head)
+            where = " ".join(x for x in (no or "공고 번호 확인 안 됨", f"p.{b['page']}" if b["page"] else None) if x)
+            points.append({"text": head, "source": where, "applies_to": None, "phase": None, "extracted_by": "auto"})
+            shown.append({"text": head, "source": where, "original": b["head"]})
         text = " ".join(b["lines"])
         in_section = any(w in b["head"] for w in SECTION_WORDS)
         if not (in_section or any(w in text for w in KEY_WORDS)) or not (8 <= len(text) <= 400):
@@ -393,7 +402,7 @@ def extract_key_points(pages) -> tuple[list[dict], list[dict]]:
             continue
         seen.add(text)
         where = " ".join(x for x in (no or "공고 번호 확인 안 됨", f"p.{b['page']}" if b["page"] else None,
-                                       _ws(b["head"])[:40] or None) if x)
+                                       _ws(b["head"])[:HEAD_MAX] or None) if x)
         points.append({"text": text, "source": where, "applies_to": None, "phase": None, "extracted_by": "auto"})
         shown.append({"text": text, "source": where, "original": "\n".join(b["lines"])})
     return points, shown
