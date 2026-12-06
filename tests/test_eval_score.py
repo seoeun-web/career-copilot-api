@@ -42,3 +42,10 @@ def test_summary_marks_noncommittal_zero_rounds():
     sm = summarize("x", cfg, scored, [], repeat=3)
     assert sm["ar_noncommittal_zero_rounds"] == {"G12": 2}
     assert sm["ar_generated"]["G01"] == [mixed, None]
+
+
+def test_expired_rows_by_valid_until():
+    from eval.score_ragas import expired_rows
+    rows = [{"id": "U02", "valid_until": "2027-02-15"}, {"id": "G01"}]
+    assert expired_rows(rows, "2027-02-15") == []
+    assert expired_rows(rows, "2027-02-16") == ["U02"]

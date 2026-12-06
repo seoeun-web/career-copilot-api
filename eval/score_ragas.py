@@ -116,6 +116,11 @@ def relevancy_metric(llm):
     return SameLanguageRelevancy(llm=LangchainLLMWrapper(llm, bypass_n=True))
 
 
+def expired_rows(rows, today: str) -> list[str]:
+    """valid_until(YYYY-MM-DD)이 오늘보다 앞선 문항 id. 예: U02(제67회 합격률)는 2027-02-16 발표 뒤 답이 생겨 '답 없는 질문'이 아니게 된다."""
+    return [r["id"] for r in rows if r.get("valid_until") and r["valid_until"] < today]
+
+
 def _num(x):
     return None if x is None or (isinstance(x, float) and math.isnan(x)) else round(float(x), 4)
 
@@ -278,6 +283,10 @@ def main() -> None:
     if bad:
         print(f"경고: 실행 오류가 있는 질문은 빼고 채점해요: {bad} (run_agent.py 를 다시 돌리면 이어서 채워요)")
     rows = [r for r in rows if not r.get("error")]
+    import datetime as _dt
+    old = expired_rows(rows, _dt.date.today().isoformat())
+    if old:
+        print(f"경고: 유효기간(valid_until)이 지난 문항이 있어요: {old} → 정답이 바뀌었을 수 있으니 평가셋에서 교체하세요 (eval/README.md)", file=sys.stderr)
     cfg = _cfg()
     llm, _ = _clients(cfg)  # abstain 판정용 (동기 호출만 하므로 공유해도 된다)
 
