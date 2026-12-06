@@ -17,8 +17,8 @@ def client(monkeypatch):
 
 
 def test_saved_announcements_load():
-    docs = {d["file"]: d for d in src.announcements()}
-    assert set(docs) == {"kuksiwon_2026_n3977.json", "kuksiwon_2026_n3974.json"}  # processed.json은 정리본이 아니라 무시
+    docs = {d["file"]: d for d in src.announcements() if d["file"].startswith("kuksiwon_")}  # 국시원 정리본만 (큐넷 공고는 아래)
+    assert set(docs) == {"kuksiwon_2026_n3977.json", "kuksiwon_2026_n3974.json"}  # processed/*.json은 정리본이 아니라 무시
     items = [i for d in docs.values() for i in S.from_announcement(d)]
     assert len(items) == 32 and all(i["source_page"] in (None, 4) for i in items)
     assert all(isinstance(i["fee"], int) and i["fee_raw"].endswith("원") for i in items)
@@ -73,3 +73,16 @@ def test_phase_scoped_details_for_dental_hygienist(client):
     assert any("라텍스장갑" in k["text"] for k in prac["notices"]["key_points"])
     assert not any("시험장 선택제" in k["text"] for k in writ["notices"]["key_points"])  # 원문: 치과위생사 제외
     assert "응시수수료는 실기·필기 공통" in prac["note"] and prac["fee"] == writ["fee"] == 140000
+
+
+def test_qnet_announcement_names_match_qualification_list(client, monkeypatch):
+    """큐넷 공고 정리본의 자격명은 종목 목록 형식(1급 청소년지도사)이어야 한다. 다르면 같은 자격이 두 이름으로 잡혀
+    '청소년지도사' 조회가 후보 6개(한도 5)로 no_result가 된다."""
+    docs = {d["file"]: d for d in src.announcements()}
+    names = {q["jmfldnm"] for q in src.qualifications()}
+    assert {i["qualification"] for i in docs["qnet_L66_2026_n5263726.json"]["items"]} <= names
+    monkeypatch.setattr(src, "pro_rows", lambda series_cd: [])  # 큐넷 API 없이 공고 정리본만
+    body = client.get("/exam/schedule", params={"name": "청소년지도사", "year": 2026, "include_details": "true"}, headers=H).json()
+    assert body["status"] == "ok" and len(body["query"]["matched"]) == 3, body["reason"]
+    texts = {k["text"] for i in body["items"] for k in i["notices"]["key_points"]}
+    assert "○ 청소년지도사 2급 필기 및 면접시험 폐지 → 서류심사로 대체" in texts  # 2027 제도 변경 문장이 원문 그대로

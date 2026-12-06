@@ -84,7 +84,7 @@ def test_vertical_schedule_per_grade_and_phase():
     items, orig = L66.extract(tables(), pages(), "공고.pdf", NOTICE)
     w.sanity_check(items, NOTICE["posted"])
     assert [(i["qualification"], i["phase"]) for i in items] == [
-        (f"청소년지도사 {g}", ph) for ph in ("필기", "면접") for g in ("1급", "2급", "3급")]
+        (f"{g} 청소년지도사", ph) for ph in ("필기", "면접") for g in ("1급", "2급", "3급")]  # 큐넷 종목명 형식
     pil = items[0]
     assert pil["round"] == 34 and pil["source_page"] == 3 and pil["fee"] is None  # 검정 수수료 금액은 원문에 없음
     assert pil["reg_regular"] == {"start": "2026-06-29", "end": "2026-07-03"}

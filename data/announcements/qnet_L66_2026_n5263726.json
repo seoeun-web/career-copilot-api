@@ -362,7 +362,7 @@
   },
   "items": [
     {
-      "qualification": "청소년지도사 1급",
+      "qualification": "1급 청소년지도사",
       "year": 2026,
       "round": 34,
       "phase": "필기",
@@ -391,7 +391,7 @@
       "fee_raw": null
     },
     {
-      "qualification": "청소년지도사 2급",
+      "qualification": "2급 청소년지도사",
       "year": 2026,
       "round": 34,
       "phase": "필기",
@@ -420,7 +420,7 @@
       "fee_raw": null
     },
     {
-      "qualification": "청소년지도사 3급",
+      "qualification": "3급 청소년지도사",
       "year": 2026,
       "round": 34,
       "phase": "필기",
@@ -449,7 +449,7 @@
       "fee_raw": null
     },
     {
-      "qualification": "청소년지도사 1급",
+      "qualification": "1급 청소년지도사",
       "year": 2026,
       "round": 34,
       "phase": "면접",
@@ -475,7 +475,7 @@
       "fee_raw": null
     },
     {
-      "qualification": "청소년지도사 2급",
+      "qualification": "2급 청소년지도사",
       "year": 2026,
       "round": 34,
       "phase": "면접",
@@ -501,7 +501,7 @@
       "fee_raw": null
     },
     {
-      "qualification": "청소년지도사 3급",
+      "qualification": "3급 청소년지도사",
       "year": 2026,
       "round": 34,
       "phase": "면접",

@@ -129,7 +129,7 @@ class Attachment(BaseModel):
 
 class Contact(BaseModel):
     name: str = Field(description="기관·협회 이름")
-    purpose: str = Field(description="무엇에 대한 문의처인지 (원문 표현 그대로)")
+    purpose: str | None = Field(None, description="무엇에 대한 문의처인지 (원문 표현 그대로). 원문에 없으면 null")
     phone: str = Field(description="공개 대표 전화번호")
     source: str = Field(description="출처: 공고 번호와 원문 위치")
 
