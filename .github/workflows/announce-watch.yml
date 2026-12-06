@@ -1,4 +1,4 @@
-name: 국시원 시행계획 공고 감시
+name: 시행계획 공고 감시 (국시원·큐넷 국가전문자격·청소년활동진흥원)
 
 on:
   schedule:
@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write         # 공고별 브랜치 push
   pull-requests: write    # 추출 성공 → PR (저장소 Settings → Actions → "Allow GitHub Actions to create ... pull requests" 필요)
-  issues: write           # 추출 실패·형식 다름 → 이슈
+  issues: write           # 추출 실패·형식 다름·인증서 갱신 필요 → 이슈
 
 jobs:
   watch:
@@ -32,16 +32,20 @@ jobs:
           git fetch -q --no-tags --depth=1 origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          python -m app.announce_watch scan > new.jsonl
+          # 종료 코드 3 = 어떤 기관의 인증서 검증 실패, 4 = 다른 접속·구조 오류. 다른 기관의 새 공고는 처리하고 끝에서 실패시킨다
+          scan_rc=0; python -m app.announce_watch scan > new.jsonl 2> scan_err.txt || scan_rc=$?
+          cat scan_err.txt >&2
+          if [ $scan_rc -ne 0 ] && [ $scan_rc -ne 3 ] && [ $scan_rc -ne 4 ]; then exit $scan_rc; fi
           echo "새 공고 $(wc -l < new.jsonl)건"
           while IFS= read -r notice; do
+            src=$(jq -r .source <<< "$notice"); label=$(jq -r .label <<< "$notice")
             seq=$(jq -r .seq <<< "$notice"); title=$(jq -r .title <<< "$notice")
-            branch="announce/kuksiwon-$seq"
-            # 이미 PR(열림·닫힘 모두)이나 이슈가 있는 공고는 건너뜀. 병합되면 processed.json에 기록돼 scan에서 빠진다
+            branch="announce/$src-$seq"
+            # 이미 PR(열림·닫힘 모두)이나 이슈가 있는 공고는 건너뜀. 병합되면 processed/{기관}.json 에 기록돼 scan에서 빠진다
             if git ls-remote --exit-code --heads origin "$branch" >/dev/null \
                || [ "$(gh pr list --head "$branch" --state all --json number --jq length)" != "0" ] \
-               || [ -n "$(gh issue list --state all --search "$seq in:title" --json title --jq ".[] | select(.title | startswith(\"[국시원 공고] $seq \")) | .title")" ]; then
-              echo "건너뜀: $seq (이미 PR/이슈 있음)"; continue
+               || [ -n "$(gh issue list --state all --search "$seq in:title" --json title --jq ".[] | select(.title | startswith(\"[$label 공고] $seq \")) | .title")" ]; then
+              echo "건너뜀: $src $seq (이미 PR/이슈 있음)"; continue
             fi
             git switch -q -c "$branch" "origin/$BASE"
             rm -rf out && mkdir out
@@ -49,22 +53,32 @@ jobs:
             if [ $rc -ne 0 ] && [ $rc -ne 2 ]; then exit $rc; fi   # 네트워크 등 일시 오류 → 아래 '감시 실패' 이슈, 다음 주 재시도
             if [ $rc -eq 0 ]; then
               git add data/announcements/
-              git commit -q -m "국시원 공고 자동 추출: $title (seq $seq)"
+              git commit -q -m "$label 공고 자동 추출: $title ($src $seq)"
               git push -q origin "$branch"
               printf '%s\n\n실행 로그: %s\n' "$(cat out/pr.md)" "$RUN_URL" > out/body.md
-              gh pr create --base "$BASE" --head "$branch" --title "[국시원 공고] $seq $title" --body-file out/body.md
+              gh pr create --base "$BASE" --head "$branch" --title "[$label 공고] $seq $title" --body-file out/body.md
             else  # 종료 코드 2: 형식이 달라 자동 추출 불가
               printf '%s\n\n실행 로그: %s\n' "$(cat out/issue.md)" "$RUN_URL" > out/body.md
-              gh issue create --title "[국시원 공고] $seq 자동 추출 실패: $title" --body-file out/body.md
+              gh issue create --title "[$label 공고] $seq 자동 추출 실패: $title" --body-file out/body.md
             fi
             git switch -q --detach "origin/$BASE"
           done < new.jsonl
-      - name: 감시 자체가 실패하면 이슈 (게시판 접속 불가·구조 변경·워크플로 오류 등)
+          if [ $scan_rc -eq 3 ]; then
+            grep '::error::' scan_err.txt | sed 's/^::error:://' > cert_error.txt
+            echo "::error::인증서 갱신 필요 — app/certs/README.md 참고"; exit 3
+          fi
+          if [ $scan_rc -eq 4 ]; then echo "::error::일부 기관 게시판을 읽지 못함 (위 오류 참고)"; exit 4; fi
+      - name: 감시 자체가 실패하면 이슈 (인증서 갱신 필요·게시판 접속 불가·구조 변경·워크플로 오류 등)
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
-          TITLE: "[국시원 공고 감시 실패] 워크플로 오류"
         run: |
-          body="게시판 접속 실패·구조 변경·의존성 누락·git/gh 오류 등. 원인은 실행 로그 확인: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [ -s cert_error.txt ]; then
+            TITLE="[공고 감시 실패] 인증서 갱신 필요"
+            body="$(cat cert_error.txt) — 갱신 방법: app/certs/README.md. 실행 로그: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          else
+            TITLE="[공고 감시 실패] 워크플로 오류"
+            body="게시판 접속 실패·구조 변경·의존성 누락·git/gh 오류 등. 원인은 실행 로그 확인: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          fi
           num=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)
           if [ -n "$num" ]; then gh issue comment "$num" --body "$body"; else gh issue create --title "$TITLE" --body "$body"; fi

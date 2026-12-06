@@ -3,6 +3,8 @@
 .env.*
 !.env.example
 *.pem
+# 공개 중간 인증서 한 장만 예외 (app/certs/README.md)
+!app/certs/kywa_intermediate_sectigo_dv_r36.pem
 *.key
 
 # 로컬 환경·캐시

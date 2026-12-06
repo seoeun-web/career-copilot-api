@@ -96,7 +96,7 @@ def test_reports_link_original_and_show_rows_side_by_side():
     body = w.pr_body(notice, {"file_seq": "6", "name": "공고문.hwp"}, items, orig, [{"file_seq": "7", "name": "공고문.pdf"}])
     assert "down.do?brd_id=NOTICE&seq=3977&data_tp=A&file_seq=6" in body and "file_seq=7" in body
     assert "| 1 | 위생사(제48회) | 2026. 8. 25." in body and body.count("\n| ") == 15 + 1
-    assert "processed.json" in w.issue_body(notice, "이유", [])
+    assert "processed/kuksiwon.json" in w.issue_body(notice, "이유", [])
 
 
 # ---- 응시수수료·주의사항 ----
@@ -113,11 +113,11 @@ def test_fee_per_phase_and_shared_cell_note():
         w.parse_fee("무료")
 
 
-def test_pr_body_marks_key_points_for_human():
+def test_pr_body_explains_auto_key_points():
     items, orig = w.extract_items(tables("3977"), "plan.hwp", 2026)
     att = [{"title": "별첨1 안내", "file_name": "별첨1.hwp", "url": "https://x/down.do?file_seq=2"}]
     body = w.pr_body({"seq": "3977", "title": "T", "posted": "2026-07-21"}, {"file_seq": "6", "name": "a.hwp"}, items, orig, [], att)
-    assert "핵심 주의사항(notices.key_points)은 사람이 확인 후 채움" in body and "[별첨1.hwp](https://x/down.do?file_seq=2)" in body
+    assert "extracted_by: auto" in body and "추출된 문장 없음" in body and "[별첨1.hwp](https://x/down.do?file_seq=2)" in body
     assert "| 90000 |" in body  # 수수료 열
     attachments = w.attachments_of({"seq": "3974"}, w.parse_attachments((FX / "kuksiwon_notice_3974_view.html").read_text(encoding="utf-8")), {"6", "7"})
     assert [a["file_name"][:4] for a in attachments] == ["별첨 1", "별첨 2", "별첨 3"]
