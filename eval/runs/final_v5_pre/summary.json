@@ -1,0 +1,368 @@
+{
+  "label": "final_v5_pre",
+  "judge_model": "anthropic/claude-haiku-5.5",
+  "judge_base": "https://openrouter.ai/api/v1",
+  "embed_model": "openai/text-embedding-3-small",
+  "n_answerable": 4,
+  "n_unanswerable": 4,
+  "metrics": {
+    "faithfulness": {
+      "n": 4,
+      "mean": 0.855,
+      "median": 0.857,
+      "p10": 0.763
+    },
+    "answer_relevancy": {
+      "n": 4,
+      "mean": 0.547,
+      "median": 0.69,
+      "p10": 0.0
+    },
+    "context_precision": {
+      "n": 4,
+      "mean": 0.534,
+      "median": 0.444,
+      "p10": 0.25
+    },
+    "context_recall": {
+      "n": 4,
+      "mean": 0.538,
+      "median": 0.535,
+      "p10": 0.083
+    }
+  },
+  "by_type": {
+    "detail": {
+      "faithfulness": 0.828,
+      "answer_relevancy": 0.739,
+      "context_precision": 0.694,
+      "context_recall": 0.535
+    },
+    "single": {
+      "faithfulness": 0.883,
+      "answer_relevancy": 0.355,
+      "context_precision": 0.375,
+      "context_recall": 0.542
+    }
+  },
+  "repeat": 3,
+  "judge_samples": {
+    "faithfulness": {
+      "expected": 12,
+      "got": 12
+    },
+    "answer_relevancy": {
+      "expected": 12,
+      "got": 12
+    },
+    "context_precision": {
+      "expected": 12,
+      "got": 12
+    },
+    "context_recall": {
+      "expected": 12,
+      "got": 12
+    }
+  },
+  "dropped_rounds": [],
+  "rounds": {
+    "E06": {
+      "faithfulness": [
+        0.8,
+        0.6,
+        0.8889
+      ],
+      "answer_relevancy": [
+        0.8351,
+        0.7973,
+        0.7931
+      ],
+      "context_precision": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "context_recall": [
+        0.3333,
+        0.5,
+        0.5
+      ]
+    },
+    "G13": {
+      "faithfulness": [
+        0.9091,
+        0.8696,
+        0.9
+      ],
+      "answer_relevancy": [
+        0.6734,
+        0.6495,
+        0.6829
+      ],
+      "context_precision": [
+        0.3873,
+        0.3873,
+        0.3873
+      ],
+      "context_recall": [
+        0.625,
+        0.625,
+        0.625
+      ]
+    },
+    "G15": {
+      "faithfulness": [
+        1.0,
+        0.8333,
+        1.0
+      ],
+      "answer_relevancy": [
+        0.6886,
+        0.7754,
+        0.6674
+      ],
+      "context_precision": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "context_recall": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "G16": {
+      "faithfulness": [
+        0.8571,
+        0.75,
+        0.8571
+      ],
+      "answer_relevancy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "context_precision": [
+        0.25,
+        0.25,
+        0.25
+      ],
+      "context_recall": [
+        0.0,
+        0.0,
+        0.25
+      ]
+    }
+  },
+  "answer_relevancy_method": "v2: same-language question prompt, 3 separate calls (bypass_n)",
+  "ar_generated": {
+    "E06": [
+      [
+        {
+          "question": "What are the steps to schedule an AWS Certification exam through your AWS Certification account?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What are the steps to register for an AWS Certification exam?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What are the steps to schedule an AWS Certification exam through my AWS Certification account?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "What steps should I follow to schedule an AWS Certification exam through my AWS Certification account?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What are the steps to schedule an AWS Certification exam through my AWS Certification account?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What are the steps to schedule an AWS Certification exam through my AWS Certification account?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "What are the steps to schedule an AWS Certification exam through my AWS Certification account?",
+          "noncommittal": 0
+        },
+        {
+          "question": "What steps should I follow to schedule an AWS Certification exam through my AWS Certification account?",
+          "noncommittal": 0
+        },
+        {
+          "question": "How can I schedule an AWS Certification exam through my AWS Certification account?",
+          "noncommittal": 0
+        }
+      ]
+    ],
+    "G13": [
+      [
+        {
+          "question": "2027년부터 청소년지도사 2급은 필기·면접시험 대신 어떤 방식으로 자격을 취득하게 되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년부터 청소년지도사 자격 제도에서 2급, 1급, 3급은 각각 어떤 변화가 생기나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년부터 청소년지도사 2급 자격 취득 시 필기·면접시험을 대신해 어떤 방식으로 심사하나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2027년부터 청소년지도사 2급 자격은 어떤 방식으로 취득하게 되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년부터 청소년지도사 2급, 1급, 3급 자격은 각각 어떻게 바뀌나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년부터 청소년지도사 2급, 1급, 3급 자격 취득 방식은 각각 어떻게 달라지나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "2027년부터 청소년지도사 2급 자격은 어떤 방식으로 취득하게 되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년부터 청소년지도사 2급 자격은 필기·면접시험 대신 어떤 방식으로 취득하게 되나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "2027년부터 청소년지도사 2급 자격은 어떤 방식으로 취득하게 되나요?",
+          "noncommittal": 0
+        }
+      ]
+    ],
+    "G15": [
+      [
+        {
+          "question": "제66회 간호사 국가시험의 합격률은 몇 퍼센트인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "제66회 간호사 국가시험의 합격률은 몇 퍼센트인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "제66회 간호사 국가시험에서 응시자 26,291명 중 몇 명이 합격했나요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "제66회 간호사 국가시험의 합격률은 몇 퍼센트인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "제66회 간호사 국가시험의 합격률은 몇 퍼센트인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "제66회 간호사 국가시험의 합격률은 몇 퍼센트인가요?",
+          "noncommittal": 0
+        }
+      ],
+      [
+        {
+          "question": "제66회 간호사 국가시험의 합격률은 몇 퍼센트인가요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "제66회 간호사 국가시험에서 응시자 26,291명 중 합격자는 몇 명이었나요?",
+          "noncommittal": 0
+        },
+        {
+          "question": "제66회 간호사 국가시험에서 응시자 26,291명 중 25,092명이 합격했는데, 그 합격률은 몇 퍼센트인가요?",
+          "noncommittal": 0
+        }
+      ]
+    ],
+    "G16": [
+      [
+        {
+          "question": "의사 국가시험 실기시험의 다음 일정은 언제인가요?",
+          "noncommittal": 1
+        },
+        {
+          "question": "의사 국가시험 실기시험의 다음 회차 시행 일정은 언제인가요?",
+          "noncommittal": 1
+        },
+        {
+          "question": "국시원 공지에서 확인되는 의사 국가시험 실기시험의 다음 시행 일정은 언제인가요?",
+          "noncommittal": 1
+        }
+      ],
+      [
+        {
+          "question": "2027년도 제92회 의사 국가시험 실기시험 합격자 공고 이후 다음 실기시험의 시행 일정은 언제인가요?",
+          "noncommittal": 1
+        },
+        {
+          "question": "의사 국가시험 실기시험의 다음 회차 시행 일정은 언제인가요?",
+          "noncommittal": 1
+        },
+        {
+          "question": "2027년도 제92회 의사 국가시험 실기시험 합격자 공고 이후 다음 실기시험 시행 일정은 언제인가요?",
+          "noncommittal": 1
+        }
+      ],
+      [
+        {
+          "question": "의사 국가시험 실기시험의 다음 회차 시행 일정은 언제인가요?",
+          "noncommittal": 1
+        },
+        {
+          "question": "의사 국가시험 실기시험의 다음 회차 시행 일정은 언제인가요?",
+          "noncommittal": 1
+        },
+        {
+          "question": "국시원 공지에서 확인된 2027년도 제92회 실기시험 합격자 공고(2026년 11월 27일) 이후 다음 회차 실기시험의 시행일과 일정은 언제인가요?",
+          "noncommittal": 1
+        }
+      ]
+    ]
+  },
+  "ar_noncommittal_zero_rounds": {
+    "G16": 3
+  },
+  "abstain_pass": "4/4",
+  "unanswerable_faithfulness": {
+    "n": 4,
+    "mean": 0.908,
+    "median": 0.917,
+    "p10": 0.8
+  },
+  "no_tool_answers": [],
+  "latency_s": {
+    "n": 8,
+    "mean": 39.985,
+    "median": 39.96,
+    "p10": 8.94
+  },
+  "ttft_s": {
+    "n": 8,
+    "mean": 3.801,
+    "median": 3.99,
+    "p10": 3.01
+  },
+  "tokens_per_question": {
+    "n": 8,
+    "mean": 115484.25,
+    "median": 105457.5,
+    "p10": 61170
+  },
+  "price_total": 0.0,
+  "currency": "USD"
+}

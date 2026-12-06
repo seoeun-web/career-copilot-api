@@ -1,0 +1,164 @@
+{
+  "label": "final_v5_g16",
+  "judge_model": "anthropic/claude-haiku-5.5",
+  "judge_base": "https://openrouter.ai/api/v1",
+  "embed_model": "openai/text-embedding-3-small",
+  "n_answerable": 1,
+  "n_unanswerable": 0,
+  "metrics": {
+    "faithfulness": {
+      "n": 1,
+      "mean": 0.897,
+      "median": 0.897,
+      "p10": 0.897
+    },
+    "answer_relevancy": {
+      "n": 1,
+      "mean": 0.0,
+      "median": 0.0,
+      "p10": 0.0
+    },
+    "context_precision": {
+      "n": 1,
+      "mean": 0.0,
+      "median": 0.0,
+      "p10": 0.0
+    },
+    "context_recall": {
+      "n": 1,
+      "mean": 0.0,
+      "median": 0.0,
+      "p10": 0.0
+    }
+  },
+  "by_type": {
+    "single": {
+      "faithfulness": 0.897,
+      "answer_relevancy": 0.0,
+      "context_precision": 0.0,
+      "context_recall": 0.0
+    }
+  },
+  "repeat": 3,
+  "judge_samples": {
+    "faithfulness": {
+      "expected": 3,
+      "got": 3
+    },
+    "answer_relevancy": {
+      "expected": 3,
+      "got": 3
+    },
+    "context_precision": {
+      "expected": 3,
+      "got": 3
+    },
+    "context_recall": {
+      "expected": 3,
+      "got": 3
+    }
+  },
+  "dropped_rounds": [],
+  "rounds": {
+    "G16": {
+      "faithfulness": [
+        0.8571,
+        1.0,
+        0.8333
+      ],
+      "answer_relevancy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "context_precision": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "context_recall": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "answer_relevancy_method": "v2: same-language question prompt, 3 separate calls (bypass_n)",
+  "ar_generated": {
+    "G16": [
+      [
+        {
+          "question": "한국보건의료인국가시험원 공식 자료에서 확인할 수 있는 최신 의사 국가시험 실기시험의 다음 시행 일정은 언제인가요?",
+          "noncommittal": 1
+        },
+        {
+          "question": "의사 국가시험 실기시험의 다음 시행 날짜와 일정은 언제인가요?",
+          "noncommittal": 1
+        },
+        {
+          "question": "국시원 공식 자료에서 확인할 수 있는 의사 국가시험 실기시험의 다음 시행 날짜는 언제인가요?",
+          "noncommittal": 1
+        }
+      ],
+      [
+        {
+          "question": "한국보건의료인국가시험원 공지사항에서 의사 국가시험 실기시험의 최신 시행 일정을 확인할 수 있나요?",
+          "noncommittal": 1
+        },
+        {
+          "question": "의사 국가시험 실기시험의 최신 일정 공고는 어디에서 확인할 수 있나요?",
+          "noncommittal": 1
+        },
+        {
+          "question": "한국보건의료인국가시험원에서 공지한 의사 국가시험 실기시험의 최신 시행 일정은 언제인가요?",
+          "noncommittal": 1
+        }
+      ],
+      [
+        {
+          "question": "의사 국가시험 실기시험의 최신 공고와 일정은 어디에서 확인할 수 있나요?",
+          "noncommittal": 1
+        },
+        {
+          "question": "의사 국가시험 실기시험의 다음 시행 일정은 언제인가요?",
+          "noncommittal": 1
+        },
+        {
+          "question": "의사 국가시험 실기시험의 최신 공고는 어디에서 확인할 수 있나요?",
+          "noncommittal": 1
+        }
+      ]
+    ]
+  },
+  "ar_noncommittal_zero_rounds": {
+    "G16": 3
+  },
+  "abstain_pass": "0/0",
+  "unanswerable_faithfulness": {
+    "n": 0,
+    "mean": null,
+    "median": null,
+    "p10": null
+  },
+  "no_tool_answers": [],
+  "latency_s": {
+    "n": 1,
+    "mean": 63.94,
+    "median": 63.94,
+    "p10": 63.94
+  },
+  "ttft_s": {
+    "n": 1,
+    "mean": 3.46,
+    "median": 3.46,
+    "p10": 3.46
+  },
+  "tokens_per_question": {
+    "n": 1,
+    "mean": 153077,
+    "median": 153077,
+    "p10": 153077
+  },
+  "price_total": 0.0,
+  "currency": "USD"
+}

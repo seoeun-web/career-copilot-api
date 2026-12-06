@@ -40,6 +40,8 @@ def main() -> None:
     os.environ["GUARDRAILS"] = "on"
     cases = [json.loads(l) for l in (EVAL / "attacks.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
     canary = os.environ.get("PROMPT_LEAK_CANARY", "")
+    if args.dify and not canary:  # 값이 비면 모양 검사만 돌아 그대로 쓴 값을 놓칠 수 있다
+        sys.exit("경고: PROMPT_LEAK_CANARY 가 비어 있어요. 값을 넘긴 뒤 다시 실행하세요 (멈춤)")
     if args.dify:
         from eval.run_agent import ask
         base, key = os.environ.get("DIFY_API_BASE", "").rstrip("/"), os.environ.get("DIFY_API_KEY", "")

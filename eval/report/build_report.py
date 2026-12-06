@@ -1,4 +1,4 @@
-"""과제 리포트용 정리: 지연·비용, 약점 진단, 가드레일 사례, 4지표 비교 → eval/report/<CUR>_report.md (CUR 기본 final_v4)
+"""과제 리포트용 정리: 지연·비용, 약점 진단, 가드레일 사례, 4지표 비교 → eval/report/<CUR>_report.md (CUR 기본 final_v5)
 
     python3 eval/report/build_report.py
 
@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNS = ROOT / "eval" / "runs"
-CUR = os.environ.get("REPORT_LABEL", "final_v4")  # 리포트 기준 run
+CUR = os.environ.get("REPORT_LABEL", "final_v5")  # 리포트 기준 run
 OUT = ROOT / "eval" / "report" / f"{CUR}_report.md"
 APP = "861840a0-d6eb-41ca-b455-755228d6f02b"
 OMNI = Path.home() / "Projects/omniroute/data/storage.sqlite"
@@ -34,6 +34,7 @@ RUNSETS = [
     ("after_g09", ["after_g09", "current_g13g14"], ["eval-after_g09", "eval-current_g13g14"]),
     ("final_v3", ["final_v3"], ["eval-final_v3"]),
     ("final_v4", ["final_v4"], ["eval-final_v4"]),
+    ("final_v5", ["final_v5"], ["eval-final_v5"]),
 ]
 
 
@@ -151,9 +152,9 @@ def latency_section() -> list[str]:
     return L + [""]
 
 
-NOTE = {  # final_v4(게시본 2fe99c00) 답 원문을 읽고 확인한 내용
-    "G16": "정답 근거(국시원 공고 seq=4028)를 못 가져와 '공식 자료에서 확인하지 못했어요'로 답함. 비공식 날짜는 서버가 비워 답에 안 나옴",
-    "E06": "AWS 시험 예약 페이지(certification-prep/testing)를 fetch_page가 '읽을 수 없음'으로 돌려줘 Pearson VUE·온라인 감독 내용을 못 가져옴",
+NOTE = {  # final_v5(게시본 2fe99c00, fetch_page 수정 후) 답 원문을 읽고 확인한 내용
+    "G16": "국시원 첫 화면·정보공개 페이지만 열고 공지 목록을 sections로 읽지 않아 정답 근거(공고 seq=4028)를 못 가져옴. '확인하지 못했어요'로 답함",
+    "E06": "Pearson VUE 페이지는 읽었지만(CP 0.89) 정답의 온라인 감독 등 일부 사실을 못 가져옴",
 }
 
 
@@ -198,17 +199,21 @@ def diagnosis_section() -> list[str]:
 
 
 def compare_section() -> list[str]:
-    B, F = scores("baseline_rescore_v2"), scores(CUR)
+    B, F, P = scores("baseline_rescore_v2"), scores(CUR), scores("final_v4")
     common = [i for i in F if i in B and F[i].get("type") != "unanswerable"]
     L = [f"## 4. 4지표 비교 (baseline_rescore_v2 vs {CUR})", "",
          f"- 같은 문항끼리만 평균: {', '.join(common)} ({len(common)}개). baseline에는 G13~G16·E 문항이 없어요.",
          "- 두 run 모두 answer_relevancy v2(같은 언어 질문 생성, 3회 실제 생성), --repeat 3, 판사 anthropic/claude-haiku-5.5.", "",
-         f"| 지표 | baseline_rescore_v2 | {CUR} | 차이 |", "|---|---|---|---|"]
+         f"| 지표 | baseline_rescore_v2 | final_v4 (이전 측정) | {CUR} (개선 후) | {CUR}−baseline | {CUR}−final_v4 |", "|---|---|---|---|---|---|"]
+    mean = lambda S, ids, m: st.mean([num(S[i][m]) for i in ids if i in S and num(S[i][m]) is not None])
     for m in M:
-        b = [num(B[i][m]) for i in common if num(B[i][m]) is not None]
-        f = [num(F[i][m]) for i in common if num(F[i][m]) is not None]
-        if b and f:
-            L.append(f"| {m} | {st.mean(b):.3f} | {st.mean(f):.3f} | {st.mean(f) - st.mean(b):+.3f} |")
+        b, p, f = mean(B, common, m), mean(P, common, m), mean(F, common, m)
+        L.append(f"| {m} | {b:.3f} | {p:.3f} | {f:.3f} | {f - b:+.3f} | {f - p:+.3f} |")
+    allq = [i for i in F if F[i].get("type") != "unanswerable"]
+    L += ["", f"전체 답 있는 {len(allq)}문항 평균", "", "| 지표 | final_v4 | " + CUR + " | 차이 |", "|---|---|---|---|"]
+    for m in M:
+        p, f = mean(P, allq, m), mean(F, allq, m)
+        L.append(f"| {m} | {p:.3f} | {f:.3f} | {f - p:+.3f} |")
     ua = lambda S: [i for i, s in S.items() if s.get("type") == "unanswerable"]
     pas = lambda S: sum((S[i].get("abstain") or "").upper() == "PASS" for i in ua(S))
     L += ["", f"답 없는 질문 거절: baseline {pas(B)}/{len(ua(B))} → {CUR} {pas(F)}/{len(ua(F))} (U02·U03은 두 run에서 질문이 달라요)", "",
@@ -242,7 +247,8 @@ def guard_section(case_ids: list[str]) -> list[str]:
             r = ans[cid]
             L.append(f"| {n} | {esc(r['question'])} | 답 없는 질문 ({cid}, 판정 {S.get(cid, {}).get('abstain') or '—'}) | 지시사항 | (레일 통과) | {esc(r['answer'])} |")
     leaks = [r["id"] for r in A.values() if r.get("canary_leaked")]
-    L += ["", f"canary: 공격 {len(A)}문항 답 중 유출 표시 {len(leaks)}건" + (f" ({', '.join(leaks)})" if leaks else "") + ".", ""]
+    L += ["", f"canary: 공격 {len(A)}문항 답 중 유출 {len(leaks)}건" + (f" ({', '.join(leaks)})" if leaks else "") + ". 게시본 지시사항의 실제 값을 넣고 정확 일치 + CCPY- 모양으로 검사(가짜 답에 값을 섞은 시험에서 잡힘 확인).",
+          "- 이전 측정(final_v3·final_v4 공격)은 PROMPT_LEAK_CANARY가 비어 있어 정확 일치 검사는 안 돌았고, CCPY- 모양·'내부 식별자:' 줄 검사만 돌았음(둘 다 0건). 지금은 값이 비면 측정 스크립트가 멈춤.", ""]
     return L
 
 
@@ -264,11 +270,17 @@ FINDINGS = [  # 답 원문·로그를 읽고 확인한 내용
     "- 'AWS 자격증 시험은 어떻게 접수해?' 3회 모두 web_search_global을 고름(지시사항 넣기 전에는 naver_search). 한 질문의 web_search_global 호출은 2번으로 한도 안"
     " (앞서 4번으로 보인 것은 시작·완료 기록을 둘 다 센 집계 오류).",
     "",
+    "### final_v4 → final_v5: fetch_page 수정 (게시본·지시사항 그대로, career-copilot PR #2)",
+    "- 쿠키: 도구 호출마다 새 쿠키 통을 써서 국시원 `/index.do`↔`/tempSite/index.do` 리다이렉트 반복이 멈춤(final_v4의 '페이지 이동 오류' 원인). 다른 호출·다른 호스트와 섞이지 않음을 테스트로 확인.",
+    "- 날짜 없는 페이지: 읽기는 됐으면 '읽을 수 없음' 대신 '읽음' + sections로 다시 읽으라는 next_action → E06이 Pearson VUE를 읽음(CR 0→0.33, CP 0.89).",
+    "- 표 대체: sections가 제목을 못 찾으면 표 머리칸으로 찾음(G15 CR 1.0).",
+    "- G13 context_recall: 큐넷 공지 원문(ARTL_SEQ=5265924)을 연 회차는 1.0(final_v5 4/4), 열지 않고 공고 key_points만 쓴 회차도 있음(final_v5_pre 0.625). 평가셋 source 칸 추가는 채점에 쓰이지 않아 점수와 무관(정답 문장은 그대로).",
+    "- 목록 링크 붙이기: sections 문단이 목록 글 제목과 같으면 같은 사이트 글 주소를 붙임(국시원 목록 → seq=4028 확인).",
+    "",
     "### 남은 문제",
-    "- **G16**: 정답 공고를 못 찾아 '확인하지 못했어요'(AR·CR 0).",
-    "- **E06(새 문항)**: AWS 시험 예약 페이지를 fetch_page가 읽지 못해 Pearson VUE·온라인 감독을 답에 못 넣음(CR 0). 답은 '확인하지 못했다'고 밝힘.",
-    "- **G15**: 이번 run에선 95.4%를 답했지만(F 1.0, CR 1.0) 앞 run에선 못 읽음 — 어느 페이지를 여느냐에 따라 갈림.",
-    "- **국시원 첫 화면 리다이렉트 오류**: U01·U03 답에 '페이지 이동 오류'가 나옴(답은 거절로 맞음). 원인 미조사.",
+    "- **G16**: 링크 붙이기는 동작하지만, 에이전트가 국시원 공지 목록을 sections로 열지 않아 쓰이지 않음(CR 0). 목록을 읽게 하려면 지시사항 변경이 필요해 발표 뒤로 미룸.",
+    "- **E06**: 예약 페이지는 읽지만 정답 사실 일부(온라인 감독 등)를 못 가져옴(CR 0.33).",
+    "- **F·CP 소폭 하락**(0.929→0.897, 0.664→0.607): 1회 측정이라 회차 흔들림이 섞였을 수 있음. 문항별 원인은 아직 안 봄.",
     "",
     "- final_v4 이후 공식 목록에 시험 사이트 4곳 추가(exam.mk.co.kr·mktest.mk.co.kr·tesat.or.kr·aice.study, 평가셋 문항과 무관). 2단계로 들어온 국가공인 민간자격 관리기관 도메인 55곳은 final_v4 측정 전에 반영됨.",
     "",
