@@ -254,3 +254,20 @@ def test_morning_todos_survive_one_source_failing(env, monkeypatch):
     assert "11/13 기출" in text and "일부를 노션에서 불러오지 못했어요" in text
     monkeypatch.setattr(EX, "list_records", lambda u, t: (_ for _ in ()).throw(RuntimeError("down")))
     assert "할 일: 노션에서 불러오지 못했어요" in notify.morning_report(UID, datetime(2026, 11, 13).date())
+
+
+def test_admin_summary(env, monkeypatch):
+    db, sent = env
+    monkeypatch.setenv("SERVER_API_KEY", "k")
+    db.t["telegram_links"].append({"user_id": "owner", "chat_id": 555})
+    post = lambda text, key="k": c.post("/notify/admin-summary", headers={"X-API-Key": key}, json={"text": text})
+    assert post("x", key="bad").status_code == 401
+    monkeypatch.delenv("ADMIN_USER_ID", raising=False)
+    assert post("x").status_code == 503
+    monkeypatch.setenv("ADMIN_USER_ID", "owner")
+    r = post("[주간 점검 2026-12-14] 품질: 통과 6")
+    assert r.status_code == 200 and sent[-1] == (555, "[주간 점검 2026-12-14] 품질: 통과 6")
+    assert post("http://localhost:8787 실패").status_code == 400 and len(sent) == 1
+    assert post("y" * 1001).status_code == 422
+    monkeypatch.setenv("ADMIN_USER_ID", "nobody")
+    assert post("x").status_code == 404

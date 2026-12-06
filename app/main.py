@@ -1473,6 +1473,19 @@ def telegram_webhook(update: dict, secret: str | None = Header(None, alias="X-Te
     return {"ok": True}
 
 
+class AdminSummaryIn(BaseModel):
+    text: str = Field(min_length=1, max_length=1000)
+
+
+@app.post("/notify/admin-summary", include_in_schema=False, dependencies=[Depends(require_key)])
+def notify_admin_summary(body: AdminSummaryIn):
+    """관리용: 주간 점검 요약(숫자·링크만)을 운영자 텔레그램으로 보낸다. 봇 토큰은 서버 밖으로 나가지 않는다."""
+    from app import notify
+    if not _notion(notify.admin_summary, body.text):
+        raise HTTPException(502, "텔레그램 전송 실패")
+    return {"sent": True}
+
+
 @app.post("/telegram/setup", include_in_schema=False, dependencies=[Depends(require_key)])
 def telegram_setup():
     """관리용: 서버가 자기 봇 토큰으로 웹훅을 등록한다 (봇 토큰을 바꾼 뒤 한 번 호출)."""

@@ -89,6 +89,25 @@ def send(chat_id: int, text: str) -> bool:
     return r.status_code == 200
 
 
+# ---------- 관리자 요약 (주간 점검이 숫자·링크만 보냄) ----------
+ADMIN_MAX = 1000
+# 내부 주소·키처럼 보이는 것은 텔레그램으로 내보내지 않는다 (보내는 쪽 실수 방지)
+_ADMIN_BLOCK = ("localhost", "127.0.0.1", "0.0.0.0", "192.168.", "10.0.", "::1", "sk-", "app-", "Bearer ", "CCPY-")
+
+
+def admin_summary(text: str) -> bool:
+    """ADMIN_USER_ID(운영자 Supabase user id)의 연결된 텔레그램 채팅으로 보낸다."""
+    uid = os.environ.get("ADMIN_USER_ID", "")
+    if not uid:
+        raise UserError(503, "ADMIN_USER_ID가 설정되지 않음")
+    if any(b in text for b in _ADMIN_BLOCK):
+        raise UserError(400, "내부 주소나 키로 보이는 값이 들어 있어 보내지 않음")
+    rows = nc._db("GET", f"{LINKS}?user_id=eq.{uid}&select=chat_id") or []
+    if not rows:
+        raise UserError(404, "운영자 텔레그램이 연결되어 있지 않음")
+    return send(rows[0]["chat_id"], text)
+
+
 def handle_update(update: dict) -> None:
     """봇이 받은 메시지: "/start <코드>" 연결, "/stop" 해제. 그 밖에는 안내만."""
     msg = update.get("message") or {}
