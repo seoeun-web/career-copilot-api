@@ -112,7 +112,7 @@ def available(qual: dict) -> list[str]:
 # 주소 확인: python -m scripts.check_qnet_grades
 GRADE_FRAGMENT = "https://www.q-net.or.kr/crf006.do?id=crf00603s10&gSite=Q&gId=&gradeType={code}"
 GRADE_PAGE = "https://www.q-net.or.kr/crf006.do?id=crf00603&gSite=Q&gId=&gradeType={code}&tabIdx={tab}"
-GRADE_CODES = {"기술사": ("10", 0), "기능장": ("20", 1), "기사": ("30", 2), "산업기사": ("31", 3), "기능사": ("40", 4)}
+GRADE_CODES = {"기술사": ("10", 0), "기능장": ("20", 1), "기사": ("30", 2), "산업기사": ("31", 3), "기능사": ("40", 4), "서비스분야": ("32", 5)}
 GRADE_SUFFIXES = ("산업기사", "기능장", "기술사", "기사", "기능사")  # 산업기사를 기사보다 먼저
 GRADE_TTL_S = 24 * 3600
 _grade_cache: dict[str, tuple[float, dict]] = {}
@@ -150,6 +150,33 @@ def parse_grade_fragment(fragment: str, grade: str) -> dict | None:
     return {"intro": intro, "items": items, "other_notes": notes}
 
 
+def parse_service_fragment(fragment: str, name: str) -> dict | None:
+    """서비스분야 표에서 그 종목이 든 행의 응시자격만. 못 찾거나 두 행 이상이면 None."""
+    key = re.sub(r"[\s,]", "", name)
+    hits = []
+    for row in re.findall(r"(?s)<tr.*?</tr>", fragment):
+        cells = re.findall(r"(?s)<t[hd][^>]*>(.*?)</t[hd]>", row)
+        if len(cells) < 2:
+            continue
+        names = [re.sub(r"[\s,]", "", x) for x in clean_text(cells[0]).split("\n")]
+        if key in names:
+            hits.append(cells[1])
+    if len(hits) != 1:
+        return None
+    cell = hits[0]
+    items = _li(cell)
+    text = clean_text(cell)
+    text = re.sub(r"^응시자격\s*", "", text)
+    if not items:
+        if not text:
+            return None
+        items = [text]  # '제한없음'처럼 한 문장
+        intro = None
+    else:
+        intro = next((clean_text(p) for p in re.findall(r"(?s)<p[^>]*>(.*?)</p>", cell)), None)
+    return {"intro": intro, "items": items, "other_notes": []}
+
+
 def _fetch_fragment(code: str) -> str | None:
     import httpx
     try:
@@ -161,19 +188,19 @@ def _fetch_fragment(code: str) -> str | None:
 
 
 def grade_eligibility(grade: str, name: str | None = None, fetch=None, now=None) -> dict:
-    """등급의 응시자격. 성공만 24시간 캐시, 실패는 캐시하지 않는다."""
+    """등급(또는 서비스분야 종목)의 응시자격. 성공만 24시간 캐시, 실패는 캐시하지 않는다."""
     import time
     from datetime import datetime
     code, tab = GRADE_CODES[grade]
     page_url = GRADE_PAGE.format(code=code, tab=tab)
-    key = grade
+    key = f"{grade}:{name or ''}" if grade == "서비스분야" else grade
     hit = _grade_cache.get(key)
     if hit and hit[0] > time.time():
         return hit[1]
     frag = (fetch or _fetch_fragment)(code)
     got = None
     if frag:
-        got = parse_grade_fragment(frag, grade)
+        got = parse_service_fragment(frag, name or "") if grade == "서비스분야" else parse_grade_fragment(frag, grade)
     stamp = (now or datetime.now(src.KST)).isoformat(timespec="seconds")
     if not got:
         return {"status": "fetch_failed", "grade": grade, "page_url": page_url, "source": GRADE_FRAGMENT.format(code=code),

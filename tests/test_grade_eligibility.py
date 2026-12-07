@@ -64,3 +64,29 @@ def test_failure_not_cached():
 
 def test_unchanged_for_non_eligibility_and_professional():
     assert M._qualification_info("기사", "출제경향").status != "ok" or M._qualification_info("기사", "출제경향").grade_eligibility is None
+
+
+def test_service_field_rows_by_name():
+    for n in ("직업상담사 2급", "사회조사분석사 2급"):
+        r = M._qualification_info(n, "응시자격")
+        assert r.status == "ok" and r.grade_eligibility.grade == "서비스분야", (n, r.reason)
+        assert r.grade_eligibility.items == ["제한없음"]
+    one = M._qualification_info("직업상담사 1급", "응시자격").grade_eligibility.items
+    assert len(one) == 2  # 1급은 다른 행: 2급 결과가 섞이지 않음
+
+
+def test_service_field_not_found_or_ambiguous_is_fetch_failed():
+    r = M._qualification_info("직업상담사", "응시자격")  # 1급·2급 둘 다 후보: 한 행을 고르지 않음
+    assert r.status == "fetch_failed" and "crf00603" in r.official_url and r.grade_eligibility.items == []
+    assert Q.parse_service_fragment(frag("32"), "컴퓨터활용능력1급") is None  # 표에 없는 종목
+    assert Q.grade_eligibility("서비스분야", "컴퓨터활용능력1급")["status"] == "fetch_failed"
+
+
+def test_computer_literacy_is_not_misrouted():
+    r = M._qualification_info("컴퓨터활용능력 1급", "응시자격")  # 큐넷 종목 목록에 없음(대한상의 시행)
+    assert r.status == "no_result" and r.grade_eligibility is None and "naver_search" in r.next_action
+
+
+def test_professional_qualification_keeps_api_path():
+    r = M._qualification_info("청소년지도사 2급", "응시자격")
+    assert r.grade_eligibility is None  # 국가전문자격은 기존 종목 원문 경로

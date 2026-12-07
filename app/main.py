@@ -348,7 +348,7 @@ class QualItem(BaseModel):
 
 class GradeEligibility(BaseModel):
     status: str = Field(description="ok | fetch_failed (원문을 읽지 못함: 지어내지 말고 page_url을 안내)")
-    grade: str = Field(description="기술사 | 기능장 | 기사 | 산업기사 | 기능사")
+    grade: str = Field(description="기술사 | 기능장 | 기사 | 산업기사 | 기능사 | 서비스분야")
     intro: str | None = Field(None, description="항목 앞 문장 (예: 다음 각 호의 어느 하나에 해당하는 사람)")
     items: list[str] = Field([], description="응시자격 항목 전체 (원문 그대로, 잘리지 않음). 하나만 해당하면 응시 가능")
     other_notes: list[str] = Field([], description="기타사항: '졸업자등'·'졸업예정자'의 정의")
@@ -370,7 +370,7 @@ class QualInfoResponse(BaseModel):
     notice: str | None = Field(None, description="이 원문을 답변에 쓰는 방법 (반드시 따를 것)")
     items: list[QualItem] = []
     grade_eligibility: GradeEligibility | None = Field(
-        None, description="국가기술자격 응시자격(등급별) 큐넷 원문. 응시자격 질문은 이것을 근거로 답할 것")
+        None, description="국가기술자격 응시자격(등급별, 서비스분야는 종목별) 큐넷 원문. 응시자격 질문은 이것을 근거로 답할 것")
     next_action: str | None = Field(None, description="에이전트가 이어서 할 일")
 
 
@@ -417,6 +417,12 @@ def _qualification_info(name: str, sections: str) -> QualInfoResponse:
         # 국가기술자격 응시자격은 등급별 큐넷 원문 (종목 데이터에는 응시자격 항목이 없다)
         query["grade"] = grade
         return _grade_response(grade, [c["qual"] for c in cands][:MAX_QUAL_ITEMS], query, now)
+    tech = [c["qual"] for c in cands if c["qual"]["qualgbnm"] == "국가기술자격"]
+    if "응시자격" in titles and tech:
+        # 등급 접미사가 없는 국가기술자격(직업상담사 2급 등)은 서비스분야 표에서 그 종목 행만. 후보가 여럿이면 표에서 못 골라 fetch_failed
+        query["grade"] = "서비스분야"
+        return _grade_response("서비스분야", tech[:MAX_QUAL_ITEMS], query, now,
+                               name=tech[0]["jmfldnm"] if len(tech) == 1 else name)
     if not cands:
         return QualInfoResponse(status="no_result", query=query, fetched_at=now, next_action=search_next,
                                 reason=f"'{name}'을 큐넷 종목(국가기술자격·국가전문자격)에서 찾지 못했습니다. "
@@ -458,14 +464,14 @@ GRADE_NOTICE = ("응시자격은 이 grade_eligibility 원문(큐넷 응시자�
                 "'졸업자등'·'졸업예정자'의 뜻은 other_notes를 따를 것. 출처는 page_url을 한 번 밝힐 것. 종목에 따라 다른 조건이 있으면 최신 시행계획 공고를 확인하게 할 것.")
 
 
-def _grade_response(grade: str, quals: list[dict] | None, query: dict, now: str) -> QualInfoResponse:
+def _grade_response(grade: str, quals: list[dict] | None, query: dict, now: str, name: str | None = None) -> QualInfoResponse:
     from app import qualinfo as Q
-    ge = GradeEligibility(**Q.grade_eligibility(grade))
+    ge = GradeEligibility(**Q.grade_eligibility(grade, name))
     items = [QualItem(name=q["jmfldnm"], jm_cd=q["jmcd"], qual_type=q["qualgbnm"], grade=grade,
                       page_url=Q.QNET_PAGE.format(jm_cd=q["jmcd"])) for q in quals or []]
     if ge.status != "ok":
         return QualInfoResponse(status="fetch_failed", query=query, fetched_at=now, items=items, grade_eligibility=ge,
-                                official_url=ge.page_url, reason=f"큐넷 {grade} 응시자격 원문을 읽지 못했습니다.",
+                                official_url=ge.page_url, reason=f"큐넷 {name or grade} 응시자격 원문을 읽지 못했습니다." + (" (서비스분야 표에서 그 종목 한 행을 찾지 못함)" if name else ""),
                                 next_action=f"응시자격을 지어내지 말고 큐넷 응시자격 안내({ge.page_url})를 확인하라고 안내할 것.")
     names = ", ".join(i.name for i in items) or grade
     return QualInfoResponse(status="ok", query=query, fetched_at=now, items=items, grade_eligibility=ge,
