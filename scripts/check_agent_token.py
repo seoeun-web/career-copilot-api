@@ -39,8 +39,11 @@ def tools(graph: dict):
 def fixed(p: dict, start: str | None) -> bool:
     a = p["agent_token"] or {}
     v = a.get("value") if isinstance(a, dict) else None
-    return isinstance(a, dict) and a.get("auto") == 0 and isinstance(v, dict) and v.get("type") == "variable" \
-        and v.get("value") == [start, "agent_token"]
+    if not (isinstance(a, dict) and a.get("auto") == 0 and isinstance(v, dict)):
+        return False
+    # 변수 참조로 넣은 경우와, 화면에서 시작 변수를 골라 넣은 경우(mixed 템플릿) 둘 다 고정으로 본다
+    return (v.get("type") == "variable" and v.get("value") == [start, "agent_token"]) or \
+        (v.get("type") == "mixed" and v.get("value") == f"{{{{#{start}.agent_token#}}}}")
 
 
 def report(label: str, graph: dict) -> int:
