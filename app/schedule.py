@@ -108,7 +108,8 @@ def _item(**kw) -> dict:
     base = dict(qualification=None, source_type=None, year=None, round=None, phase=None,
                 phase_raw=None, reg_regular=None, reg_additional=None, exam=None,
                 pass_announce=None, status=None, note=None, reg_period_unsplit=None,
-                data_as_of=None, source_file=None, source_page=None, fee=None, fee_raw=None, notices=None)
+                data_as_of=None, source_file=None, source_page=None, fee=None, fee_raw=None, notices=None,
+                basis=None, based_on_year=None, source_url=None)
     base.update(kw)
     if base["reg_additional"]:
         base["note"] = "; ".join(x for x in (base["note"], ADDITIONAL_NOTE) if x)
@@ -306,16 +307,25 @@ def choose_sources(items: list[dict], today: date) -> tuple[list[dict], list[str
     return kept, dropped
 
 
-def from_tech_plan(plan: dict | None, qual_name: str, series_nm: str | None) -> list[dict]:
+def from_tech_plan(plan: dict | None, qual_name: str, series_nm: str | None, last_rounds: list[int] | None = None) -> list[dict]:
     """큐넷 국가기술자격검정 시행계획 공고(회차별 정기검정 일정) → 공통 항목. 공공데이터 API에 그해 일정이 아직 없을 때만 쓴다.
-    shortcut: 등급(seriesnm) 단위 회차 일정이라 종목별 시행 회차 예외는 note로만 알린다, 종목별 시행회 표를 옮기면 거를 것."""
+    공고의 '종목별 시행회' 표(plan['held'])에 그 종목이 있으면 그 회차만(basis=공식). 없으면 최근 연도에 그 종목이 시행한
+    회차(last_rounds)에만 붙이고 basis=부분 확인 (last_rounds도 없으면 정기 회차 전부, 부분 확인)."""
     grade = ((plan or {}).get("series") or {}).get(series_nm or "")
     if not grade:
         return []
+    held = (plan.get("held") or {}).get(qual_name)
+    rounds = held if held is not None else last_rounds
+    basis = "공식" if held is not None else "부분 확인"
+    note = plan["note"] if held is not None else (
+        f"{plan['note']} 이 종목의 {plan['year']}년 시행 회차는 공고 표에서 확인하지 못해 최근 연도에 시행된 회차에만 붙였음.")
     out = []
     for rnd, r in sorted(grade["rounds"].items(), key=lambda kv: int(kv[0])):
-        common = dict(qualification=qual_name, source_type="tech_plan", year=plan["year"], round=int(rnd),
-                      note=plan["note"], data_as_of=plan["announced"], source_file=plan["source_file"], source_page=plan["source_page"])
+        if rounds is not None and int(rnd) not in rounds:
+            continue
+        common = dict(qualification=qual_name, source_type="tech_plan", year=plan["year"], round=int(rnd), note=note,
+                      data_as_of=plan["announced"], source_file=plan["source_file"], source_page=plan["source_page"],
+                      basis=basis, source_url=plan["official_url"])
         out.append(_item(**common, phase="필기", phase_raw=f"{grade['label']} 제{rnd}회 필기",
                          reg_regular=r["doc_reg"], exam=r["doc_exam"], pass_announce=period(r["doc_pass"], r["doc_pass"])))
         out.append(_item(**common, phase="실기", phase_raw=f"{grade['label']} 제{rnd}회 실기",
