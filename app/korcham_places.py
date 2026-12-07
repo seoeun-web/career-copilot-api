@@ -10,6 +10,7 @@ import json
 import math
 import os
 import re
+from urllib.parse import quote
 
 import httpx
 
@@ -142,6 +143,12 @@ def km(a: tuple[float, float], b: tuple[float, float]) -> float:
     return 6371.0 * 2 * math.asin(math.sqrt(h))
 
 
+def _building(rooms: list[str]) -> str:
+    """시험실 이름에서 건물 이름: 끝의 '제1시험장(B1)'·'A 시험장' 같은 시험실 표기만 뗀다. 괄호가 깨지면 원래 이름."""
+    name = re.sub(r"\s+(제?\d+시험장|[A-Z] ?시험장)(\([^)]*\))?\s*$", "", rooms[0]).strip()
+    return name if name and name.count("(") == name.count(")") else rooms[0]
+
+
 def nearest(origin: dict, items: list[dict], n: int = 3) -> list[dict]:
     """같은 주소(같은 건물)의 시험실은 한 곳으로 묶고 가까운 순 n곳."""
     groups: dict[str, dict] = {}
@@ -153,8 +160,8 @@ def nearest(origin: dict, items: list[dict], n: int = 3) -> list[dict]:
         xy = geocode_address(g["address"])
         if xy is None:
             continue
-        name = re.sub(r"\s*(제?\d+시험장|[A-Z] ?시험장).*$", "", g["rooms"][0]) or g["rooms"][0]
+        name = _building(g["rooms"])
         out.append({"name": name, "rooms": g["rooms"], "address": g["address"], "phone": g["phone"], "memo": g["memo"],
                     "distance_km": round(km((origin["x"], origin["y"]), xy), 1),
-                    "map_url": f"https://map.kakao.com/link/map/{name},{xy[1]},{xy[0]}"})
+                    "map_url": f"https://map.kakao.com/link/map/{quote(name)},{xy[1]},{xy[0]}"})
     return sorted(out, key=lambda r: r["distance_km"])[:n]
