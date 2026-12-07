@@ -75,9 +75,21 @@ def test_service_field_rows_by_name():
     assert len(one) == 2  # 1급은 다른 행: 2급 결과가 섞이지 않음
 
 
-def test_service_field_not_found_or_ambiguous_is_fetch_failed():
-    r = M._qualification_info("직업상담사", "응시자격")  # 1급·2급 둘 다 후보: 한 행을 고르지 않음
-    assert r.status == "fetch_failed" and "crf00603" in r.official_url and r.grade_eligibility.items == []
+def test_service_field_ambiguous_lists_candidates_with_eligibility():
+    r = M._qualification_info("직업상담사", "응시자격")  # 1급·2급 둘 다 후보: 고르지 않고 둘 다 돌려줌
+    assert r.status == "ambiguous" and "crf00603" in r.official_url and r.next_action
+    got = {i.name: i.grade_eligibility for i in r.items}
+    assert set(got) == {"직업상담사1급", "직업상담사2급"}, got
+    assert got["직업상담사2급"].items == ["제한없음"] and len(got["직업상담사1급"].items) == 2
+
+
+def test_ambiguous_over_three_has_no_detail(monkeypatch):
+    quals = [{"jmfldnm": f"가상{i}", "jmcd": str(i), "qualgbnm": "국가기술자격"} for i in range(4)]
+    r = M._ambiguous_response(quals, {}, "now")
+    assert r.status == "ambiguous" and len(r.items) == 4 and all(i.grade_eligibility is None for i in r.items)
+
+
+def test_service_field_not_found_is_fetch_failed():
     assert Q.parse_service_fragment(frag("32"), "컴퓨터활용능력1급") is None  # 표에 없는 종목
     assert Q.grade_eligibility("서비스분야", "컴퓨터활용능력1급")["status"] == "fetch_failed"
 
