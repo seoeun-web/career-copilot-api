@@ -54,7 +54,14 @@ SOURCES = {  # source_type → (출처 이름, 공식 사이트, 등급)
     "tech": ("한국산업인력공단 국가자격 시험일정 조회 서비스 (공공데이터포털)", "https://www.q-net.or.kr", 1),
     "pro": ("한국산업인력공단 국가전문자격 시험 시행일정 조회 서비스", "https://www.q-net.or.kr", 1),
     "kuksiwon": ("한국보건의료인국가시험원 시험일정 정보 (공공데이터포털)", "https://www.kuksiwon.or.kr", 2),
+    "tech_plan": ("한국산업인력공단 국가기술자격검정 시행계획 공고 (큐넷 공지)", "https://www.q-net.or.kr", 1),
 }
+
+
+def tech_plan(year: int) -> dict | None:
+    """data/qnet_tech_plans/<연도>.json: 큐넷 시행계획 공고 PDF를 옮긴 회차별 정기검정 일정."""
+    f = ROOT / "data" / "qnet_tech_plans" / f"{year}.json"
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
 
 app = FastAPI(
     title="커리어 코칭 공공 API 중계 서버",
@@ -186,6 +193,9 @@ def _meta(key: str, docs: dict) -> tuple[str, str, str | None]:
     if key.startswith("announcement:"):
         d = docs[key.split(":", 1)[1]]
         return f"{d['institution_name']} {d['year']}년 시행계획 공고 (공고문 정리본)", d["official_url"], d["data_as_of"]
+    if key.startswith("tech_plan:"):
+        plan = tech_plan(int(key.split(":", 1)[1])) or {}
+        return f"큐넷 {plan.get('title', '국가기술자격검정 시행계획 공고')}", plan.get("official_url", SOURCES["tech_plan"][1]), plan.get("announced")
     name, url, _ = SOURCES[key]
     as_of = src.KUKSIWON_AS_OF if key == "kuksiwon" else datetime.now(src.KST).date().isoformat()
     return name, url, as_of
@@ -296,12 +306,13 @@ def exam_schedule(
         f"시행 연도 (YYYY, 2000~올해+2). 연도를 모르면 비워 두면 다가오는 일정이 나옴 (오늘부터 {UPCOMING_MONTHS}개월 안의 접수 예정·접수 중·"
         "시험 예정 회차를 연도와 상관없이, 없으면 가장 최근 지난 회차). 넣으면 그 연도 일정만. "
         "회차(80회 등)는 year에 넣지 말고 name에 '80회'로 붙일 것.")),
+    ask_cost: bool = Query(False, description="사용자가 응시료·비용을 물었을 때만 true. true면 빠진 비용을 웹 검색하라는 next_action이 붙는다"),
     include_details: bool = Query(False, description="시험 당일 주의사항, 문의처를 물을 때 true. "
                                   "true면 각 항목에 notices(주의사항·별첨·문의처)를 넣는다. fee(응시수수료)·fee_raw는 항상 들어 있다."),
 ):
     resp = _exam_schedule(name, year)
     resp.notice_board_url = notice_board_url(resp.query.get("matched") or [])
-    if resp.status == "ok":  # 일정과 비용을 한 번에 안내: 빠진 응시료와 그 밖의 필수 비용은 웹 검색으로
+    if resp.status == "ok" and ask_cost:  # 비용을 물었을 때만: 빠진 응시료와 그 밖의 필수 비용은 웹 검색으로 (일정 질문엔 검색 반복을 쓰지 않음)
         site = "국시원" if "국시원" in (resp.source or "") else "큐넷"
         names = ", ".join(resp.query.get("matched") or [name])
         missing_fee = all(i.fee is None for i in resp.items)
@@ -649,6 +660,30 @@ def _grade_response(grade: str, quals: list[dict] | None, query: dict, now: str,
 
 
 def _exam_schedule(name: str, year: int | None) -> ExamResponse:
+    """연도를 지정했는데 그해 일정이 모두 끝났으면(진행 중·예정 0건) 다음 해 일정도 찾아 붙인다."""
+    resp = _exam_schedule_year(name, year)
+    if year is None or resp.status != "ok" or "round" in resp.query:
+        return resp
+    if any(i.status not in ("시험 종료", None) for i in resp.items):
+        return resp
+    nxt_year = year + 1
+    today = datetime.now(src.KST).date()
+    nxt = _exam_schedule_year(name, nxt_year) if nxt_year <= today.year + 2 else None
+    if nxt is not None and nxt.status == "ok":
+        resp.items += nxt.items
+        resp.query["next_year"] = {"year": nxt_year, "status": "included", "count": len(nxt.items)}
+        resp.reason += f" {year}년 일정이 모두 끝나 {nxt_year}년 일정 {len(nxt.items)}건도 함께 붙였습니다 ({nxt_year}년 출처: {nxt.source})."
+        for k in ("source", "official_url", "data_as_of"):
+            vals = [v for v in (getattr(resp, k), getattr(nxt, k)) if v]
+            setattr(resp, k, " / ".join(dict.fromkeys(" / ".join(vals).split(" / "))) or None)
+    else:
+        resp.query["next_year"] = {"year": nxt_year, "status": "not_available"}
+        resp.reason += (f" {year}년 일정이 모두 끝났고, {nxt_year}년 일정은 아직 공공데이터·공고 데이터에 없습니다"
+                        f"{f' ({nxt.reason})' if nxt is not None and nxt.status != 'no_result' else ''}.")
+    return resp
+
+
+def _exam_schedule_year(name: str, year: int | None) -> ExamResponse:
     today = datetime.now(src.KST).date()
     horizon = _horizon(today)
     full_name = name
@@ -705,7 +740,9 @@ def _exam_schedule(name: str, year: int | None) -> ExamResponse:
                     for c in group:
                         q = c["qual"]
                         for y in years:
-                            out += S.from_tech(src.tech_rows(y, q["jmcd"]), q["jmfldnm"], q["seriesnm"])
+                            got = S.from_tech(src.tech_rows(y, q["jmcd"]), q["jmfldnm"], q["seriesnm"])
+                            # 공공데이터에 그해 일정이 아직 없으면 큐넷 시행계획 공고(있을 때만)로 채운다
+                            out += got or S.from_tech_plan(tech_plan(y), q["jmfldnm"], q["seriesnm"])
                 elif kind == "pro":
                     out += _pro_items(group, years)
                 elif kind == "kuksiwon":
@@ -735,6 +772,7 @@ def _exam_schedule(name: str, year: int | None) -> ExamResponse:
 
     items, dropped = S.choose_sources(items, today)
     used = list(dict.fromkeys(i["source_type"] for i in items)) or [c["source"] for c in cands if c["source"] in SOURCES]
+    used = [f"tech_plan:{next(i['year'] for i in items if i['source_type'] == 'tech_plan')}" if u == "tech_plan" else u for u in used]
     for i in items:
         if i["source_type"].startswith("announcement:"):
             i["source_type"] = "announcement"

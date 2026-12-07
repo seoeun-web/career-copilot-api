@@ -60,8 +60,9 @@ def test_nurse_without_year_in_november_shows_next_january(at):
     assert d["status"] == "ok" and d["query"]["year"] is None and d["query"]["range"] == {"start": "2026-11-20", "end": "2028-02-20"}
     assert [(i["round"], i["exam"]["start"], i["source_type"]) for i in d["items"]] == [(67, "2027-01-22", "announcement")]
     assert "다가오는(2026-11-20~2028-02-20)" in d["reason"]
-    # year를 넣으면 지금처럼 그 연도만: 2026년은 지난 66회
-    assert [i["round"] for i in get(at(2026, 11, 20), name="간호사", year=2026)["items"]] == [66]
+    # year=2026: 그해 66회가 끝났으므로 다음 해 67회도 붙는다
+    d = get(at(2026, 11, 20), name="간호사", year=2026)
+    assert [i["round"] for i in d["items"]] == [66, 67] and d["query"]["next_year"]["status"] == "included"
 
 
 def test_info_processing_engineer_at_year_end_includes_next_year_round1(at):
@@ -79,6 +80,7 @@ def test_youth_counselor_at_year_end_includes_next_year(at):
 
 def test_no_upcoming_shows_latest_past_round_with_reason(at, monkeypatch):
     monkeypatch.setattr(src, "tech_rows", lambda y, jm, gb="T": TECH_2026 if y == 2026 else [])
+    monkeypatch.setattr(main, "tech_plan", lambda y: None)  # 시행계획 공고도 없는 상황
     d = get(at(2026, 12, 20), name="정보처리기사")
     assert d["status"] == "ok" and {(i["year"], i["round"]) for i in d["items"]} == {(2026, 3)}  # 가장 최근 지난 회차만
     assert "가장 최근 지난 회차" in d["reason"]
@@ -90,3 +92,40 @@ def test_no_upcoming_shows_latest_past_round_with_reason(at, monkeypatch):
 def test_year_param_description_for_agent(at):
     p = at(2026, 11, 20).get("/openapi.json").json()["paths"]["/exam/schedule"]["get"]["parameters"]
     assert "연도를 모르면 비워 두면 다가오는 일정이 나옴" in next(x for x in p if x["name"] == "year")["description"]
+
+
+@pytest.mark.parametrize("name", ["정보처리기사", "정보처리산업기사", "전기기사"])
+def test_year_2026_all_done_adds_2027_round1_from_qnet_plan(at, monkeypatch, name):
+    """공공데이터에 2027년이 아직 없을 때: 큐넷 '2027년도 국가기술자격검정 시행계획 공고'(2026-11-30) 회차 일정을 붙인다."""
+    monkeypatch.setattr(src, "tech_rows", lambda y, jm, gb="T": TECH_2026 if y == 2026 else [])
+    d = get(at(2026, 12, 7), name=name, year=2026)
+    assert d["status"] == "ok" and d["query"]["next_year"] == {"year": 2027, "status": "included", "count": 6}
+    r1 = {i["phase"]: i for i in d["items"] if (i["year"], i["round"]) == (2027, 1)}
+    assert r1["필기"]["reg_regular"] == {"start": "2027-01-18", "end": "2027-01-21"}
+    assert r1["필기"]["exam"] == {"start": "2027-02-12", "end": "2027-03-02"} and r1["필기"]["pass_announce"]["start"] == "2027-03-10"
+    assert r1["실기"]["reg_regular"] == {"start": "2027-03-22", "end": "2027-03-25"}
+    assert r1["실기"]["pass_announce"] == {"start": "2027-06-04", "end": "2027-06-11"}
+    assert r1["필기"]["source_type"] == "tech_plan" and r1["필기"]["data_as_of"] == "2026-11-30"
+    assert "종목별" in r1["필기"]["note"]  # 회차별 일정이라 종목별 예외 가능
+    assert "ARTL_SEQ=5283125" in d["official_url"] and "시행계획 공고" in d["source"]
+    assert "2027년 일정 6건도 함께" in d["reason"]
+
+
+def test_next_year_missing_is_stated(at, monkeypatch):
+    monkeypatch.setattr(src, "tech_rows", lambda y, jm, gb="T": TECH_2026 if y == 2026 else [])
+    monkeypatch.setattr(main, "tech_plan", lambda y: None)
+    d = get(at(2026, 12, 7), name="정보처리기사", year=2026)
+    assert d["status"] == "ok" and d["query"]["next_year"] == {"year": 2027, "status": "not_available"}
+    assert "2027년 일정은 아직 공공데이터·공고 데이터에 없습니다" in d["reason"]
+
+
+def test_api_data_wins_over_plan(at):
+    d = get(at(2026, 12, 7), name="정보처리기사", year=2027)  # 공공데이터에 2027년이 있으면 그것만
+    assert d["items"] and all(i["source_type"] == "tech" for i in d["items"])
+
+
+def test_fee_search_only_when_asked(at):
+    d = get(at(2026, 11, 20), name="정보처리기사")
+    assert "next_action" not in d or "응시료" not in d["next_action"]
+    d = get(at(2026, 11, 20), name="정보처리기사", ask_cost="true")
+    assert "naver_search" in d["next_action"] and "자격증 발급 수수료" in d["next_action"]

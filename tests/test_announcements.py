@@ -50,7 +50,7 @@ def test_notices_scoped_by_qualification_and_phase():
 
 def test_fee_always_included_and_details_control_notices(client):
     q = {"name": "간호사", "year": 2027}
-    body = client.get("/exam/schedule", params=q, headers=H).json()
+    body = client.get("/exam/schedule", params={**q, "ask_cost": "true"}, headers=H).json()
     plain = body["items"][0]
     assert "notices" not in plain and plain["exam"]["start"] == "2027-01-22" and plain["round"] == 67
     assert (plain["fee"], plain["fee_raw"]) == (90000, "90,000원")  # 일정만 물어도 응시료는 함께
