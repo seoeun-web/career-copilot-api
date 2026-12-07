@@ -344,6 +344,7 @@ class QualItem(BaseModel):
     grade: str | None = Field(None, description="이 종목의 급수 (예: '2급'). by_grade에서 이 급수를 먼저 볼 것")
     page_url: str = Field(description="큐넷 종목 상세 페이지 (사용자에게 줄 링크)")
     sections: list[QualSection] = []
+    grade_eligibility: "GradeEligibility | None" = Field(None, description="status=ambiguous일 때 이 후보의 응시자격 (후보 3개 이하만)")
 
 
 class GradeEligibility(BaseModel):
@@ -359,8 +360,12 @@ class GradeEligibility(BaseModel):
     reason: str | None = None
 
 
+QualItem.model_rebuild()
+
+
 class QualInfoResponse(BaseModel):
-    status: str = Field(description="ok | no_result | api_error | invalid_input | fetch_failed | not_supported")
+    status: str = Field(description="ok | no_result | api_error | invalid_input | fetch_failed | not_supported | "
+                              "ambiguous (이름이 여러 종목에 걸림: items의 후보를 보고 모두 알려 주거나 어느 쪽인지 물을 것)")
     reason: str
     query: dict[str, Any]
     source: str | None = None
@@ -421,8 +426,9 @@ def _qualification_info(name: str, sections: str) -> QualInfoResponse:
     if "응시자격" in titles and tech:
         # 등급 접미사가 없는 국가기술자격(직업상담사 2급 등)은 서비스분야 표에서 그 종목 행만. 후보가 여럿이면 표에서 못 골라 fetch_failed
         query["grade"] = "서비스분야"
-        return _grade_response("서비스분야", tech[:MAX_QUAL_ITEMS], query, now,
-                               name=tech[0]["jmfldnm"] if len(tech) == 1 else name)
+        if len(tech) > 1:
+            return _ambiguous_response(tech, query, now)
+        return _grade_response("서비스분야", tech, query, now, name=tech[0]["jmfldnm"])
     if not cands:
         return QualInfoResponse(status="no_result", query=query, fetched_at=now, next_action=search_next,
                                 reason=f"'{name}'을 큐넷 종목(국가기술자격·국가전문자격)에서 찾지 못했습니다. "
@@ -458,6 +464,27 @@ def _qualification_info(name: str, sections: str) -> QualInfoResponse:
         reason=f"{names}의 {', '.join(titles) or '전체'} 원문 {len(items)}건." + (f" 없음: {'; '.join(missing)}" if missing else ""),
         source=found["source"], data_as_of=found["data_as_of"], official_url=items[0].page_url,
         notice=found["notice"], next_action=found["next_action"].format(name=items[0].name if len(items) == 1 else name.strip()))
+
+
+AMBIGUOUS_DETAIL_MAX = 3
+
+
+def _ambiguous_response(quals: list[dict], query: dict, now: str) -> QualInfoResponse:
+    """'직업상담사'처럼 여러 종목(1급·2급)에 걸리면 후보 목록. 3개 이하면 후보마다 서비스분야 표의 그 행도 넣는다."""
+    from app import qualinfo as Q
+    detail = len(quals) <= AMBIGUOUS_DETAIL_MAX
+    items = [QualItem(name=q["jmfldnm"], jm_cd=q["jmcd"], qual_type=q["qualgbnm"], grade="서비스분야",
+                      page_url=Q.QNET_PAGE.format(jm_cd=q["jmcd"]),
+                      grade_eligibility=GradeEligibility(**Q.grade_eligibility("서비스분야", q["jmfldnm"])) if detail else None)
+             for q in quals]
+    names = ", ".join(i.name for i in items)
+    return QualInfoResponse(
+        status="ambiguous", query=query, fetched_at=now, items=items, source="큐넷 응시자격별 안내 (한국산업인력공단)",
+        official_url=Q.GRADE_PAGE.format(code=Q.GRADE_CODES["서비스분야"][0], tab=Q.GRADE_CODES["서비스분야"][1]),
+        reason=f"이름이 {len(items)}개 종목에 걸립니다: {names}.",
+        next_action=("후보마다 items[].grade_eligibility의 응시자격을 함께 알려 주거나, 어느 종목인지 사용자에게 물을 것. "
+                     "응시자격을 지어내지 말 것." if detail else f"후보가 많아 응시자격은 넣지 않았습니다. 어느 종목인지 사용자에게 물을 것 ({names})."),
+        notice=GRADE_NOTICE)
 
 
 GRADE_NOTICE = ("응시자격은 이 grade_eligibility 원문(큐넷 응시자격별 안내)을 근거로 답할 것. items 중 하나만 해당하면 응시할 수 있고, "
