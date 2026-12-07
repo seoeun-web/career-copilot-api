@@ -184,9 +184,19 @@ class RoundSummary(BaseModel):
     basis: str | None = None
 
 
+class AlwaysOpen(BaseModel):
+    agency: str = Field(description="시행기관")
+    apply_url: str = Field(description="공식 접수 링크")
+    guide: str = Field(description="접수 안내")
+    also_regular: bool = Field(False, description="정기검정도 함께 시행하는 종목이면 true (items에 정기 일정)")
+    source: str
+    source_url: str
+    note: str | None = None
+
+
 class ExamResponse(BaseModel):
     status: str = Field(description="ok | estimated(공식 일정 전, 작년 기준 예상) | partially_confirmed(공고 날짜, 종목 회차는 최근 연도 기준) | "
-                        "not_held(지정 회차 미시행, held_rounds 참고) | no_result | api_error | invalid_input")
+                        "not_held(지정 회차 미시행, held_rounds 참고) | always_open(상시검정 종목: 날짜 일정 없이 always_open 안내) | no_result | api_error | invalid_input")
     reason: str = Field(description="무엇을 어떤 조건으로 찾았는지, 실패했다면 왜인지 (한국어)")
     query: dict[str, Any] = Field(description="실제 적용된 조건")
     source: str | None = Field(None, description="데이터 출처 이름")
@@ -197,6 +207,7 @@ class ExamResponse(BaseModel):
     base_date: str | None = Field(None, description="기준일 (YYYY-MM-DD). 상태·다음 회차는 이 날짜 기준")
     ended_rounds: list[RoundSummary] = Field([], description="기준일에 이미 끝난 회차, 최근 순")
     next_round: RoundSummary | None = Field(None, description="기준일 이후 가장 가까운 회차")
+    always_open: AlwaysOpen | None = Field(None, description="상시검정 종목이면 시행기관·접수 링크·안내")
     held_rounds: list[int] | None = Field(None, description="시행계획 공고 종목별 시행회 표로 확인한 그 종목의 시행 회차. 표에서 못 찾으면 null")
     notice_board_url: str | None = Field(None, description=(
         "큐넷이 주관하는 국가전문자격(청소년지도사·청소년상담사 등)이면 그 자격의 큐넷 공지사항 목록 주소. "
@@ -680,6 +691,26 @@ def _grade_response(grade: str, quals: list[dict] | None, query: dict, now: str,
                             source="큐넷 응시자격별 안내 (한국산업인력공단)", official_url=ge.page_url, notice=GRADE_NOTICE)
 
 
+ALWAYS_GUIDE = "상시검정 종목이라 정해진 회차 일정이 없음. 공식 접수 페이지에서 원하는 날짜·시험장을 골라 접수"
+
+
+def always_open_data() -> dict:
+    """data/always_open.json: 시행계획 공고·대한상공회의소 시행일정에서 뽑은 상시검정 종목 (scripts/extract_always_open.py)."""
+    return json.loads((ROOT / "data" / "always_open.json").read_text(encoding="utf-8"))
+
+
+def _always_open(name: str) -> tuple[str, AlwaysOpen] | None:
+    """자격명이 상시검정 종목이면 (종목명, 안내). 급수 표기·띄어쓰기는 무시 ('컴퓨터활용능력 1급' → 컴퓨터활용능력)."""
+    key = S.normalize(S.split_name(name)[0])[0]
+    for d in always_open_data().values():
+        for n in d["names"]:
+            if S.normalize(n)[0] == key:
+                return n, AlwaysOpen(agency=d["agency"], apply_url=d["apply_url"], guide=ALWAYS_GUIDE,
+                                     also_regular=n in d.get("also_regular", []), source=d["source"],
+                                     source_url=d["source_url"], note=d.get("note"))
+    return None
+
+
 ESTIMATE_NOTE = "작년 일정 기준 예상, 공식 공고 전이라 확정 아님"
 ENDED = ("시험 종료", None)
 
@@ -689,6 +720,12 @@ def _exam_schedule(name: str, year: int | None, base_date: date | None = None, r
     """base_date(기본 오늘) 기준. rnd가 있으면 그 회차를, 없으면 기존처럼 연도/다가오는 일정을 돌려준다.
     공식 일정이 없으면 최신 연도 일정을 1년 뒤로 옮겨 추정(status=estimated)으로 붙인다."""
     today = base_date or datetime.now(src.KST).date()
+    if (ao := _always_open(name)) and not ao[1].also_regular:  # 상시 전용 종목: 날짜 일정 대신 접수 안내
+        n, info = ao
+        resp = _resp("always_open", f"{n}은(는) 상시검정 종목입니다({info.agency}). {ALWAYS_GUIDE}. 출처: {info.source}.",
+                     {"name": name, "matched": [n]})
+        resp.source, resp.official_url, resp.always_open, resp.base_date = info.source, info.source_url, info, today.isoformat()
+        return resp
     if base_date is not None:
         year = None  # 기준일이 연도보다 우선
     if rnd is None:
@@ -703,6 +740,9 @@ def _exam_schedule(name: str, year: int | None, base_date: date | None = None, r
         if not resp.items and resp.status != "not_held":
             resp.status, resp.reason = "no_result", resp.reason + f" 그중 {phase} 일정은 없습니다."
     resp.base_date = today.isoformat()
+    if ao:  # 정기·상시 병행 종목: 정기 일정 + 상시 안내
+        resp.always_open = ao[1]
+        resp.reason += f" 이 종목은 정기검정과 함께 상시검정도 시행합니다({ao[1].agency}, {ao[1].source})."
     if resp.held_rounds is None:
         resp.held_rounds = _held(resp, today)
     _summarize(resp)
