@@ -94,7 +94,11 @@ def _kakao(kind: str, query: str) -> list[dict]:
     except httpx.HTTPError as e:
         raise PlaceError(f"카카오 로컬 API 연결 실패 ({type(e).__name__})")
     if r.status_code in (401, 403):
-        raise PlaceError(f"카카오 로컬 API 인증 오류 (HTTP {r.status_code})")
+        try:  # 카카오 오류 문구(예: 앱에 카카오맵 사용 설정이 꺼져 있음). 키는 들어 있지 않다
+            msg = str(r.json().get("message") or "")[:120]
+        except ValueError:
+            msg = ""
+        raise PlaceError(f"카카오 로컬 API 인증 오류 (HTTP {r.status_code}{': ' + msg if msg else ''})")
     if r.status_code != 200:
         raise PlaceError(f"카카오 로컬 API 오류 (HTTP {r.status_code})")
     return r.json().get("documents") or []
