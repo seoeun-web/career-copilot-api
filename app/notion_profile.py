@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import re
 from concurrent.futures import ThreadPoolExecutor
 
 from app import notion_templates as nt
@@ -209,6 +210,52 @@ def _read_page(token: str, p: dict) -> dict:
     return {**item, "content": "\n".join(r.lines)[:PAGE_CHARS], "truncated": r.cut}
 
 
+# 샘플·예시·테스트 페이지와 노션 기본 템플릿 예시. 제목은 낱말만 있어도, 본문은 '예시 데이터'처럼 표시로 쓴 경우만
+# (본문의 '예시'·'test' 한 낱말은 '예시 자격 3급'·'TOEIC test'처럼 실제 기록에도 나온다)
+SAMPLE_TITLE = re.compile(r"샘플|예시|템플릿|테스트|sample|example|template|\btest\b|^(untitled|제목 없음)$|"
+                          r"^(getting started|시작하기|quick note|빠른 메모|personal home|개인 홈|task list|할 일 목록|"
+                          r"reading list|독서 목록|weekly to-?do list|journal)$", re.I)
+SAMPLE_BODY = re.compile(r"lorem ipsum|(샘플|예시|테스트)\s*(데이터|페이지|내용|입니다|문서)|이\s*템플릿|템플릿\s*(사용법|예시)|"
+                         r"sample (data|page)|example (data|page)|this is (a|an) (sample|example|template)|"
+                         r"[\[(](샘플|예시|sample|example|test|테스트)[\])]", re.I)
+# 프로필 필드: '목표 직무: …'처럼 이름표가 붙은 값만 (줄 또는 데이터베이스 행의 ' / ' 구분)
+FIELDS = {"목표 직무": r"(?:목표|희망|지원)\s*직무|목표\s*직군", "전공": r"(?:주\s*)?전공|학과", "학년": r"학년"}
+
+
+def _sample_reason(title: str, content: str) -> str | None:
+    if SAMPLE_TITLE.search(title or ""):
+        return f"제목이 샘플·예시·템플릿으로 보임(「{title}」)"
+    m = SAMPLE_BODY.search(content or "")
+    return f"본문에 샘플·예시 표시가 있음(「{m.group(0)}」)" if m else None
+
+
+def _field_values(content: str) -> dict[str, str]:
+    out = {}
+    for field, label in FIELDS.items():
+        m = re.search(rf"(?:^|\n|/)\s*[-*•]?\s*(?:{label})\s*[:：]\s*([^\n/]+)", content or "")
+        if m and (v := m.group(1).strip(" .,·")):
+            out[field] = v[:40]
+    return out
+
+
+def _norm_val(field: str, v: str) -> str:
+    v = re.sub(r"\s+", "", v).lower()
+    return re.sub(r"(학년|년)$", "", v) if field == "학년" else re.sub(r"(학과|학부)$", "학", re.sub(r"전공$", "", v))  # 통계학과·통계학부·통계학 전공 → 통계학
+
+
+def conflicts_of(items: list[dict]) -> list[dict]:
+    """읽은 페이지들에서 목표 직무·전공·학년이 서로 다르면 [{field, values: [{value, pages}]}]."""
+    out = []
+    for field in FIELDS:
+        seen: dict[str, dict] = {}
+        for it in items:
+            if v := _field_values(it.get("content", "")).get(field):
+                seen.setdefault(_norm_val(field, v), {"value": v, "pages": []})["pages"].append(it["title"])
+        if len(seen) > 1:
+            out.append({"field": field, "values": list(seen.values())})
+    return out
+
+
 def collect(token: str, focus: str = "", page_ids: list[str] | None = None,
             root_id: str | None = None, bot_id: str | None = None) -> dict:
     """허용된 페이지를 관련 제목 우선(같으면 최근 수정 순)으로 골라 본문을 읽는다. page_ids를 주면 그 페이지만.
@@ -251,6 +298,7 @@ def collect(token: str, focus: str = "", page_ids: list[str] | None = None,
         body = pool[1:] if scoped else list(pool)
         body.sort(key=lambda p: p.get("last_edited_time") or "", reverse=True)
         body.sort(key=lambda p: _score(_title(p), words), reverse=True)  # 안정 정렬: 점수가 같으면 최근 수정 순 유지
+        body.sort(key=lambda p: bool(SAMPLE_TITLE.search(_title(p))))  # 샘플·예시로 보이는 제목은 맨 뒤
         ordered = head + body
         chosen, rest = ordered[:MAX_PAGES], ordered[MAX_PAGES:]
 
@@ -264,6 +312,16 @@ def collect(token: str, focus: str = "", page_ids: list[str] | None = None,
         total += len(it["content"])
 
     skipped = [{"page_id": p["id"], "title": _title(p), "url": p.get("url")} for p in rest]
+    samples = []
+    for it in items:
+        if why := _sample_reason(it["title"], it["content"]):
+            it["sample"] = why
+            samples.append(it)
+    if not page_ids:  # 서버가 고른 경우만: 샘플은 읽은 목록에서 빼 skipped로 (사용자가 page_ids로 고른 페이지는 표시만)
+        items = [it for it in items if it not in samples]
+        skipped = [{"page_id": it["page_id"], "title": it["title"], "url": it["url"], "skip_reason": it["sample"]}
+                   for it in samples] + skipped
+    conflicts = conflicts_of([it for it in items if not it.get("sample")])
     reason = f"기록 후보 페이지 {len(pool)}개 중 {len(items)}개의 본문을 읽었습니다"
     reason += " (요청한 page_ids)." if page_ids else " (관련 제목 우선, 같으면 최근 수정 순)."
     reason += " " + " ".join(notes)
@@ -274,5 +332,12 @@ def collect(token: str, focus: str = "", page_ids: list[str] | None = None,
         reason += " 일부 페이지는 길어서 앞부분만 담았습니다(truncated=true)."
     if any(it.get("error") for it in items):
         reason += " 일부 페이지는 읽지 못했습니다(error)."
+    if samples:
+        reason += (f" 샘플·예시·템플릿으로 보이는 페이지 {len(samples)}개는 "
+                   + ("skipped로 보냈습니다(skip_reason). 사용자 기록 근거로 쓰지 마세요." if not page_ids
+                      else "요청대로 읽었지만 sample로 표시했습니다. 사용자 기록 근거로 쓰기 전에 확인하세요."))
+    if conflicts:
+        reason += (" 페이지마다 " + ", ".join(c["field"] for c in conflicts)
+                   + "이(가) 다릅니다(conflicts). 어느 쪽이 현재인지 사용자에게 확인하고, 한쪽으로 단정하지 마세요.")
     return {"reason": reason, "total_allowed": len(pages), "read": len(items), "items": items, "skipped": skipped,
-            "record_page_set": bool(scoped)}
+            "record_page_set": bool(scoped), "conflicts": conflicts}

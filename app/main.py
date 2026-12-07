@@ -2311,6 +2311,8 @@ def notion_user_context(agent_token: str = Query(..., description=AGENT_TOKEN_DE
     아니면 허용된 페이지 중 에이전트가 만든 페이지(노트 등)를 빼고 관련 제목 우선(같으면 최근 수정 순)으로
     최대 8개 본문을 하위 블록·표·인라인 데이터베이스 행까지 읽어 준다.
     items의 content에 있는 내용만 '기록에서 확인됨'으로 쓰고, skipped의 페이지는 읽지 않은 것이므로 '기록 없음'의 근거로 쓰지 말 것.
+    conflicts가 있으면(페이지마다 목표 직무·전공·학년이 다름) 한쪽으로 단정하지 말고 사용자에게 지금 기준을 물을 것.
+    샘플·예시·템플릿으로 보이는 페이지는 skipped(skip_reason)로 가거나 sample로 표시되니 사용자 기록 근거로 쓰지 말 것.
     답할 때 실제로 읽은 페이지 제목을 밝힐 것. record_page_set=false이고 기록과 상관없는 페이지가 섞였으면 reason대로 기록 페이지 지정을 제안할 것."""
     from app import notion_connect as nc
     from app import notion_profile as npf

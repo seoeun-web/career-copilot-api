@@ -221,3 +221,56 @@ def test_context_survives_missing_column(calls, monkeypatch):
     monkeypatch.setattr(nc, "profile_settings", boom)
     r = c.get("/notion/context", headers={"X-API-Key": "server-key"}, params={"agent_token": tok}).json()
     assert r["status"] == "ok" and r["read"] == 3
+
+
+EXTRA_PAGES = [_page("p-a", "이력 정리", "2026-11-01T00:00:00Z"), _page("p-b", "자기소개서 초안", "2026-08-01T00:00:00Z"),
+               _page("p-tpl", "Getting Started", "2026-12-01T00:00:00Z"),
+               _page("p-smp", "포트폴리오", "2026-12-02T00:00:00Z")]
+EXTRA_BLOCKS = {
+    "p-a": [_txt("a1", "paragraph", "목표 직무: 데이터 분석가"), _txt("a2", "paragraph", "전공: 통계학과"),
+            _txt("a3", "paragraph", "학년: 3학년")],
+    "p-b": [_txt("b1", "bulleted_list_item", "희망 직무 : 서비스 기획"), _txt("b2", "paragraph", "전공: 통계학"),
+            _txt("b3", "paragraph", "학년: 4")],
+    "p-tpl": [_txt("t1", "paragraph", "목표 직무: 마케터")],
+    "p-smp": [_txt("s1", "callout", "[예시] 이 페이지는 샘플 데이터입니다"), _txt("s2", "paragraph", "전공: 경영학")],
+}
+
+
+@pytest.fixture
+def extra(calls, monkeypatch):
+    monkeypatch.setitem(globals(), "PAGES", PAGES + EXTRA_PAGES)  # calls의 가짜 노션이 읽는 이 모듈의 전역
+    monkeypatch.setitem(globals(), "BLOCKS", {**BLOCKS, **EXTRA_BLOCKS})
+    return calls
+
+
+def test_conflicts_between_pages(extra):
+    r = npf.collect("ntn_A")
+    c = {x["field"]: x["values"] for x in r["conflicts"]}
+    assert {v["value"] for v in c["목표 직무"]} == {"데이터 분석가", "서비스 기획"}  # 샘플·템플릿의 '마케터'는 빼고
+    assert {v["value"] for v in c["학년"]} == {"3학년", "4"}
+    assert "전공" not in c  # 통계학과 = 통계학
+    assert c["목표 직무"][0]["pages"] in (["이력 정리"], ["자기소개서 초안"]) and "conflicts" in r["reason"]
+
+
+def test_samples_go_to_skipped(extra):
+    r = npf.collect("ntn_A")
+    read = [i["title"] for i in r["items"]]
+    assert "Getting Started" not in read and "포트폴리오" not in read
+    why = {s["title"]: s.get("skip_reason") for s in r["skipped"]}
+    assert "제목" in why["Getting Started"] and "본문" in why["포트폴리오"]
+    assert "My Profile" in read  # '예시 자격 3급'처럼 본문에 낱말만 있으면 샘플이 아님
+
+
+def test_sample_title_ranked_last(extra, monkeypatch):
+    monkeypatch.setattr(npf, "MAX_PAGES", 5)
+    r = npf.collect("ntn_A")  # 최근 수정이 가장 늦어도 템플릿 제목은 맨 뒤라 읽지 않는다
+    assert r["skipped"][-1]["title"] == "Getting Started" and "skip_reason" not in r["skipped"][-1]
+
+
+def test_sample_requested_by_page_ids_is_flagged_not_dropped(extra):
+    r = npf.collect("ntn_A", page_ids=["p-smp"])
+    assert r["items"][0]["page_id"] == "p-smp" and r["items"][0]["sample"] and "sample로 표시" in r["reason"]
+
+
+def test_no_conflicts_field_empty(calls):
+    assert npf.collect("ntn_A")["conflicts"] == []
