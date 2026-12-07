@@ -104,3 +104,82 @@ def available(qual: dict) -> list[str]:
     """요청한 항목이 없을 때 안내용: 그 종목에 있는 항목 이름들."""
     got = SOURCES["qnet"](qual, ())
     return got["available"] if got else []
+
+
+# ---------- 등급별 응시자격 (국가기술자격) ----------
+# 응시자격은 종목이 아니라 등급별로 정해져 있다. 큐넷 '응시자격별 안내' 페이지는 본문을 따로 불러오므로
+# 그 본문 조각(crf00603s10)을 직접 읽는다. 큐넷 내부 주소라 바뀔 수 있어서, 제목·항목이 없으면 fetch_failed.
+# 주소 확인: python -m scripts.check_qnet_grades
+GRADE_FRAGMENT = "https://www.q-net.or.kr/crf006.do?id=crf00603s10&gSite=Q&gId=&gradeType={code}"
+GRADE_PAGE = "https://www.q-net.or.kr/crf006.do?id=crf00603&gSite=Q&gId=&gradeType={code}&tabIdx={tab}"
+GRADE_CODES = {"기술사": ("10", 0), "기능장": ("20", 1), "기사": ("30", 2), "산업기사": ("31", 3), "기능사": ("40", 4)}
+GRADE_SUFFIXES = ("산업기사", "기능장", "기술사", "기사", "기능사")  # 산업기사를 기사보다 먼저
+GRADE_TTL_S = 24 * 3600
+_grade_cache: dict[str, tuple[float, dict]] = {}
+
+
+def grade_of(name: str) -> str | None:
+    """이름 끝으로 등급. '기사'·'산업기사'처럼 등급 이름 그 자체도 그 등급."""
+    n = re.sub(r"\s+", "", name or "")
+    return next((g for g in GRADE_SUFFIXES if n.endswith(g)), None)
+
+
+def _divisions(fragment: str) -> list[tuple[str, str]]:
+    """<b class="headLine2">제목</b> … 다음 제목 전까지를 (제목, html)로."""
+    parts = re.split(r'<b class="headLine2">\s*(.*?)\s*</b>', fragment, flags=re.S)
+    return [(clean_text(parts[i]), parts[i + 1]) for i in range(1, len(parts) - 1, 2)]
+
+
+def _li(html_part: str) -> list[str]:
+    return [t for t in (re.sub(r"\s+", " ", clean_text(x)).strip() for x in re.findall(r"(?s)<li[^>]*>(.*?)</li>", html_part)) if t]
+
+
+def parse_grade_fragment(fragment: str, grade: str) -> dict | None:
+    """'○○ 응시자격' 구간의 항목 전체와 '기타사항'. 제목이나 항목이 없으면 None (지어내지 않음)."""
+    divs = _divisions(fragment)
+    body = next((h for t, h in divs if t == f"{grade} 응시자격"), None)
+    if body is None:
+        return None
+    items = _li(body)
+    intro = next((clean_text(p) for p in re.findall(r'(?s)<p class="txtBody1">(.*?)</p>', body)), None)
+    if not items:
+        if grade == "기능사" and "제한이 없습니다" in clean_text(body):
+            return {"intro": None, "items": ["응시자격 제한 없음"], "other_notes": []}
+        return None
+    notes = next((_li(h) for t, h in divs if t == "기타사항"), [])
+    return {"intro": intro, "items": items, "other_notes": notes}
+
+
+def _fetch_fragment(code: str) -> str | None:
+    import httpx
+    try:
+        r = httpx.get(GRADE_FRAGMENT.format(code=code), timeout=10, follow_redirects=True,
+                      headers={"User-Agent": "Mozilla/5.0 (career-copilot)"})
+    except httpx.HTTPError:
+        return None
+    return r.text if r.status_code == 200 else None
+
+
+def grade_eligibility(grade: str, name: str | None = None, fetch=None, now=None) -> dict:
+    """등급의 응시자격. 성공만 24시간 캐시, 실패는 캐시하지 않는다."""
+    import time
+    from datetime import datetime
+    code, tab = GRADE_CODES[grade]
+    page_url = GRADE_PAGE.format(code=code, tab=tab)
+    key = grade
+    hit = _grade_cache.get(key)
+    if hit and hit[0] > time.time():
+        return hit[1]
+    frag = (fetch or _fetch_fragment)(code)
+    got = None
+    if frag:
+        got = parse_grade_fragment(frag, grade)
+    stamp = (now or datetime.now(src.KST)).isoformat(timespec="seconds")
+    if not got:
+        return {"status": "fetch_failed", "grade": grade, "page_url": page_url, "source": GRADE_FRAGMENT.format(code=code),
+                "fetched_at": stamp, "official": True,
+                "reason": "큐넷 응시자격 안내에서 이 등급(종목)의 응시자격 원문을 읽지 못했습니다. 지어내지 말고 page_url을 안내할 것."}
+    out = {"status": "ok", "grade": grade, **got, "source": GRADE_FRAGMENT.format(code=code), "page_url": page_url,
+           "fetched_at": stamp, "official": True}
+    _grade_cache[key] = (time.time() + GRADE_TTL_S, out)
+    return out
