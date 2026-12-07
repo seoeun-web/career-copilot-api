@@ -14,7 +14,7 @@
   --r: 8px; --r-lg: 12px; --r-xl: 22px; --sidebar-w: 0px; --side-w: 248px; --agent-w: 420px;
 }
 body { background: var(--bg); color: var(--text); }
-*, *::before, *::after { box-shadow: none !important; animation: none !important; transition: none !important; }
+/* 2026-12-08: 모션과 부드러운 그림자는 refresh.css에서 다시 켠다 (움직임 줄이기 설정이면 모두 끔) */
 :focus-visible { outline: 2px solid var(--accent) !important; outline-offset: 2px; }
 .mono, kbd { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 h1.title { font-weight: 800; font-size: 24px; }

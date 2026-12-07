@@ -1484,9 +1484,10 @@ def _pending_result(r: dict):
 WEB = ROOT / "web"
 _PAGES = {"/": "index.html", "/privacy": "privacy.html", "/terms": "terms.html"}
 _ASSETS = {"base.css": "text/css", "style.css": "text/css", "theme.css": "text/css", "app.js": "text/javascript", "md.js": "text/javascript",
-           "agent-steps.js": "text/javascript"}
+           "agent-steps.js": "text/javascript", "motion.js": "text/javascript", "refresh.css": "text/css"}
 _VENDOR = {"marked.umd.js", "purify.min.js"}  # web/vendor/: 버전 고정 사본 (marked 18.1.2, DOMPurify 3.4.17)
 _MASCOTS = {"avatar", "greet", "thinking", "alert", "sleepy"}
+_IMAGES = {"cat", "cat-head"}  # web/img/: 고양이 마스코트 (전신, 머리)
 
 
 def _page(name: str):
@@ -1526,6 +1527,15 @@ def web_mascot(name: str):
     if name not in _MASCOTS:
         raise HTTPException(404, "없는 파일")
     return FileResponse(WEB / "mascot" / f"{name}.svg", media_type="image/svg+xml",
+                        headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/web/img/{name}.png", include_in_schema=False)
+def web_image(name: str):
+    from fastapi.responses import FileResponse
+    if name not in _IMAGES:
+        raise HTTPException(404, "없는 파일")
+    return FileResponse(WEB / "img" / f"{name}.png", media_type="image/png",
                         headers={"Cache-Control": "public, max-age=86400"})
 
 

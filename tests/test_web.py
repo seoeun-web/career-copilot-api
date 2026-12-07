@@ -51,6 +51,9 @@ def test_pages_and_assets():
     assert c.get("/web/app.js").headers["content-type"].startswith("text/javascript")
     assert c.get("/web/base.css").status_code == 200 and c.get("/web/mascot/greet.svg").headers["content-type"] == "image/svg+xml"
     assert c.get("/web/mascot/..%2F..%2F.env.svg").status_code == 404 and c.get("/web/mascot/x.svg").status_code == 404
+    assert c.get("/web/img/cat.png").headers["content-type"] == "image/png" and c.get("/web/img/cat-head.png").status_code == 200
+    assert c.get("/web/img/x.png").status_code == 404 and c.get("/web/img/..%2F..%2F.env.png").status_code == 404
+    assert c.get("/web/motion.js").status_code == 200 and c.get("/web/refresh.css").status_code == 200
     assert "notionConnect" in c.get("/").text and "onboard" in c.get("/").text  # 노션 연결은 설정, 첫 로그인 안내
     for bad in ("/web/..%2Fapp%2Fmain.py", "/web/.env", "/web/index.html.bak", "/web/main.py"):
         assert c.get(bad).status_code == 404, bad

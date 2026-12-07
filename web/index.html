@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>커리어 코파일럿</title>
+  <title>C.C</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css">
   <link rel="stylesheet" href="/web/base.css">
   <link rel="stylesheet" href="/web/style.css">
   <link rel="stylesheet" href="/web/theme.css">
-  <link rel="icon" href="/web/mascot/avatar.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/web/refresh.css">
+  <link rel="icon" href="/web/img/cat-head.png" type="image/png">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
 </head>
 <body>
@@ -47,8 +48,8 @@
 <main id="auth" class="auth-wrap" hidden>
   <div class="auth-card">
     <div class="auth-brand">
-      <img class="mascot" src="/web/mascot/greet.svg" alt="" width="72" height="58">
-      <div><h1>커리어 코파일럿</h1><p class="lede">학업 · 커리어 비서 — 시험 일정과 노트를 내 노션에 정리해 줘요</p></div>
+      <span class="auth-cat" data-copa="hero"><img class="mascot" src="/web/img/cat.png" alt="" aria-hidden="true" draggable="false" width="86" height="100"></span>
+      <div><h1>C.C</h1><p class="lede">학업 · 커리어 비서 — 시험 일정과 노트를 내 노션에 정리해 줘요</p></div>
     </div>
     <p id="auth-notice" class="auth-notice" role="status" hidden></p>
     <div class="tabs" role="tablist" aria-label="로그인 또는 회원가입">
@@ -75,7 +76,7 @@
 <div class="app" id="app" hidden>
   <aside class="side" aria-label="주 메뉴">
     <div class="side-top">
-      <button class="brand" type="button" data-nav="home" data-new-chat><span class="logo" aria-hidden="true">›_</span><span class="brand-name">커리어 코파일럿</span></button>
+      <button class="brand" type="button" data-nav="home" data-new-chat aria-label="C.C 홈"><span class="brand-name">C.C</span><span class="brand-cat" data-copa="brand"><img class="mascot" src="/web/img/cat.png" alt="" aria-hidden="true" draggable="false" width="30" height="35"></span></button>
       <button class="side-toggle" id="sideClose" type="button" aria-label="사이드바 접기" title="사이드바 접기"><svg class="i" aria-hidden="true"><use href="#i-panel"/></svg></button>
     </div>
     <button class="new-chat" type="button" data-nav="home" data-new-chat><span aria-hidden="true">+</span> 새 대화</button>
@@ -190,7 +191,7 @@
 
     <section class="view" data-view="connect" aria-labelledby="connectTitle" hidden>
       <div class="page-head"><div><div><h1 class="title" id="connectTitle">Connect</h1>
-        <p class="lede">커리어 코파일럿에 연결하는 서비스를 한곳에서 보고 관리해요. <strong id="connectSummary"></strong></p></div></div></div>
+        <p class="lede">C.C에 연결하는 서비스를 한곳에서 보고 관리해요. <strong id="connectSummary"></strong></p></div></div></div>
       <div class="section" id="notionSection">
         <div class="section-head"><h2 class="section-title">노션 <span class="home-sub">일정·노트를 정리해 둘 곳</span></h2></div>
         <div class="settings-list">
@@ -268,14 +269,15 @@
 <!-- 에이전트: 홈에서는 화면 전체, 다른 페이지에서는 오른쪽 패널 ([크게 보기]로 화면 전체) -->
 <aside class="chat-panel" id="chatPanel" aria-label="커리어 에이전트" hidden>
   <div class="chat-head">
-    <h2>커리어 에이전트</h2>
+    <span class="head-cat" data-copa="head"><img class="mascot" src="/web/img/cat-head.png" alt="" aria-hidden="true" draggable="false" width="28" height="28"></span>
+    <h2>C.C 에이전트</h2>
     <button id="wideChatBtn" class="btn sm ghost" type="button" aria-pressed="false">⤢ 크게 보기</button>
     <button id="newChatBtn" class="btn sm ghost" type="button">새 대화</button>
     <button id="closeChatBtn" class="key-btn" type="button" aria-label="에이전트 닫기 (Esc)">esc</button>
   </div>
   <div id="chatScroll">
     <div class="welcome">
-      <div class="avatar" aria-hidden="true"><img class="mascot" src="/web/mascot/greet.svg" alt="" width="64" height="62"></div>
+      <div class="avatar" aria-hidden="true" data-copa="hero"><img class="mascot" src="/web/img/cat.png" alt="" aria-hidden="true" draggable="false" width="120" height="140"></div>
       <p class="hello" id="todayLabel">안녕하세요</p>
       <h2>무엇을 도와드릴까요?</h2>
       <p class="sub">시험 일정, 훈련과정, 노트 정리를 물어보세요.</p>
@@ -296,7 +298,7 @@
 <!-- 처음 로그인했을 때 한 번만: 노션 연결 안내 -->
 <div class="modal-scrim" id="onboard" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="onboardTitle">
-    <img class="mascot" src="/web/mascot/greet.svg" alt="" aria-hidden="true" width="80" height="64">
+    <img class="mascot" src="/web/img/cat.png" alt="" aria-hidden="true" draggable="false" width="76" height="88">
     <h2 id="onboardTitle">반가워요! 먼저 노션을 연결할까요?</h2>
     <ol>
       <li>버튼을 누르면 노션 화면이 열려요.</li>
@@ -315,6 +317,7 @@
 <script src="/web/vendor/purify.min.js"></script>
 <script src="/web/vendor/marked.umd.js"></script>
 <script src="/web/md.js"></script>
+<script src="/web/motion.js"></script>
 <script src="/web/agent-steps.js"></script>
 <script src="/web/app.js"></script>
 </body>
