@@ -34,8 +34,14 @@ def _cached(key: str, fn):
     return val
 
 
+NCS_ABBR = {"소프트웨어": "sw", "하드웨어": "hw", "네트워크": "nw"}  # NCS 직무명은 줄임말(응용SW엔지니어링)로 적는다
+
+
 def _norm(s: str) -> str:
-    return re.sub(r"[\s·・ㆍ,()\-]", "", s or "").lower()
+    s = re.sub(r"[\s·・ㆍ,()\-]", "", s or "").lower()
+    for full, ab in NCS_ABBR.items():
+        s = s.replace(full, ab)
+    return s
 
 
 def classification() -> list[dict]:
