@@ -197,7 +197,7 @@ class ExamResponse(BaseModel):
     base_date: str | None = Field(None, description="기준일 (YYYY-MM-DD). 상태·다음 회차는 이 날짜 기준")
     ended_rounds: list[RoundSummary] = Field([], description="기준일에 이미 끝난 회차, 최근 순")
     next_round: RoundSummary | None = Field(None, description="기준일 이후 가장 가까운 회차")
-    held_rounds: list[int] | None = Field(None, description="status=not_held일 때 그 종목이 시행하는 회차")
+    held_rounds: list[int] | None = Field(None, description="시행계획 공고 종목별 시행회 표로 확인한 그 종목의 시행 회차. 표에서 못 찾으면 null")
     notice_board_url: str | None = Field(None, description=(
         "큐넷이 주관하는 국가전문자격(청소년지도사·청소년상담사 등)이면 그 자격의 큐넷 공지사항 목록 주소. "
         "제도 변경·시행계획 공고를 찾을 때 fetch_page로 열면 notices(공지 목록)가 오고, 관련 공지의 url을 다시 열면 본문이 온다. "
@@ -703,8 +703,22 @@ def _exam_schedule(name: str, year: int | None, base_date: date | None = None, r
         if not resp.items and resp.status != "not_held":
             resp.status, resp.reason = "no_result", resp.reason + f" 그중 {phase} 일정은 없습니다."
     resp.base_date = today.isoformat()
+    if resp.held_rounds is None:
+        resp.held_rounds = _held(resp, today)
     _summarize(resp)
     return resp
+
+
+def _held(resp: ExamResponse, today: date) -> list[int] | None:
+    """시행계획 공고 '종목별 시행회' 표에서 찾은 그 종목의 시행 회차 (종목이 하나일 때만, 못 찾으면 None)."""
+    names = {i.qualification for i in resp.items} or set(resp.query.get("matched") or [])
+    if len(names) != 1:
+        return None
+    for y in (today.year + 1, today.year, today.year - 1):
+        held = ((tech_plan(y) or {}).get("held") or {}).get(next(iter(names)))
+        if held is not None:
+            return held
+    return None
 
 
 def _upcoming(items) -> list:
