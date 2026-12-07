@@ -456,6 +456,61 @@ def ncs_info(
     return _ncs_info(name, duty_cd, with_elements)
 
 
+class JobCandidate(BaseModel):
+    name: str
+    similarity: float = Field(description="검색어와 이름의 유사도 0~1")
+    summary: str | None = None
+    job_seq: str | int | None = Field(None, description="커리어넷 직업사전 번호")
+
+
+class JobSearchResponse(BaseModel):
+    status: str = Field(description="ok | no_match(관련 있는 직업 없음: next_action대로 NCS·웹 검색) | api_error | invalid_input")
+    query: dict
+    jobs: list[JobCandidate] = []
+    dropped: list[str] = Field([], description="검색은 됐지만 검색어와 관련이 낮아 뺀 직업명 (사용자에게 제시하지 말 것)")
+    reason: str | None = None
+    source: str | None = None
+    fetched_at: str
+    next_action: str | None = None
+
+
+@app.get(
+    "/job/search",
+    response_model=JobSearchResponse,
+    response_model_exclude_none=True,
+    operation_id="searchJobs",
+    summary="직업 검색 (커리어넷 직업사전, 줄임말 정리·관련 없는 후보 제외)",
+    description=(
+        "직업명으로 직업사전을 찾는다. SW·HW 같은 줄임말을 풀어 검색하고, 검색어와 관련이 낮은 직업은 jobs에서 뺀다. "
+        "status=no_match면 엉뚱한 직업을 제시하지 말고 next_action을 따를 것. "
+        "'○○ 직무에 필요한 역량'처럼 NCS 직무명이면 getNcsInfo를 먼저 쓸 것."
+    ),
+    dependencies=[Depends(require_key)],
+)
+def job_search(q: str = Query(..., description="직업명 또는 직무명. 예: 소프트웨어 개발자, 응용SW엔지니어링")):
+    return _job_search(q)
+
+
+def _job_search(q: str, fetch=None) -> JobSearchResponse:
+    from app import jobsearch as J
+    now = datetime.now(src.KST).isoformat(timespec="seconds")
+    query = {"q": q, "searched": J.search_terms(q)}
+    if not q.strip():
+        return JobSearchResponse(status="invalid_input", query=query, fetched_at=now, reason="q가 비어 있습니다.")
+    fallback = (f"getNcsInfo(name='{q.strip()}')로 NCS 직무를 먼저 찾고, 없으면 naver_search(kind=web)로 '{J.expand(q)} 직무 역량'을 검색할 것. "
+                "검색되지 않은 직업명을 지어내거나 관련 낮은 직업을 대신 제시하지 말 것.")
+    try:
+        keep, drop = J.search(q, fetch)
+    except src.ApiError as e:
+        return JobSearchResponse(status="api_error", query=query, fetched_at=now, reason=f"커리어넷 API {e.korean()}", next_action=fallback)
+    names = [d["name"] for d in drop][:20]
+    if not keep:
+        return JobSearchResponse(status="no_match", query=query, fetched_at=now, dropped=names, source=J.SOURCE, next_action=fallback,
+                                 reason=f"'{q}'과 관련 있는 직업을 직업사전에서 찾지 못했습니다" + (f" (관련 낮아 뺀 후보 {len(drop)}개)" if drop else "") + ".")
+    return JobSearchResponse(status="ok", query=query, fetched_at=now, jobs=[JobCandidate(**k) for k in keep[:10]], dropped=names,
+                             source=J.SOURCE, reason=f"관련 직업 {len(keep)}개 (유사도 {J.MIN_SIMILARITY} 이상).")
+
+
 def _ncs_info(name: str, duty_cd: str = "", with_elements: bool = False) -> NcsResponse:
     from app import ncs as N
     now = datetime.now(src.KST).isoformat(timespec="seconds")
