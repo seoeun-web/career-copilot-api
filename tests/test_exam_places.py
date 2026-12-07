@@ -83,3 +83,18 @@ def test_separate_schema_only_has_places(c):
     s = c.get("/openapi-places.json").json()
     assert list(s["paths"]) == ["/exam/places"] and s["paths"]["/exam/places"]["get"]["operationId"] == "findExamPlaces"
     assert "/exam/places" not in c.get("/openapi.json").json()["paths"]
+
+
+@pytest.mark.parametrize("room,building", [
+    ("서울상공회의소(남대문) 제1시험장(B1)", "서울상공회의소(남대문)"),
+    ("부산상공회의소(범천동) A 시험장", "부산상공회의소(범천동)"),
+    ("부천상공회의소(신중동역 소재) 상설시험장(1시험장)", "부천상공회의소(신중동역 소재) 상설시험장(1시험장)"),
+    ("광명상공회의소", "광명상공회의소"),
+])
+def test_building_name_not_cut(room, building):
+    assert KP._building([room]) == building
+
+
+def test_map_url_is_encoded(c):
+    url = get(c, near="서강대", exam="컴활")["places"][0]["map_url"]
+    assert url.startswith("https://map.kakao.com/link/map/%EC") and "(" not in url
