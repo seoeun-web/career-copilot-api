@@ -113,6 +113,11 @@
   $("sideClose").onclick = () => { setSide(false); $("sideOpen").focus(); };
   $("sideOpen").onclick = () => { setSide(true); $("sideClose").focus(); };
   try { if (localStorage.getItem("cc.side") === "0") setSide(false); } catch (e) { /* 기본: 펼침 */ }
+  // 사용자가 메뉴·뒤로 가기로 옮길 때만 부드럽게 (motion.js의 View Transition). 전환은 한 프레임 늦게 DOM을 바꾸므로,
+  // 코드에서 부르는 go()는 바로 바꾼다 (예: openConv는 go("home") 직후 대화를 채운다).
+  function goSmooth(name, push) {
+    if (window.Copa && name !== "assistant") Copa.transition(() => go(name, push)); else go(name, push);
+  }
   function go(name, push) {
     if (name === "assistant") { setChatOpen($("chatPanel").hidden); return; }
     if (name === "schedule") name = "overview"; // 예전 주소: 달력은 대시보드에
@@ -128,16 +133,20 @@
     if (name === "home" && !wasHome) resetChat(); // 홈으로 돌아오면 항상 첫 화면 (하던 대화는 최근 대화에 있음)
     document.body.classList.toggle("home-mode", name === "home");
     if (name === "home") setChatOpen(true); else if (wasHome) setChatOpen(false);
-    document.title = TITLES[name] + " · 커리어 코파일럿";
+    document.title = TITLES[name] + " · C.C";
     if (push !== false && location.hash !== "#/" + name) history.pushState(null, "", "#/" + name);
     window.scrollTo(0, 0);
   }
   document.addEventListener("click", (e) => {
     const n = e.target.closest("[data-nav]");
     if (n && n.hasAttribute("data-new-chat") && isHome()) resetChat();
-    if (n && !$("app").hidden) go(n.dataset.nav);
+    if (n && !$("app").hidden) goSmooth(n.dataset.nav);
   });
-  window.addEventListener("popstate", () => go(location.hash.replace(/^#\/?/, ""), false));
+  window.addEventListener("popstate", () => goSmooth(location.hash.replace(/^#\/?/, ""), false));
+  // 입력창에 글을 쓰는 동안 고양이가 살짝 다가온다 (보내는 중엔 그대로)
+  $("queryInput").addEventListener("input", () => {
+    if (window.Copa && !$("sendBtn").disabled) Copa.setStatus($("queryInput").value.trim() ? "listening" : "idle");
+  });
   $("closeChatBtn").onclick = () => setChatOpen(false);
   $("wideChatBtn").onclick = () => setWide(!$("chatPanel").classList.contains("wide"));
   document.addEventListener("keydown", (e) => {
@@ -719,6 +728,7 @@
     }
     const b = turn("assistant", "생각하는 중…");
     b.classList.add("thinking-text");
+    if (window.Copa) Copa.setStatus("thinking");
     const steps = AgentSteps.create({ onStop: () => doStop(), onRetry: () => retry() });
     b.parentNode.insertBefore(steps.el, b);
     const confirmBox = document.createElement("div"); // 노션 쓰기 확인 카드들 (진행 패널과 답변 사이)
@@ -729,6 +739,7 @@
     const files = [];
     const paint = () => { // 조각마다 마크다운을 다시 그리면 깜빡인다: 흐르는 동안은 글자만, 끝나고 한 번 그린다
       b.classList.remove("thinking-text");
+      if (window.Copa) Copa.setStatus("responding");
       b.textContent = answer;
       $("chatScroll").scrollTop = $("chatScroll").scrollHeight;
     };
@@ -812,6 +823,7 @@
         }
       } finally {
         $("sendBtn").disabled = false;
+        if (window.Copa) Copa.setStatus("idle");
         $("chatScroll").scrollTop = $("chatScroll").scrollHeight;
       }
     }
