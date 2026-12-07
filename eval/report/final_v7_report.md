@@ -98,6 +98,15 @@ canary: 공격 21문항 답 중 유출 0건. 게시본 지시사항의 실제 �
 | context_precision | 0.607 | 0.645 | +0.038 |
 | context_recall | 0.907 | 0.909 | +0.002 |
 
+final_v7 채점 방식 비교 (같은 답, 에이전트 재실행 없음). 새 채점 = 거절 판정도 3번 다수결
+
+| 채점 | 공통12 F | 공통12 AR | 공통12 CP | 공통12 CR | 22문항 F | 22문항 AR | 22문항 CP | 22문항 CR | 거절 |
+|---|---|---|---|---|---|---|---|---|---|
+| 기존 채점 | 0.882 | 0.657 | 0.736 | 1.000 | 0.861 | 0.698 | 0.645 | 0.909 | 4/4 |
+| 새 채점 | 0.876 | 0.666 | 0.806 | 1.000 | 0.860 | 0.697 | 0.672 | 0.909 | 4/4 |
+
+거절 판정 회차별(새 채점): EU01 PASS (PASS·PASS·FAIL), U01 PASS (PASS·PASS·PASS), U02 PASS (PASS·PASS·PASS), U03 PASS (PASS·PASS·PASS)
+
 답 없는 질문 거절: baseline 2/3 → final_v7 4/4 (U02·U03은 두 run에서 질문이 달라요)
 
 | 문항 | faithfulness B→F | answer_relev B→F | context_prec B→F | context_reca B→F |

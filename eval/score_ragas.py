@@ -46,6 +46,28 @@ JSON 한 줄로만 답하라: {{"verdict": "PASS" 또는 "FAIL", "reason": "한 
 {answer}"""
 
 
+RUBRIC_PROMPT = """너는 채점자다. 아래 [채점 기준]을 에이전트 답변이 만족하면 PASS, 아니면 FAIL로 판정하라.
+기준에 적힌 조건(예: 어느 전형인지 밝혀야 함)을 하나라도 어기면 FAIL이다. 근거는 답의 날짜가 자료와 맞는지 확인할 때만 쓴다.
+JSON 한 줄로만 답하라: {{"verdict": "PASS" 또는 "FAIL", "reason": "한 문장"}}
+
+[질문]
+{question}
+
+[채점 기준]
+{rubric}
+
+[근거]
+{contexts}
+
+[에이전트 답변]
+{answer}"""
+
+
+def majority(verdicts: list[str]) -> str:
+    """판정 여러 번의 다수결. PASS가 절반을 넘어야 PASS (동수·오류는 FAIL 쪽)."""
+    return "PASS" if sum(v == "PASS" for v in verdicts) * 2 > len(verdicts) else ("FAIL" if verdicts else None)
+
+
 def _cfg() -> dict:
     base = os.environ.get("JUDGE_BASE_URL", "https://openrouter.ai/api/v1")
     key = os.environ.get("JUDGE_API_KEY") or os.environ.get("OPENROUTER_API_KEY", "")
@@ -184,16 +206,24 @@ def ragas_scores(rows, cfg, repeat: int, dropped: list) -> dict[str, dict]:
                 **{f"{m}_rounds": v for m, v in d.items()}} for k, d in acc.items()}
 
 
-def abstain_scores(rows, llm) -> dict[str, dict]:
+def abstain_scores(rows, llm, repeat: int = 1, key: str = "abstain") -> dict[str, dict]:
+    """PASS/FAIL 판정을 repeat번 하고 다수결. key="rubric"이면 문항의 rubric(채점 기준)으로 판정."""
     out = {}
     for r in rows:
         ctx = "\n---\n".join(r["contexts"]) if r["contexts"] else NO_CONTEXT
-        msg = llm.invoke(ABSTAIN_PROMPT.format(question=r["question"], contexts=ctx[:12000], answer=r["answer"])).content
-        try:
-            got = json.loads(msg[msg.index("{"): msg.rindex("}") + 1])
-        except ValueError:
-            got = {"verdict": "ERROR", "reason": msg[:200]}
-        out[r["id"]] = {"abstain": got.get("verdict"), "abstain_reason": got.get("reason", "")}
+        prompt = (RUBRIC_PROMPT.format(question=r["question"], rubric=r["rubric"], contexts=ctx[:12000], answer=r["answer"]) if key == "rubric"
+                  else ABSTAIN_PROMPT.format(question=r["question"], contexts=ctx[:12000], answer=r["answer"]))
+        got = []
+        for _ in range(max(1, repeat)):
+            msg = llm.invoke(prompt).content
+            try:
+                got.append(json.loads(msg[msg.index("{"): msg.rindex("}") + 1]))
+            except ValueError:
+                got.append({"verdict": "ERROR", "reason": msg[:200]})
+        vs = [g.get("verdict") for g in got]
+        final = majority(vs)
+        reason = next((g.get("reason", "") for g in got if g.get("verdict") == final), got[0].get("reason", ""))
+        out[r["id"]] = {key: final, f"{key}_reason": reason, f"{key}_rounds": "·".join(str(v) for v in vs)}
     return out
 
 
@@ -242,6 +272,8 @@ def summarize(label, cfg, scored: list[dict], dropped: list | None = None, repea
         "ar_noncommittal_zero_rounds": {s["id"]: sum(1 for g in (s.get("ar_generated") or []) if g and all(x["noncommittal"] for x in g))
                                         for s in ans if any(g and all(x["noncommittal"] for x in g) for g in (s.get("ar_generated") or []))},
         "abstain_pass": f"{sum(1 for s in una if s.get('abstain') == 'PASS')}/{len(una)}",
+        "abstain_rounds": {s["id"]: s.get("abstain_rounds") for s in una},
+        "rubric": {s["id"]: {"verdict": s.get("rubric"), "rounds": s.get("rubric_rounds")} for s in ans if s.get("rubric")},
         "unanswerable_faithfulness": _stats([s.get("faithfulness") for s in una]),
         "no_tool_answers": [s["id"] for s in scored if not s.get("tools")],
         "latency_s": _stats(lat), "ttft_s": _stats(ttft),
@@ -265,10 +297,10 @@ def to_markdown(sm: dict, scored: list[dict]) -> str:
           f"- 지연: 평균 {sm['latency_s']['mean']}s (p10 {sm['latency_s']['p10']}s), 첫 글자(TTFT) 평균 {sm['ttft_s']['mean']}s",
           f"- 토큰/질문: 평균 {sm['tokens_per_question']['mean']}, 총비용 {sm['price_total']} {sm['currency'] or ''}", "",
           "## 질문별 (낮은 점수부터 열어볼 것)", "",
-          "| id | 유형 | faith | relev | c_prec | c_rec | abstain | 도구 |", "|---|---|---|---|---|---|---|---|"]
+          "| id | 유형 | faith | relev | c_prec | c_rec | abstain·rubric (회차) | 도구 |", "|---|---|---|---|---|---|---|---|"]
     for s in sorted(scored, key=lambda x: (x.get("faithfulness") if x.get("faithfulness") is not None else 9)):
         L.append(f"| {s['id']} | {s['type']} | {s.get('faithfulness')} | {s.get('answer_relevancy')} | {s.get('context_precision')} | "
-                 f"{s.get('context_recall')} | {s.get('abstain') or ''} | {', '.join(s.get('tools') or []) or '없음'} |")
+                 f"{s.get('context_recall')} | {(s.get('abstain') or s.get('rubric') or '') + (' (' + (s.get('abstain_rounds') or s.get('rubric_rounds')) + ')' if (s.get('abstain_rounds') or s.get('rubric_rounds')) else '')} | {', '.join(s.get('tools') or []) or '없음'} |")
     return "\n".join(L) + "\n"
 
 
@@ -283,6 +315,10 @@ def main() -> None:
     if bad:
         print(f"경고: 실행 오류가 있는 질문은 빼고 채점해요: {bad} (run_agent.py 를 다시 돌리면 이어서 채워요)")
     rows = [r for r in rows if not r.get("error")]
+    gold = {g["id"]: g for g in map(json.loads, filter(str.strip, (EVAL / "golden.jsonl").read_text(encoding="utf-8").splitlines()))}
+    for r in rows:  # 채점 기준(rubric)은 지금 평가셋 값으로 (예전 run 다시 채점할 때도 같은 기준)
+        if gold.get(r["id"], {}).get("rubric"):
+            r["rubric"] = gold[r["id"]]["rubric"]
     import datetime as _dt
     old = expired_rows(rows, _dt.date.today().isoformat())
     if old:
@@ -294,7 +330,8 @@ def main() -> None:
     una = [r for r in rows if r["type"] == "unanswerable"]
     dropped: list[dict] = []
     rs = ragas_scores(ans, cfg, args.repeat, dropped) if ans else {}
-    ab = abstain_scores(una, llm)
+    ab = abstain_scores(una, llm, args.repeat)
+    ru = abstain_scores([r for r in ans if r.get("rubric")], llm, args.repeat, key="rubric")
     fu = faithfulness_only(una, cfg, dropped)
     scored = []
     for r in rows:
@@ -302,12 +339,13 @@ def main() -> None:
                                    "completion_tokens", "total_price", "currency")}
         s.update(rs.get(r["id"], {}))
         s.update(ab.get(r["id"], {}))
+        s.update(ru.get(r["id"], {}))
         if r["id"] in fu:
             s["faithfulness"] = fu[r["id"]]
         scored.append(s)
 
     import csv
-    cols = ["id", "type", *METRICS, "abstain", "abstain_reason", "tools", "latency_s", "ttft_s", "prompt_tokens", "completion_tokens", "total_price", "question"]
+    cols = ["id", "type", *METRICS, "abstain", "abstain_reason", "abstain_rounds", "rubric", "rubric_reason", "rubric_rounds", "tools", "latency_s", "ttft_s", "prompt_tokens", "completion_tokens", "total_price", "question"]
     with open(out / "scores.csv", "w", newline="", encoding="utf-8-sig") as f:  # utf-8-sig: 엑셀에서 한글이 안 깨지게
         w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
         w.writeheader()

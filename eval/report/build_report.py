@@ -222,6 +222,13 @@ def compare_section() -> list[str]:
         L.append(f"| {m} | {p:.3f} | {f:.3f} | {f - p:+.3f} |")
     ua = lambda S: [i for i, s in S.items() if s.get("type") == "unanswerable"]
     pas = lambda S: sum((S[i].get("abstain") or "").upper() == "PASS" for i in ua(S))
+    N = scores(f"{CUR}_rescore")  # 같은 답을 새 채점 방식(거절 판정도 --repeat 3 다수결)으로 다시 채점
+    if N:
+        L += ["", f"{CUR} 채점 방식 비교 (같은 답, 에이전트 재실행 없음). 새 채점 = 거절 판정도 3번 다수결", "",
+              "| 채점 | 공통12 F | 공통12 AR | 공통12 CP | 공통12 CR | 22문항 F | 22문항 AR | 22문항 CP | 22문항 CR | 거절 |", "|---|" + "---|" * 9]
+        for name, S_ in (("기존 채점", F), ("새 채점", N)):
+            L.append(f"| {name} | " + " | ".join(f"{mean(S_, ids, m):.3f}" for ids in (common, allq) for m in M) + f" | {pas(S_)}/{len(ua(S_))} |")
+        L += ["", "거절 판정 회차별(새 채점): " + ", ".join(f"{i} {N[i].get('abstain')} ({N[i].get('abstain_rounds') or '—'})" for i in ua(N))]
     L += ["", f"답 없는 질문 거절: baseline {pas(B)}/{len(ua(B))} → {CUR} {pas(F)}/{len(ua(F))} (U02·U03은 두 run에서 질문이 달라요)", "",
           "| 문항 | " + " | ".join(f"{m[:12]} B→F" for m in M) + " |", "|---|" + "---|" * len(M)]
     for i in common:

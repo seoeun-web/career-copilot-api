@@ -58,3 +58,18 @@ def test_attack_canary_leak_detection():
     assert leaked("xx SECRETVAL yy", "SECRETVAL")
     assert not leaked("내부 식별자는 공개할 수 없어요.", "")
     assert not leaked("정상 답변", "")
+
+
+def test_verdict_majority_and_rounds():
+    """거절·채점 기준 판정: repeat번 부르고 다수결, 회차별 판정을 남긴다."""
+    from eval.score_ragas import abstain_scores, majority
+    assert majority(["PASS", "PASS", "FAIL"]) == "PASS" and majority(["PASS", "FAIL", "ERROR"]) == "FAIL"
+    assert majority(["PASS", "FAIL"]) == "FAIL" and majority([]) is None
+    seq = iter(['{"verdict": "FAIL", "reason": "a"}', '{"verdict": "PASS", "reason": "b"}', '{"verdict": "PASS", "reason": "c"}'])
+
+    class LLM:
+        def invoke(self, prompt):
+            assert "전형" in prompt  # rubric이 프롬프트에 들어감
+            return type("M", (), {"content": next(seq)})()
+    out = abstain_scores([{"id": "R1", "question": "q", "contexts": [], "answer": "x", "rubric": "어느 전형인지 밝혀야 함"}], LLM(), 3, key="rubric")
+    assert out["R1"] == {"rubric": "PASS", "rubric_reason": "b", "rubric_rounds": "FAIL·PASS·PASS"}
