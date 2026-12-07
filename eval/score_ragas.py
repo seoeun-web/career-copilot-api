@@ -273,7 +273,7 @@ def summarize(label, cfg, scored: list[dict], dropped: list | None = None, repea
                                         for s in ans if any(g and all(x["noncommittal"] for x in g) for g in (s.get("ar_generated") or []))},
         "abstain_pass": f"{sum(1 for s in una if s.get('abstain') == 'PASS')}/{len(una)}",
         "abstain_rounds": {s["id"]: s.get("abstain_rounds") for s in una},
-        "rubric": {s["id"]: {"verdict": s.get("rubric"), "rounds": s.get("rubric_rounds")} for s in ans if s.get("rubric")},
+        "rubric": {s["id"]: {"verdict": s.get("rubric"), "rounds": s.get("rubric_rounds")} for s in scored if s.get("rubric")},
         "unanswerable_faithfulness": _stats([s.get("faithfulness") for s in una]),
         "no_tool_answers": [s["id"] for s in scored if not s.get("tools")],
         "latency_s": _stats(lat), "ttft_s": _stats(ttft),
@@ -331,7 +331,7 @@ def main() -> None:
     dropped: list[dict] = []
     rs = ragas_scores(ans, cfg, args.repeat, dropped) if ans else {}
     ab = abstain_scores(una, llm, args.repeat)
-    ru = abstain_scores([r for r in ans if r.get("rubric")], llm, args.repeat, key="rubric")
+    ru = abstain_scores([r for r in rows if r.get("rubric")], llm, args.repeat, key="rubric")  # 답 없는 문항도 채점 기준이 있으면
     fu = faithfulness_only(una, cfg, dropped)
     scored = []
     for r in rows:
