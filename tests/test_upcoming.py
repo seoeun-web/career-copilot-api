@@ -82,11 +82,13 @@ def test_no_upcoming_shows_latest_past_round_with_reason(at, monkeypatch):
     monkeypatch.setattr(src, "tech_rows", lambda y, jm, gb="T": TECH_2026 if y == 2026 else [])
     monkeypatch.setattr(main, "tech_plan", lambda y: None)  # 시행계획 공고도 없는 상황
     d = get(at(2026, 12, 20), name="정보처리기사")
-    assert d["status"] == "ok" and {(i["year"], i["round"]) for i in d["items"]} == {(2026, 3)}  # 가장 최근 지난 회차만
-    assert "가장 최근 지난 회차" in d["reason"]
+    # 가장 최근 지난 회차(2026 3회) + 공식 일정이 없어 2026년 기준 2027년 추정
+    assert d["status"] == "estimated" and {(i["year"], i["round"]) for i in d["items"] if i["basis"] == "공식"} == {(2026, 3)}
+    assert {(i["year"], i["round"]) for i in d["items"] if i["basis"] == "추정"} == {(2027, 1), (2027, 2), (2027, 3)}
+    assert "가장 최근 지난 회차" in d["reason"] and d["next_round"] == {"year": 2027, "round": 1, "basis": "추정"}
     # 1월이라 올해 회차가 하나도 없으면 작년까지 본다
     d = get(at(2027, 1, 5), name="정보처리기사")
-    assert {(i["year"], i["round"]) for i in d["items"]} == {(2026, 3)}
+    assert {(i["year"], i["round"]) for i in d["items"] if i["basis"] == "공식"} == {(2026, 3)}
 
 
 def test_year_param_description_for_agent(at):
@@ -115,7 +117,8 @@ def test_next_year_missing_is_stated(at, monkeypatch):
     monkeypatch.setattr(src, "tech_rows", lambda y, jm, gb="T": TECH_2026 if y == 2026 else [])
     monkeypatch.setattr(main, "tech_plan", lambda y: None)
     d = get(at(2026, 12, 7), name="정보처리기사", year=2026)
-    assert d["status"] == "ok" and d["query"]["next_year"] == {"year": 2027, "status": "not_available"}
+    assert d["status"] == "estimated" and d["query"]["next_year"] == {"year": 2027, "status": "not_available"}
+    assert d["query"]["estimated_from"] == 2026
     assert "2027년 일정은 아직 공공데이터·공고 데이터에 없습니다" in d["reason"]
 
 

@@ -39,7 +39,7 @@ def client(monkeypatch):
 
 
 def _fake(matched, status="ok"):
-    return lambda name, year: ExamResponse(status=status, reason="x", query={"name": name, "matched": matched}, fetched_at="t")
+    return lambda name, year, *a: ExamResponse(status=status, reason="x", query={"name": name, "matched": matched}, fetched_at="t")
 
 
 def test_endpoint_adds_field_even_without_schedule(client, monkeypatch):

@@ -9,7 +9,7 @@ import re
 import secrets
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Security
@@ -56,6 +56,9 @@ SOURCES = {  # source_type → (출처 이름, 공식 사이트, 등급)
     "kuksiwon": ("한국보건의료인국가시험원 시험일정 정보 (공공데이터포털)", "https://www.kuksiwon.or.kr", 2),
     "tech_plan": ("한국산업인력공단 국가기술자격검정 시행계획 공고 (큐넷 공지)", "https://www.q-net.or.kr", 1),
 }
+
+
+QNET_JM_PAGE = "https://www.q-net.or.kr/crf005.do?id=crf00503&jmCd={jm}"  # 큐넷 종목별 상세(시험일정)
 
 
 def tech_plan(year: int) -> dict | None:
@@ -170,10 +173,20 @@ class ExamItem(BaseModel):
     fee: int | None = Field(None, description="응시수수료 (원). 공고문 출처에만 있고 없으면 null (그때는 next_action대로 웹 검색)")
     fee_raw: str | None = Field(None, description="응시수수료 원문 표기")
     notices: Notices | None = Field(None, description="시험 주의사항·별첨·문의처. 공고문 출처에만 있음. include_details=true일 때만 포함")
+    basis: str | None = Field(None, description="근거: 공식 | 부분 확인(공고 날짜, 종목 회차는 최근 연도 기준) | 추정(작년 일정 기준 예상)")
+    based_on_year: int | None = Field(None, description="basis=추정일 때 날짜를 가져온 연도")
+    source_url: str | None = Field(None, description="이 항목의 출처 링크")
+
+
+class RoundSummary(BaseModel):
+    year: int | None = None
+    round: int | None = None
+    basis: str | None = None
 
 
 class ExamResponse(BaseModel):
-    status: str = Field(description="ok | no_result | api_error | invalid_input")
+    status: str = Field(description="ok | estimated(공식 일정 전, 작년 기준 예상) | partially_confirmed(공고 날짜, 종목 회차는 최근 연도 기준) | "
+                        "not_held(지정 회차 미시행, held_rounds 참고) | no_result | api_error | invalid_input")
     reason: str = Field(description="무엇을 어떤 조건으로 찾았는지, 실패했다면 왜인지 (한국어)")
     query: dict[str, Any] = Field(description="실제 적용된 조건")
     source: str | None = Field(None, description="데이터 출처 이름")
@@ -181,6 +194,10 @@ class ExamResponse(BaseModel):
     official_url: str | None = Field(None, description="사용자가 직접 확인할 수 있는 공식 사이트")
     fetched_at: str = Field(description="조회 시각 (Asia/Seoul, ISO 8601)")
     items: list[ExamItem] = []
+    base_date: str | None = Field(None, description="기준일 (YYYY-MM-DD). 상태·다음 회차는 이 날짜 기준")
+    ended_rounds: list[RoundSummary] = Field([], description="기준일에 이미 끝난 회차, 최근 순")
+    next_round: RoundSummary | None = Field(None, description="기준일 이후 가장 가까운 회차")
+    held_rounds: list[int] | None = Field(None, description="status=not_held일 때 그 종목이 시행하는 회차")
     notice_board_url: str | None = Field(None, description=(
         "큐넷이 주관하는 국가전문자격(청소년지도사·청소년상담사 등)이면 그 자격의 큐넷 공지사항 목록 주소. "
         "제도 변경·시행계획 공고를 찾을 때 fetch_page로 열면 notices(공지 목록)가 오고, 관련 공지의 url을 다시 열면 본문이 온다. "
@@ -306,13 +323,17 @@ def exam_schedule(
         f"시행 연도 (YYYY, 2000~올해+2). 연도를 모르면 비워 두면 다가오는 일정이 나옴 (오늘부터 {UPCOMING_MONTHS}개월 안의 접수 예정·접수 중·"
         "시험 예정 회차를 연도와 상관없이, 없으면 가장 최근 지난 회차). 넣으면 그 연도 일정만. "
         "회차(80회 등)는 year에 넣지 말고 name에 '80회'로 붙일 것.")),
+    round: int | None = Query(None, ge=1, description="회차 번호. 연도 없이 주면 기준일 이후 가장 가까운 그 회차. 종목이 그 회차를 시행하지 않으면 status=not_held + held_rounds"),
+    round_scope: Literal["only", "from", "previous"] = Query("only", description="only=그 회차만, from=그 회차부터 그해 끝까지, previous=가장 최근에 끝난 그 회차"),
+    phase: Literal["필기", "실기"] | None = Query(None, description="필기 또는 실기만. 비우면 둘 다"),
+    base_date: date | None = Query(None, description="기준일 YYYY-MM-DD (기본 오늘, 한국 시간). year보다 우선해 상태·다음 회차를 이 날짜로 계산"),
     ask_cost: bool = Query(False, description="사용자가 응시료·비용을 물었을 때만 true. true면 빠진 비용을 웹 검색하라는 next_action이 붙는다"),
     include_details: bool = Query(False, description="시험 당일 주의사항, 문의처를 물을 때 true. "
                                   "true면 각 항목에 notices(주의사항·별첨·문의처)를 넣는다. fee(응시수수료)·fee_raw는 항상 들어 있다."),
 ):
-    resp = _exam_schedule(name, year)
+    resp = _exam_schedule(name, year, base_date, round, round_scope, phase)
     resp.notice_board_url = notice_board_url(resp.query.get("matched") or [])
-    if resp.status == "ok" and ask_cost:  # 비용을 물었을 때만: 빠진 응시료와 그 밖의 필수 비용은 웹 검색으로 (일정 질문엔 검색 반복을 쓰지 않음)
+    if resp.items and ask_cost:  # 비용을 물었을 때만: 빠진 응시료와 그 밖의 필수 비용은 웹 검색으로 (일정 질문엔 검색 반복을 쓰지 않음)
         site = "국시원" if "국시원" in (resp.source or "") else "큐넷"
         names = ", ".join(resp.query.get("matched") or [name])
         missing_fee = all(i.fee is None for i in resp.items)
@@ -659,16 +680,146 @@ def _grade_response(grade: str, quals: list[dict] | None, query: dict, now: str,
                             source="큐넷 응시자격별 안내 (한국산업인력공단)", official_url=ge.page_url, notice=GRADE_NOTICE)
 
 
-def _exam_schedule(name: str, year: int | None) -> ExamResponse:
+ESTIMATE_NOTE = "작년 일정 기준 예상, 공식 공고 전이라 확정 아님"
+ENDED = ("시험 종료", None)
+
+
+def _exam_schedule(name: str, year: int | None, base_date: date | None = None, rnd: int | None = None,
+                   scope: str = "only", phase: str | None = None) -> ExamResponse:
+    """base_date(기본 오늘) 기준. rnd가 있으면 그 회차를, 없으면 기존처럼 연도/다가오는 일정을 돌려준다.
+    공식 일정이 없으면 최신 연도 일정을 1년 뒤로 옮겨 추정(status=estimated)으로 붙인다."""
+    today = base_date or datetime.now(src.KST).date()
+    if base_date is not None:
+        year = None  # 기준일이 연도보다 우선
+    if rnd is None:
+        resp = _by_year(name, year, today)
+        if resp.status == "ok" and not _upcoming(resp.items) and (year is None or "next_year" in resp.query):
+            _add_estimate(resp, name, today)
+    else:
+        resp = _by_round(name, year, today, rnd, scope)
+    if phase and resp.items:
+        resp.items = [i for i in resp.items if i.phase == phase]
+        resp.query["phase"] = phase
+        if not resp.items and resp.status != "not_held":
+            resp.status, resp.reason = "no_result", resp.reason + f" 그중 {phase} 일정은 없습니다."
+    resp.base_date = today.isoformat()
+    _summarize(resp)
+    return resp
+
+
+def _upcoming(items) -> list:
+    return [i for i in items if i.status not in ENDED]
+
+
+def _rounds(items) -> list[tuple]:
+    return list(dict.fromkeys((i.year, i.round) for i in items))
+
+
+def _summarize(resp: ExamResponse) -> None:
+    """회차별 요약: 모든 단계가 시험 종료면 지난 회차, 아니면 가장 가까운 것이 다음 회차. 상태도 근거에 맞춘다."""
+    for i in resp.items:  # 공공데이터·공고문 항목은 공식, 링크가 없으면 응답의 공식 사이트
+        i.basis = i.basis or "공식"
+        i.source_url = i.source_url or (resp.official_url or "").split(" / ")[0] or None
+    basis = {(i.year, i.round): i.basis for i in resp.items}
+    ended = [k for k in _rounds(resp.items) if all(i.status in ENDED for i in resp.items if (i.year, i.round) == k)]
+    resp.ended_rounds = [RoundSummary(year=y, round=r, basis=basis[(y, r)]) for y, r in sorted(ended, reverse=True)]
+    nxt = sorted(k for k in _rounds(_upcoming(resp.items)))
+    resp.next_round = RoundSummary(year=nxt[0][0], round=nxt[0][1], basis=basis[nxt[0]]) if nxt else None
+    if resp.status == "ok" and resp.next_round:
+        resp.status = {"추정": "estimated", "부분 확인": "partially_confirmed"}.get(resp.next_round.basis, "ok")
+
+
+def _estimate(name: str, today: date) -> tuple[list[dict], int] | None:
+    """가장 최근 연도(공식·공고)의 국가기술자격 일정을 1년 뒤로 옮긴 추정 항목. 추정할 게 없으면 None."""
+    for y in (today.year + 1, today.year, today.year - 1):
+        r = _exam_schedule_year(name, y, today)
+        base = [i.model_dump() for i in r.items if i.source_type in ("tech", "tech_plan")]
+        if r.status == "ok" and base:
+            if y + 1 > today.year + 2:
+                return None
+            if _exam_schedule_year(name, y + 1, today).items:  # 다음 해 일정이 이미 있으면 추정하지 않는다
+                return None
+            out = []
+            for i in base:  # shortcut: 2월 29일은 그대로 옮기면 없는 날짜, 기술자격 시험일에 없어 무시
+                j = json.loads(re.sub(r'"(\d{4})-(\d\d-\d\d)"', lambda m: f'"{int(m[1]) + 1}-{m[2]}"',
+                                      json.dumps(i, ensure_ascii=False)))
+                j.update(year=y + 1, basis="추정", based_on_year=y, data_as_of=i["data_as_of"],
+                         note=ESTIMATE_NOTE, notices=None)
+                j["status"] = S.compute_status(j, today)
+                out.append(j)
+            return out, y
+    return None
+
+
+def _add_estimate(resp: ExamResponse, name: str, today: date) -> bool:
+    got = _estimate(name, today)
+    if not got:
+        return False
+    est, y = got
+    resp.items = [ExamItem(**i) for i in est] + resp.items
+    resp.query["estimated_from"] = y
+    resp.reason += f" 공식 일정이 아직 없어 {y}년 일정 기준으로 {y + 1}년 일정을 추정해 붙였습니다({ESTIMATE_NOTE})."
+    resp.next_action = None
+    return True
+
+
+def _by_round(name: str, year: int | None, today: date, rnd: int, scope: str) -> ExamResponse:
+    """rnd회: only=가장 가까운 다가오는 회(연도 지정 시 그해), from=그 회부터 그해 끝까지, previous=가장 최근 끝난 회."""
+    years = [year] if year is not None else [today.year - 1, today.year, today.year + 1]
+    pool, base = [], None
+    for y in years:
+        r = _exam_schedule_year(name, y, today)
+        if r.status == "ok":
+            pool += r.items
+            base = base or r
+        elif r.status in ("invalid_input", "api_error") or (r.status == "no_result" and "matched" not in r.query):
+            return r
+    if base is None:
+        return _exam_schedule_year(name, year, today)
+    if year is None and not _upcoming(pool) and (est := _estimate(name, today)):
+        pool = [ExamItem(**i) for i in est[0]] + pool
+    query = dict(base.query, year=year, round=rnd, round_scope=scope)
+    names = ", ".join(query.get("matched") or [name])
+    latest = max(i.year for i in pool if i.basis != "추정") if any(i.basis != "추정" for i in pool) else None
+    held = sorted({i.round for i in pool if i.year == latest and i.round is not None})
+    keys = sorted({k for k in _rounds(pool) if k[1] == rnd})
+    if not keys:
+        resp = _resp("not_held", f"{names}은(는) {rnd}회를 시행하지 않습니다. 시행 회차: "
+                     f"{', '.join(f'{r}회' for r in held) or '없음'} ({latest}년 기준).", query)
+        resp.held_rounds = held
+        resp.source, resp.official_url, resp.data_as_of = base.source, base.official_url, base.data_as_of
+        return resp
+    ended = [k for k in keys if all(i.status in ENDED for i in pool if (i.year, i.round) == k)]
+    if scope == "previous":
+        pick = ended[-1] if ended else None
+    else:
+        pick = next((k for k in keys if k not in ended), keys[-1])
+    if pick is None:
+        resp = _resp("no_result", f"{names}의 {rnd}회 중 {today.isoformat()} 기준으로 끝난 회차가 데이터에 없습니다.", query)
+        resp.source, resp.official_url = base.source, base.official_url
+        return resp
+    if scope == "from":
+        items = [i for i in pool if i.year == pick[0] and (i.round or 0) >= rnd]
+    else:
+        items = [i for i in pool if (i.year, i.round) == pick]
+    what = {"only": f"{pick[0]}년 {rnd}회", "from": f"{pick[0]}년 {rnd}회부터", "previous": f"가장 최근에 끝난 {rnd}회({pick[0]}년)"}[scope]
+    reason = f"{names}의 {what} 일정 {len(items)}건. 상태는 {today.isoformat()} 기준."
+    if any(i.basis == "추정" for i in items):
+        reason += f" 추정 항목은 {ESTIMATE_NOTE}."
+    resp = _resp("ok", reason, query, items=items)
+    resp.source, resp.official_url, resp.data_as_of = base.source, base.official_url, base.data_as_of
+    return resp
+
+
+def _by_year(name: str, year: int | None, today: date) -> ExamResponse:
     """연도를 지정했는데 그해 일정이 모두 끝났으면(진행 중·예정 0건) 다음 해 일정도 찾아 붙인다."""
-    resp = _exam_schedule_year(name, year)
+    resp = _exam_schedule_year(name, year, today)
     if year is None or resp.status != "ok" or "round" in resp.query:
         return resp
     if any(i.status not in ("시험 종료", None) for i in resp.items):
         return resp
     nxt_year = year + 1
-    today = datetime.now(src.KST).date()
-    nxt = _exam_schedule_year(name, nxt_year) if nxt_year <= today.year + 2 else None
+    nxt = _exam_schedule_year(name, nxt_year, today) if nxt_year <= today.year + 2 else None
     if nxt is not None and nxt.status == "ok":
         resp.items += nxt.items
         resp.query["next_year"] = {"year": nxt_year, "status": "included", "count": len(nxt.items)}
@@ -683,8 +834,8 @@ def _exam_schedule(name: str, year: int | None) -> ExamResponse:
     return resp
 
 
-def _exam_schedule_year(name: str, year: int | None) -> ExamResponse:
-    today = datetime.now(src.KST).date()
+def _exam_schedule_year(name: str, year: int | None, today: date | None = None) -> ExamResponse:
+    today = today or datetime.now(src.KST).date()
     horizon = _horizon(today)
     full_name = name
     name, name_year, rnd = S.split_name(name)  # '기능장 80회' → 회차 80, '기능장 2026년' → 연도 2026
@@ -741,8 +892,13 @@ def _exam_schedule_year(name: str, year: int | None) -> ExamResponse:
                         q = c["qual"]
                         for y in years:
                             got = S.from_tech(src.tech_rows(y, q["jmcd"]), q["jmfldnm"], q["seriesnm"])
-                            # 공공데이터에 그해 일정이 아직 없으면 큐넷 시행계획 공고(있을 때만)로 채운다
-                            out += got or S.from_tech_plan(tech_plan(y), q["jmfldnm"], q["seriesnm"])
+                            for i in got:
+                                i.update(basis="공식", source_url=QNET_JM_PAGE.format(jm=q["jmcd"]))
+                            if not got and (plan := tech_plan(y)):
+                                # 그해 공공데이터가 없으면 시행계획 공고로. 종목 회차를 공고에서 못 찾으면 작년 시행 회차에만 붙인다
+                                last = {i["round"] for i in S.from_tech(src.tech_rows(y - 1, q["jmcd"]), q["jmfldnm"], q["seriesnm"])} - {None}
+                                got = S.from_tech_plan(plan, q["jmfldnm"], q["seriesnm"], sorted(last) or None)
+                            out += got
                 elif kind == "pro":
                     out += _pro_items(group, years)
                 elif kind == "kuksiwon":
