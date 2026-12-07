@@ -403,6 +403,93 @@ def qualification_info(
     return JSONResponse(body)
 
 
+class NcsUnit(BaseModel):
+    code: str = Field(description="능력단위코드")
+    name: str
+    level: int | None = Field(None, description="NCS 수준 (1~8)")
+    definition: str | None = None
+    elements: list[str] | None = Field(None, description="능력단위요소 (with_elements=true일 때)")
+
+
+class NcsDuty(BaseModel):
+    duty_cd: str = Field(description="NCS 직무코드(대·중·소·세분류 8자리)")
+    name: str
+    path: str | None = Field(None, description="대분류 > 중분류 > 소분류 > 세분류")
+    definition: str | None = Field(None, description="직무 정의")
+    units: list[NcsUnit] = []
+
+
+class NcsResponse(BaseModel):
+    status: str = Field(description="ok | ambiguous(후보가 여럿: 이름을 보여 주고 고르게 할 것) | no_result | api_error | invalid_input")
+    query: dict
+    duties: list[NcsDuty] = []
+    candidates: list[NcsDuty] = Field([], description="status=ambiguous일 때 후보 직무 (상세 없음)")
+    reason: str | None = None
+    source: str | None = None
+    official_url: str | None = None
+    fetched_at: str
+    next_action: str | None = None
+
+
+NCS_DETAIL_MAX = 3
+NCS_CANDIDATES_MAX = 30
+
+
+@app.get(
+    "/ncs",
+    response_model=NcsResponse,
+    response_model_exclude_none=True,
+    operation_id="getNcsInfo",
+    summary="NCS 국가직무능력표준 조회 (직무 정의·능력단위·능력단위요소)",
+    description=(
+        "NCS, 국가직무능력표준, 직무 정의, 능력단위, 직무기술서, 공기업·공공기관 NCS 채용에서 직무에 필요한 능력을 물을 때 사용한다. "
+        "직무명(예: 응용SW엔지니어링, 프로젝트관리, 회계·감사) 또는 8자리 직무코드로 공식 원문을 돌려준다. "
+        "ncs.go.kr 페이지를 fetch_page로 열지 말고 이 도구를 먼저 쓸 것. status=ambiguous면 후보 이름을 보여 주고 다시 부를 것."
+    ),
+    dependencies=[Depends(require_key)],
+)
+def ncs_info(
+    name: str = Query("", description="직무명(NCS 세분류 이름) 또는 그 일부. 예: 응용SW엔지니어링, 프로젝트관리"),
+    duty_cd: str = Query("", description="8자리 NCS 직무코드. 주면 name보다 우선"),
+    with_elements: bool = Query(False, description="능력단위요소까지 (직무 1개일 때만)"),
+):
+    return _ncs_info(name, duty_cd, with_elements)
+
+
+def _ncs_info(name: str, duty_cd: str = "", with_elements: bool = False) -> NcsResponse:
+    from app import ncs as N
+    now = datetime.now(src.KST).isoformat(timespec="seconds")
+    query = {"name": name, "duty_cd": duty_cd, "with_elements": with_elements}
+    search_next = f"웹 검색 도구로 'NCS {name or duty_cd} 직무기술서'를 찾되, 공식 출처(ncs.go.kr·채용 기관 공고)만 근거로 쓸 것."
+    duty_cd = duty_cd.strip()
+    if duty_cd and not re.fullmatch(r"\d{8}", duty_cd):
+        return NcsResponse(status="invalid_input", query=query, fetched_at=now, reason="duty_cd는 8자리 숫자입니다.")
+    if not duty_cd and not N._norm(name):
+        return NcsResponse(status="invalid_input", query=query, fetched_at=now, reason="name 또는 duty_cd가 필요합니다.")
+    try:
+        found = [{"duty_cd": duty_cd, "name": "", "path": None}] if duty_cd else N.find_duties(name)
+        if not found:
+            return NcsResponse(status="no_result", query=query, fetched_at=now, next_action=search_next, source=N.SOURCE,
+                               reason=f"'{name}'과 맞는 NCS 직무(세분류)가 없습니다. 더 짧은 직무명이나 분류명으로 다시 부를 수 있습니다.")
+        if len(found) > NCS_DETAIL_MAX:
+            return NcsResponse(status="ambiguous", query=query, fetched_at=now, source=N.SOURCE, official_url=N.PAGE,
+                               candidates=[NcsDuty(**f) for f in found[:NCS_CANDIDATES_MAX]],
+                               reason=f"'{name}'에 맞는 직무가 {len(found)}개입니다" + (f" (앞 {NCS_CANDIDATES_MAX}개만)" if len(found) > NCS_CANDIDATES_MAX else "") + ".",
+                               next_action="후보 이름을 보여 주고 사용자가 고르면 그 duty_cd로 다시 부를 것.")
+        duties = []
+        for f in found:
+            d = N.duty_detail(f["duty_cd"], with_elements and len(found) == 1)
+            if d:
+                duties.append(NcsDuty(**{**d, "path": f["path"]}))
+    except src.ApiError as e:
+        return NcsResponse(status="api_error", query=query, fetched_at=now, reason=f"NCS API {e.korean()}", next_action=search_next)
+    if not duties:
+        return NcsResponse(status="no_result", query=query, fetched_at=now, next_action=search_next, source=N.SOURCE,
+                           reason=f"직무코드 {duty_cd or ', '.join(f['duty_cd'] for f in found)}의 정보가 없습니다.")
+    return NcsResponse(status="ok", query=query, fetched_at=now, duties=duties, source=N.SOURCE, official_url=N.PAGE,
+                       reason=f"{', '.join(d.name for d in duties)}: 능력단위 {sum(len(d.units) for d in duties)}개.")
+
+
 def _qualification_info(name: str, sections: str) -> QualInfoResponse:
     from app import qualinfo as Q
     titles = () if sections.strip() == "전체" else tuple(dict.fromkeys(t.strip() for t in sections.split(",") if t.strip())) or Q.DEFAULT_SECTIONS
