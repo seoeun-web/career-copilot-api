@@ -67,12 +67,15 @@ def test_series_without_grade_returns_each_grade(env):
     assert "'청소년지도사 시행계획 공고 응시자격'" in r["next_action"]  # 여러 급수면 물은 이름으로 검색
 
 
-def test_tech_qualification_without_grade_table():
+def test_tech_qualification_without_grade_table(monkeypatch):
     r = get(name="정보처리기사", sections="취득방법")
     sec = r["items"][0]["sections"][0]
     assert sec["title"] == "취득방법" and "모든 학과 응시가능" in sec["text"] and "by_grade" not in sec
-    r = get(name="정보처리기사")  # 응시자격 항목이 없는 종목
-    assert r["status"] == "no_result" and "취득방법" in r["reason"] and "naver_search" in r["next_action"]
+    # 종목 원문에 응시자격이 없으면 큐넷 등급별 응시자격으로 답한다 (예전엔 no_result)
+    monkeypatch.setattr(Q, "_fetch_fragment", lambda c: None)
+    Q._grade_cache.clear()
+    r = get(name="정보처리기사")
+    assert r["status"] == "fetch_failed" and r["grade_eligibility"]["grade"] == "기사" and "q-net.or.kr" in r["official_url"]
 
 
 def test_not_qnet_is_no_result_with_search_next_action():
