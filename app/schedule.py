@@ -304,3 +304,20 @@ def choose_sources(items: list[dict], today: date) -> tuple[list[dict], list[str
         dropped += [f"{by_src[s][0]['qualification']}: {s[0]}({s[1] or '기준일 없음'}) 대신 {best[0]}({best[1]}) 사용"
                     for s in by_src if s != best]
     return kept, dropped
+
+
+def from_tech_plan(plan: dict | None, qual_name: str, series_nm: str | None) -> list[dict]:
+    """큐넷 국가기술자격검정 시행계획 공고(회차별 정기검정 일정) → 공통 항목. 공공데이터 API에 그해 일정이 아직 없을 때만 쓴다.
+    shortcut: 등급(seriesnm) 단위 회차 일정이라 종목별 시행 회차 예외는 note로만 알린다, 종목별 시행회 표를 옮기면 거를 것."""
+    grade = ((plan or {}).get("series") or {}).get(series_nm or "")
+    if not grade:
+        return []
+    out = []
+    for rnd, r in sorted(grade["rounds"].items(), key=lambda kv: int(kv[0])):
+        common = dict(qualification=qual_name, source_type="tech_plan", year=plan["year"], round=int(rnd),
+                      note=plan["note"], data_as_of=plan["announced"], source_file=plan["source_file"], source_page=plan["source_page"])
+        out.append(_item(**common, phase="필기", phase_raw=f"{grade['label']} 제{rnd}회 필기",
+                         reg_regular=r["doc_reg"], exam=r["doc_exam"], pass_announce=period(r["doc_pass"], r["doc_pass"])))
+        out.append(_item(**common, phase="실기", phase_raw=f"{grade['label']} 제{rnd}회 실기",
+                         reg_regular=r["prac_reg"], exam=r["prac_exam"], pass_announce=period(*r["prac_pass"])))
+    return out

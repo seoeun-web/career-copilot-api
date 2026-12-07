@@ -121,9 +121,9 @@ def test_official_uses_this_and_next_year(monkeypatch):
             return ExamResponse(status="no_result", reason="x", query={}, fetched_at="t")
         return ExamResponse(status="ok", reason="x", query={}, fetched_at="t", items=[ExamItem(**{**ITEM, "status": "접수 마감"})])
 
-    monkeypatch.setattr(main, "_exam_schedule", fake)
+    monkeypatch.setattr(main, "_exam_schedule_year", fake)
     assert EX.official("정보처리기사", date(2026, 11, 14)) == [ITEM] and asked == [2026, 2027]  # status 같은 매일 바뀌는 칸은 저장 안 함
-    monkeypatch.setattr(main, "_exam_schedule", lambda n, y: ExamResponse(status="no_result", reason="x", query={}, fetched_at="t"))
+    monkeypatch.setattr(main, "_exam_schedule_year", lambda n, y: ExamResponse(status="no_result", reason="x", query={}, fetched_at="t"))
     assert EX.official("TOEIC", date(2026, 11, 14)) is None
 
 

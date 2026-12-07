@@ -415,10 +415,10 @@ def _p(per: dict | None) -> str:
 
 def official(name: str, today: date) -> list[dict] | None:
     """올해·내년 공식 일정 (날짜 칸만). 공식 API가 다루지 않는 시험이면 None, 조회 실패면 예외."""
-    from app.main import _exam_schedule  # 순환 import 방지 (main이 이 모듈을 쓴다)
+    from app.main import _exam_schedule_year  # 순환 import 방지. 다음 해 자동 붙이기 없이 연도별로 (내년은 따로 조회)
     out, covered = [], False
     for year in (today.year, today.year + 1):
-        r = _exam_schedule(name, year)
+        r = _exam_schedule_year(name, year)
         if r.status == "api_error":
             raise RuntimeError(r.reason)
         if r.status == "ok":
