@@ -2617,6 +2617,88 @@ def notion_schedule_edit(body: ScheduleEditIn):
                                      body.end, body.category, body.memo, body.memo_mode, body.source, body.fee)
 
 
+# ======================= /exam/places: 대한상공회의소 상시검정 시험장 (별도 스키마) =======================
+from app import korcham_places as KP  # noqa: E402
+
+PLACES_NOTICE = f"접수 가능 날짜와 남은 자리는 원서접수({KP.APPLY_URL})에서 확인"
+
+
+class NearPlace(BaseModel):
+    name: str = Field(description="시험장(상공회의소) 이름")
+    rooms: list[str] = Field(description="같은 건물의 시험실 이름들")
+    address: str
+    distance_km: float = Field(description="기준 장소에서 직선 거리(km)")
+    map_url: str = Field(description="카카오맵 약도 링크 (시험장 주소 좌표)")
+    phone: str | None = None
+    memo: str | None = Field(None, description="시험장 안내 메모(원문)")
+
+
+class PlacesResponse(BaseModel):
+    status: str = Field(description="ok | place_not_found(장소를 좌표로 못 바꿈, candidates 참고) | exam_not_found | api_error | invalid_input")
+    reason: str
+    query: dict[str, Any]
+    origin: dict[str, Any] | None = Field(None, description="좌표로 바꾼 기준 장소 {name, address}")
+    places: list[NearPlace] = []
+    candidates: list[str] = Field([], description="status=place_not_found일 때 비슷한 장소 이름")
+    notice: str = PLACES_NOTICE
+    source: str = "대한상공회의소 시험장정보조회(상시검정)"
+    official_url: str = KP.PAGE_URL
+    fetched_at: str
+
+
+@app.get("/exam/places", response_model=PlacesResponse, operation_id="findExamPlaces", include_in_schema=False,
+         summary="대한상공회의소 상시검정 시험장 중 기준 장소에서 가까운 3곳", dependencies=[Depends(require_key)])
+def exam_places(
+    near: str = Query(..., description="사용자가 말한 장소. 예: 서강대, 신촌역, 부산역"),
+    exam: str = Query(..., description="종목. 컴퓨터활용능력(컴활), 워드프로세서, 전산회계운용사, 경영정보시각화능력, 상공회의소 한자, 무역영어, 비서. 급수는 무시"),
+    phase: Literal["필기", "실기"] = Query("필기", description="필기 또는 실기 (시험장이 다름)"),
+):
+    query = {"near": near, "exam": exam, "phase": phase}
+    now = datetime.now(src.KST).isoformat(timespec="seconds")
+    out = lambda status, reason, **kw: PlacesResponse(status=status, reason=reason, query=query, fetched_at=now, **kw)  # noqa: E731
+    if not near.strip() or not exam.strip():
+        return out("invalid_input", "near(장소)와 exam(종목)이 필요합니다.")
+    try:
+        got = KP.resolve_exam(exam, phase)
+        if not got:
+            names = sorted({n for n, ph in KP.exam_options() if ph == phase})
+            return out("exam_not_found", f"'{exam}' {phase}은 대한상공회의소 상시검정 시험장정보조회에 없습니다. 가능한 종목: {', '.join(names)}.")
+        name, code = got
+        query["matched"] = name
+        origin, cands = KP.geocode_place(near)
+        if origin is None:
+            return out("place_not_found", f"'{near}'을(를) 카카오 지도에서 찾지 못했습니다. 장소를 더 구체적으로 알려 달라고 하세요.",
+                       candidates=cands)
+        near3 = KP.nearest(origin, KP.places(code))
+    except KP.PlaceError as e:
+        return out("api_error", str(e))
+    reason = (f"{origin['name']}에서 가까운 {name} {phase} 상시검정 시험장 {len(near3)}곳 (직선 거리). {PLACES_NOTICE}."
+              if near3 else f"{name} {phase} 시험장 주소를 좌표로 바꾸지 못했습니다.")
+    return out("ok" if near3 else "api_error", reason, origin={"name": origin["name"], "address": origin["address"]},
+               places=near3)
+
+
+@app.get("/openapi-places.json", include_in_schema=False)
+def openapi_places():
+    """Dify 새 제공자용: /exam/places 하나만 담은 스키마 (career-copilot-api 제공자와 별개)."""
+    from fastapi.openapi.utils import get_openapi
+    route = next(r for r in app.routes if getattr(r, "path", "") == "/exam/places")
+    route.include_in_schema = True
+    try:
+        schema = get_openapi(title="대한상공회의소 시험장 찾기", version="1.0.0", routes=[route], servers=app.servers,
+                             description="'○○ 근처 컴활 시험장' 질문용. 기준 장소에서 가까운 대한상공회의소 상시검정 시험장 3곳.")
+    finally:
+        route.include_in_schema = False
+    for op in schema["paths"]["/exam/places"].values():
+        for prm in op.get("parameters", []):
+            sch = prm.get("schema", {})
+            types = [x for x in sch.get("anyOf", []) if x.get("type") != "null"]
+            if len(types) == 1:
+                sch.pop("anyOf")
+                sch.update(types[0])
+    return schema
+
+
 # ======================= OpenAPI: Dify 가져오기 호환 =======================
 def _dify_openapi():
     """선택 파라미터의 anyOf [X, null]을 type: X 하나로 펴서 Dify가 파라미터 타입을 읽을 수 있게 한다."""
