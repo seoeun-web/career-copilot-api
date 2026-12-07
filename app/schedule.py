@@ -317,8 +317,10 @@ def from_tech_plan(plan: dict | None, qual_name: str, series_nm: str | None, las
     held = (plan.get("held") or {}).get(qual_name)
     rounds = held if held is not None else last_rounds
     basis = "공식" if held is not None else "부분 확인"
-    note = plan["note"] if held is not None else (
-        f"{plan['note']} 이 종목의 {plan['year']}년 시행 회차는 공고 표에서 확인하지 못해 최근 연도에 시행된 회차에만 붙였음.")
+    general = plan["note"].split("). ", 1)[-1]  # 첫 문장('종목별 시행회 확인')을 뺀 나머지 (CBT·발표 안내)
+    note = (f"{plan['year']}년 시행계획 공고 기준 이 종목은 {'·'.join(map(str, held))}회에만 시행. {general}" if held
+            else f"{plan['year']}년 시행계획 공고 기준 이 종목은 시행하지 않음." if held is not None else (
+        f"{plan['note']} 이 종목의 {plan['year']}년 시행 회차는 공고 표에서 확인하지 못해 최근 연도에 시행된 회차에만 붙였음."))
     out = []
     for rnd, r in sorted(grade["rounds"].items(), key=lambda kv: int(kv[0])):
         if rounds is not None and int(rnd) not in rounds:

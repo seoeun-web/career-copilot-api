@@ -108,7 +108,7 @@ def test_year_2026_all_done_adds_2027_round1_from_qnet_plan(at, monkeypatch, nam
     assert r1["실기"]["reg_regular"] == {"start": "2027-03-22", "end": "2027-03-25"}
     assert r1["실기"]["pass_announce"] == {"start": "2027-06-04", "end": "2027-06-11"}
     assert r1["필기"]["source_type"] == "tech_plan" and r1["필기"]["data_as_of"] == "2026-11-30"
-    assert "종목별" in r1["필기"]["note"]  # 회차별 일정이라 종목별 예외 가능
+    assert "시행계획 공고 기준 이 종목은 1·2·3회에만 시행" in r1["필기"]["note"]  # 종목별 시행회 표로 확인
     assert "ARTL_SEQ=5283125" in d["official_url"] and "시행계획 공고" in d["source"]
     assert "2027년 일정 6건도 함께" in d["reason"]
 
