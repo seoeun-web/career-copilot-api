@@ -151,6 +151,8 @@ def test_detail_timeout_keeps_course_as_unknown(client, monkeypatch):
     assert len(unknown) == 1 and "타임아웃" in unknown[0]["note"]
     assert d["items"][-1]["delivery"] == "확인 불가"  # 대면 뒤로 정렬
     assert "상세 조회 실패 1건" in d["reason"]
+    assert all(i["detail_url"].startswith("https://") for i in d["items"])
+    assert "[과정명](detail_url) 링크로 붙일 것" in d["reason"]  # 답변에 고용24 과정 링크를 붙이라는 안내
 
 
 def test_offline_only_drops_remote_and_mixed(client, monkeypatch):

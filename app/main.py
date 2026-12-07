@@ -1197,7 +1197,7 @@ class TrainingItem(BaseModel):
     homepage: str | None = Field(None, description="기관 홈페이지 (원본 값 그대로)")
     contact_email: str | None = Field(None, description="담당자 이메일")
     contact_tel: str | None = Field(None, description="담당자 전화")
-    detail_url: str | None = Field(None, description="고용24 과정 상세페이지 링크")
+    detail_url: str | None = Field(None, description="고용24 과정 상세페이지 링크. 과정을 안내할 때마다 [과정명](detail_url)으로 붙일 것")
     course_id: str | None = Field(None, description="훈련과정 ID")
     course_round: str | None = Field(None, description="훈련과정 회차")
     institution_id: str | None = Field(None, description="훈련기관 ID")
@@ -1216,8 +1216,14 @@ class TrainingResponse(BaseModel):
     items: list[TrainingItem] = []
 
 
+TRAINING_LINK_NOTE = (" 과정을 안내할 때마다 그 과정의 detail_url(고용24 과정 상세 페이지)을 [과정명](detail_url) 링크로 붙일 것 "
+                      "(신청·시간표·비용은 그 페이지에서 확인).")
+
+
 def _tresp(status, reason, query, items=(), ok_source=True, truncated=False):
     now = datetime.now(src.KST)
+    if any(getattr(i, "detail_url", None) or (isinstance(i, dict) and i.get("detail_url")) for i in items):
+        reason += TRAINING_LINK_NOTE
     return TrainingResponse(status=status, reason=reason, query=query, truncated=truncated,
                             source=TRAINING_SOURCE[0] if ok_source else None,
                             data_as_of=now.date().isoformat() if ok_source else None,
