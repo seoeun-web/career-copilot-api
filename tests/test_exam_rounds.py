@@ -91,3 +91,19 @@ def test_three_cases_official_partial_estimated(c, monkeypatch):
     # 회차를 지정해도 추정 규칙 적용
     d = get(c, name="정밀화학기사", round=3)
     assert d["status"] == "estimated" and rounds(d) == [(2027, 3)]
+
+
+@pytest.mark.parametrize("name,held", [("정밀화학기사", [3]), ("정보처리기사", [1, 2, 3])])
+def test_held_rounds_and_confirmed_note_without_round(c, name, held):
+    d = get(c, name=name)
+    assert d["held_rounds"] == held
+    plan_items = [i for i in d["items"] if i["source_type"] == "tech_plan"]
+    assert plan_items and all(i["note"].startswith(f"2027년 시행계획 공고 기준 이 종목은 {'·'.join(map(str, held))}회에만 시행")
+                              and "시행회' 확인" not in i["note"] for i in plan_items)
+
+
+def test_partially_confirmed_keeps_check_note(c, monkeypatch):
+    plan = main.tech_plan(2027)
+    monkeypatch.setattr(main, "tech_plan", lambda y: dict(plan, held={}) if y == 2027 else None)
+    d = get(c, name="정밀화학기사")
+    assert d["held_rounds"] is None and "시행회' 확인" in d["items"][0]["note"]
