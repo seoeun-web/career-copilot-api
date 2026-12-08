@@ -47,7 +47,7 @@ def test_pages_and_assets():
     assert "로그인" in c.get("/").text and "개인정보처리방침" in c.get("/").text
     assert "암호화" in c.get("/privacy").text and "탈퇴" in c.get("/privacy").text
     assert "수업" in c.get("/terms").text
-    assert "mailto:gangseo0505@gmail.com" in c.get("/privacy").text
+    assert "mailto:careercopilot@gmail.com" in c.get("/privacy").text
     assert c.get("/web/app.js").headers["content-type"].startswith("text/javascript")
     assert c.get("/web/base.css").status_code == 200 and c.get("/web/mascot/greet.svg").headers["content-type"] == "image/svg+xml"
     assert c.get("/web/mascot/..%2F..%2F.env.svg").status_code == 404 and c.get("/web/mascot/x.svg").status_code == 404
