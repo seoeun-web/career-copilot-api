@@ -52,15 +52,25 @@
       <div><h1>C.C</h1><p class="lede">학업 · 커리어 비서 — 시험 일정과 노트를 내 노션에 정리해 줘요</p></div>
     </div>
     <p id="auth-notice" class="auth-notice" role="status" hidden></p>
-    <div class="tabs" role="tablist" aria-label="로그인 또는 회원가입">
+    <button type="button" class="link-btn" id="resendBtn" hidden>재설정 메일 다시 받기</button>
+    <div class="tabs" id="auth-tabs" role="tablist" aria-label="로그인 또는 회원가입">
       <button type="button" class="tab" role="tab" id="tab-login" aria-selected="true">로그인</button>
       <button type="button" class="tab" role="tab" id="tab-signup" aria-selected="false">회원가입</button>
     </div>
     <form id="auth-form">
-      <label for="email">이메일</label>
-      <input id="email" type="email" autocomplete="email" required>
-      <label for="password">비밀번호</label>
-      <input id="password" type="password" autocomplete="current-password" minlength="6" required>
+      <p id="auth-hint" class="auth-hint" hidden></p>
+      <div id="email-row">
+        <label for="email">이메일</label>
+        <input id="email" type="email" autocomplete="email" required>
+      </div>
+      <div id="password-row">
+        <label for="password" id="password-label">비밀번호</label>
+        <input id="password" type="password" autocomplete="current-password" minlength="6" required>
+      </div>
+      <div id="password2-row" hidden>
+        <label for="password2">새 비밀번호 확인</label>
+        <input id="password2" type="password" autocomplete="new-password" minlength="6">
+      </div>
       <div id="agree-row" class="check" hidden>
         <input id="agree" type="checkbox">
         <label for="agree"><a href="/privacy" target="_blank">개인정보처리방침</a>을 읽었고 동의합니다 (필수)</label>
@@ -68,6 +78,10 @@
       <button id="auth-submit" class="btn primary full" type="submit">로그인</button>
       <p id="auth-msg" class="form-msg" role="status"></p>
     </form>
+    <p class="auth-links">
+      <button type="button" class="link-btn" id="forgotBtn">비밀번호를 잊었어요</button>
+      <button type="button" class="link-btn" id="backToLogin" hidden>로그인으로 돌아가기</button>
+    </p>
     <p class="auth-foot"><a href="/terms">이용약관</a> · <a href="/privacy">개인정보처리방침</a></p>
   </div>
 </main>
