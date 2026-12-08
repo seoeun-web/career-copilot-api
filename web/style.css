@@ -20,6 +20,9 @@
 .check label { margin: 0; }
 .btn.full { width: 100%; justify-content: center; margin-top: 18px; }
 .auth-notice { background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: var(--r); padding: 10px 12px; font-size: 13.5px; }
+.auth-hint { font-size: 13.5px; color: var(--text-2); margin: 14px 0 0; }
+.auth-links { text-align: center; margin: 10px 0 0; }
+#resendBtn { margin-top: 8px; }
 .auth-foot { text-align: center; font-size: 12.5px; color: var(--muted); margin-top: 18px; }
 .auth-foot a { color: var(--muted); }
 .form-msg { font-size: 13.5px; margin: 10px 0 0; min-height: 1.2em; }

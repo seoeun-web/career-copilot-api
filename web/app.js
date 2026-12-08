@@ -3,6 +3,7 @@
 (async function () {
   const $ = (id) => document.getElementById(id);
   let sb, session = null, conversationId = "", mode = "login", notionConnected = null;
+  let recovering = false;  // 비밀번호 재설정 메일 링크로 돌아옴: 로그인돼 있어도 새 비밀번호를 받을 때까지 앱을 열지 않는다
   let resetNotice = false; // Dify가 실패한 대화를 버렸다: 다음 메시지를 새 대화로 보낼 때 한 번 알린다
 
   function toast(text) {
@@ -43,17 +44,39 @@
   const fmt = (iso) => (iso ? new Date(iso).toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" }) : "—");
 
   // ---------- 로그인·회원가입 ----------
+  // mode: login · signup · forgot(재설정 메일 받기) · newpw(메일 링크로 돌아와 새 비밀번호)
   function setMode(m) {
     mode = m;
+    const usesPw = m !== "forgot";
     $("tab-login").setAttribute("aria-selected", String(m === "login"));
     $("tab-signup").setAttribute("aria-selected", String(m === "signup"));
+    $("auth-tabs").hidden = m === "forgot" || m === "newpw";
+    $("email-row").hidden = m === "newpw";
+    $("email").required = m !== "newpw";
+    $("password-row").hidden = !usesPw;
+    $("password").required = usesPw;
+    $("password-label").textContent = m === "newpw" ? "새 비밀번호" : "비밀번호";
+    $("password2-row").hidden = m !== "newpw";
+    $("password2").required = m === "newpw";
     $("agree-row").hidden = m !== "signup";
-    $("auth-submit").textContent = m === "login" ? "로그인" : "가입하기";
+    $("auth-submit").textContent = { login: "로그인", signup: "가입하기", forgot: "재설정 메일 받기", newpw: "비밀번호 바꾸기" }[m];
     $("password").autocomplete = m === "login" ? "current-password" : "new-password";
+    $("auth-hint").hidden = m !== "forgot" && m !== "newpw";
+    $("auth-hint").textContent = m === "forgot" ? "가입한 이메일을 적으면 비밀번호를 다시 정하는 링크를 보내 드려요."
+      : "새로 쓸 비밀번호를 두 번 입력하세요.";
+    $("forgotBtn").hidden = m !== "login";
+    $("backToLogin").hidden = m !== "forgot";
     $("auth-msg").textContent = "";
   }
   $("tab-login").onclick = () => setMode("login");
   $("tab-signup").onclick = () => setMode("signup");
+  $("forgotBtn").onclick = () => { setMode("forgot"); $("email").focus(); };
+  $("backToLogin").onclick = () => setMode("login");
+  $("resendBtn").onclick = () => {
+    $("auth-notice").hidden = $("resendBtn").hidden = true;
+    setMode("forgot");
+    $("email").focus();
+  };
 
   $("auth-form").onsubmit = async (e) => {
     e.preventDefault();
@@ -67,6 +90,27 @@
     }
     $("auth-submit").disabled = true;
     try {
+      if (mode === "forgot") {
+        const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + "/" });
+        // 가입 여부가 드러나지 않게 결과와 상관없이 같은 문구 (요청이 너무 잦은 경우만 따로 알림)
+        if (error && error.status === 429) throw new Error("요청이 많아요. 잠시 후 다시 시도해 주세요.");
+        msg.className = "form-msg ok";
+        msg.textContent = "가입된 주소라면 재설정 메일을 보냈어요. 메일의 링크를 눌러 새 비밀번호를 정하세요.";
+        return;
+      }
+      if (mode === "newpw") {
+        const min = $("password").minLength; // 가입과 같은 규칙 (input minlength)
+        if (password.length < min) throw new Error(`비밀번호는 ${min}자 이상이어야 해요.`);
+        if (password !== $("password2").value) throw new Error("두 비밀번호가 같지 않아요.");
+        const { error } = await sb.auth.updateUser({ password });
+        if (error) throw error;
+        recovering = false;
+        $("password").value = $("password2").value = "";
+        setMode("login");
+        toast("비밀번호를 바꿨어요");
+        await render(false);
+        return;
+      }
       if (mode === "login") {
         const { error } = await sb.auth.signInWithPassword({ email, password });
         if (error) throw error;
@@ -1008,9 +1052,13 @@
   // ---------- 화면 전환 ----------
   async function render(firstLoginNow) {
     $("loading").hidden = true;
-    $("auth").hidden = !!session;
-    $("app").hidden = !session;
-    if (!session) { setChatOpen(false); closeOnboard(); resetChat(); return; }
+    const showAuth = !session || recovering;
+    $("auth").hidden = !showAuth;
+    $("app").hidden = showAuth;
+    if (showAuth) {
+      if (recovering) setMode("newpw");
+      setChatOpen(false); closeOnboard(); resetChat(); return;
+    }
     greet();
     drawConvs();
     go(location.hash.replace(/^#\/?/, "") || "home", false);
@@ -1025,6 +1073,11 @@
     }
     markOnboardSeen(); // 처음 한 번만: 연결했든 안 했든 다음부터는 띄우지 않는다
   }
+
+  // 메일 링크로 돌아온 주소: 재설정(#…type=recovery)이나 링크 오류(#error_code=otp_expired 등).
+  // supabase가 주소의 #부분을 읽고 지우기 전에 본다
+  const authHash = new URLSearchParams(location.hash.slice(1));
+  recovering = authHash.get("type") === "recovery";
 
   try {
     const cfg = await (await fetch("/web/config")).json();
@@ -1044,6 +1097,12 @@
   if (notice) history.replaceState(null, "", location.pathname + "#/connect");
 
   session = (await sb.auth.getSession()).data.session;
+  if (authHash.get("error_code") || authHash.get("error")) { // 만료됐거나 이미 쓴 링크
+    history.replaceState(null, "", location.pathname + location.search);
+    $("auth-notice").textContent = "링크가 만료됐어요. 다시 요청해 주세요";
+    $("auth-notice").hidden = false;
+    $("resendBtn").hidden = false;
+  }
   if (notice && NOTICE[notice]) {
     if (session) toast(NOTICE[notice]);
     else { // 다른 브라우저(예: 노션 앱)에서 돌아와 로그인이 없는 경우: 결과를 알리고 다시 로그인하게
@@ -1053,6 +1112,7 @@
   }
   await render(false);
   sb.auth.onAuthStateChange((event, s) => {
+    if (event === "PASSWORD_RECOVERY") { recovering = true; session = s; render(false); return; }
     const changed = (s && s.user.id) !== (session && session.user.id);
     session = s;
     if (changed) render(event === "SIGNED_IN");
