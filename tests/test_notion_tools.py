@@ -301,3 +301,45 @@ def test_read_includes_callout_inner_text_and_full_text(monkeypatch):
     assert co["inner"] == "필기 3월, 실기 6월\n- 과목\n  [x] 데이터베이스"  # 콜아웃 둘째 줄부터(안쪽 블록)와 그 안까지
     assert p1["text"] == long and p1["preview"].endswith("…")  # 80자 넘는 글은 전체도
     assert "inner" not in sub and "sub" not in seen  # 하위 페이지 내용은 따로 읽는다
+
+
+def test_read_handles_other_block_types(monkeypatch):
+    def rt(text):
+        return [{"plain_text": text}]
+    children = {
+        "pg": [{"id": "eq", "type": "equation", "has_children": False, "equation": {"expression": "a^2+b^2"}},
+               {"id": "cd", "type": "code", "has_children": False, "code": {"rich_text": rt("SELECT 1"), "language": "sql", "caption": []}},
+               {"id": "im", "type": "image", "has_children": False, "image": {"type": "file", "file": {"url": "https://s3/tmp"}, "caption": rt("수상 사진")}},
+               {"id": "fl", "type": "file", "has_children": False, "file": {"type": "file", "file": {"url": "https://s3/x"}, "name": "포트폴리오.pdf", "caption": []}},
+               {"id": "bm", "type": "bookmark", "has_children": False, "bookmark": {"url": "https://github.com/x", "caption": rt("깃허브")}},
+               {"id": "lp", "type": "link_to_page", "has_children": False, "link_to_page": {"type": "page_id", "page_id": "pg-2"}},
+               {"id": "cl", "type": "column_list", "has_children": True, "column_list": {}},
+               {"id": "tb", "type": "table", "has_children": True, "table": {"table_width": 2}},
+               {"id": "sy", "type": "synced_block", "has_children": True, "synced_block": {"synced_from": {"block_id": "orig"}}},
+               {"id": "sy2", "type": "synced_block", "has_children": True, "synced_block": {"synced_from": {"block_id": "hidden"}}},
+               {"id": "un", "type": "unsupported", "has_children": False, "unsupported": {}}],
+        "cl": [{"id": "c1", "type": "column", "has_children": True, "column": {}}],
+        "c1": [{"id": "c1p", "type": "heading_3", "has_children": True, "heading_3": {"rich_text": rt("왼쪽 칸"), "is_toggleable": True}}],
+        "c1p": [{"id": "deep", "type": "paragraph", "has_children": False, "paragraph": {"rich_text": rt("토글 제목 안 글")}}],
+        "tb": [{"id": "r1", "type": "table_row", "has_children": False, "table_row": {"cells": [rt("자격증"), rt("컴활 1급")]}}],
+        "orig": [{"id": "o1", "type": "paragraph", "has_children": False, "paragraph": {"rich_text": rt("동기화 원본 글")}}],
+    }
+
+    def req(token, method, path, body=None):
+        bid = path.split("/")[2]
+        if bid == "hidden":
+            raise nt.NotionError(404, "object_not_found", "x")
+        return {"results": children[bid], "has_more": False}
+    monkeypatch.setattr(nt, "request", req)
+    b = {x["block_id"]: x for x in nt.read("tok", page_id="pg")["blocks"]}
+    assert b["eq"]["preview"] == "a^2+b^2"
+    assert b["cd"]["preview"] == "[코드 sql] SELECT 1"
+    assert b["im"]["preview"] == "[이미지] 수상 사진" and "s3" not in b["im"]["preview"]  # 만료되는 노션 파일 주소는 빼고
+    assert b["fl"]["preview"] == "[파일] 포트폴리오.pdf"
+    assert b["bm"]["preview"] == "깃허브 https://github.com/x"
+    assert b["lp"]["preview"] == "[페이지 링크] pg-2"
+    assert b["cl"]["inner"] == "  ### 왼쪽 칸\n    토글 제목 안 글"  # 컬럼 → 토글 제목 → 안쪽 글
+    assert b["tb"]["inner"] == "자격증 | 컴활 1급"
+    assert b["sy"]["inner"] == "동기화 원본 글"  # 붙여 넣은 동기화 블록은 원본에서
+    assert b["sy2"]["inner"] is None and "404" in b["sy2"]["inner_error"]
+    assert b["un"]["preview"] == "(노션 API로 읽을 수 없는 블록: unsupported)"

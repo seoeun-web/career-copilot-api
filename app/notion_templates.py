@@ -299,16 +299,53 @@ def preview_note(token: str, title: str, content: str, parent_page_id: str | Non
 
 # --- read -------------------------------------------------------------------
 
+MEDIA_LABEL = {"image": "이미지", "video": "동영상", "audio": "오디오", "file": "파일", "pdf": "PDF"}
+NO_TEXT = ("divider", "table_of_contents", "breadcrumb", "column_list", "column", "table", "synced_block", "template")
+
+
+def block_text(block: dict) -> str:
+    """블록 하나의 글 (꾸밈 없이). rich_text가 없는 블록도 읽을 수 있는 것은 글로 바꾼다:
+    수식은 식, 북마크·임베드는 설명+주소, 이미지·파일·PDF는 이름·설명(노션에 올린 파일 주소는 1시간 뒤 만료라 빼고, 외부 주소만),
+    페이지 링크는 대상 page_id. 노션 API가 내용을 주지 않는 블록(unsupported 등)은 그렇다고 적는다."""
+    t = block.get("type", "")
+    body = block.get(t) or {}
+    if t in ("child_page", "child_database"):
+        return body.get("title", "")
+    if t == "table_row":
+        return " | ".join(_plain(c) for c in body.get("cells") or [])
+    if t == "equation":
+        return body.get("expression") or ""
+    if t in ("bookmark", "embed", "link_preview"):
+        return " ".join(x for x in (_plain(body.get("caption")), body.get("url") or "") if x)
+    if t in MEDIA_LABEL:
+        url = (body.get("external") or {}).get("url") if body.get("type") == "external" else None
+        parts = [body.get("name") or "", _plain(body.get("caption")), url or ""]
+        return f"[{MEDIA_LABEL[t]}] " + (" ".join(x for x in parts if x) or "(설명 없음)")
+    if t == "link_to_page":
+        target = body.get(body.get("type") or "") or ""
+        return f"[페이지 링크] {target}"
+    if t in NO_TEXT:
+        return ""
+    if "rich_text" in body:
+        text = _plain(body.get("rich_text"))
+        if t == "code":
+            cap = _plain(body.get("caption"))
+            return f"[코드 {body.get('language') or ''}] ".replace(" ]", "]") + text + (f" ({cap})" if cap else "")
+        return text
+    return f"(노션 API로 읽을 수 없는 블록: {t})"
+
+
+def children_id(block: dict) -> str:
+    """안쪽 블록을 읽을 id. 다른 곳의 동기화 블록을 붙여 넣은 사본(synced_from)은 원본에서 읽는다."""
+    src = (block.get("synced_block") or {}).get("synced_from") or {}
+    return src.get("block_id") or block["id"]
+
+
 def _preview(block: dict, n: int = 80) -> str:
     t = block["type"]
-    body = block.get(t) or {}
-    if t == "child_database":
-        return body.get("title", "")
-    if t == "child_page":
-        return body.get("title", "")
-    text = _plain(body.get("rich_text"))
+    text = block_text(block)
     if t == "to_do":
-        text = ("[x] " if body.get("checked") else "[ ] ") + text
+        text = ("[x] " if (block.get(t) or {}).get("checked") else "[ ] ") + text
     return text[:n] + ("…" if len(text) > n else "")
 
 
@@ -345,14 +382,14 @@ def _read_block(token: str, i: int, b: dict) -> dict:
     has_children과 inner(안쪽 글, 들여쓰기로 깊이 표시). 콜아웃에 두 줄 이상 쓰면 둘째 줄부터는 안쪽 블록으로 저장된다."""
     out = {"index": i, "block_id": b["id"], "type": b["type"], "preview": _preview(b)}
     t = b["type"]
-    full = _plain((b.get(t) or {}).get("rich_text"))
+    full = block_text(b)
     if len(full) > 80:
         out["text"] = full[:READ_TEXT_LIMIT] + ("…" if len(full) > READ_TEXT_LIMIT else "")
     if b.get("has_children") and t not in ("child_page", "child_database"):
         from app import notion_profile as npf  # notion_profile이 이 모듈을 import하므로 여기서
         r = npf._Reader(token)
         try:
-            r.blocks_of(b["id"], 0)
+            r.blocks_of(children_id(b), 0)
         except NotionError as e:
             out.update(has_children=True, inner=None, inner_error=f"안쪽 블록을 읽지 못함 (HTTP {e.status} {e.code})")
             return out

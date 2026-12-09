@@ -129,15 +129,11 @@ def _line(b: dict) -> str:
         return f"[하위 페이지] {body.get('title', '')}"
     if t == "child_database":
         return f"[데이터베이스] {body.get('title', '')}"
-    if t == "table_row":
-        return " | ".join(nt._plain(c) for c in body.get("cells") or [])
-    if t in ("bookmark", "embed", "link_preview"):
-        return body.get("url") or ""
-    text = nt._plain(body.get("rich_text"))
-    if not text and t != "to_do":
-        return ""
+    text = nt.block_text(b)
     if t == "to_do":
         return ("[x] " if body.get("checked") else "[ ] ") + text
+    if not text:
+        return ""
     if t.startswith("heading_"):
         return "#" * int(t[-1]) + " " + text
     return LIST_PREFIX.get(t, "") + text
@@ -172,7 +168,10 @@ class _Reader:
                 if t == "child_database":
                     self.rows_of(b["id"], depth + 1)
                 elif b.get("has_children") and t != "child_page" and depth < MAX_DEPTH:
-                    self.blocks_of(b["id"], depth + 1)  # 토글·표·컬럼 안 (하위 페이지는 따로 목록에 나온다)
+                    try:  # 토글·표·컬럼·동기화 블록 안 (하위 페이지는 따로 목록에 나온다)
+                        self.blocks_of(nt.children_id(b), depth + 1)
+                    except nt.NotionError as e:  # 동기화 원본이 허용 안 된 페이지에 있으면 여기만 건너뛴다
+                        self.add(depth + 1, f"(안쪽 블록을 읽지 못함: HTTP {e.status} {e.code})")
             if not data.get("has_more"):
                 return
             cursor = data.get("next_cursor")
