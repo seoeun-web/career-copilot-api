@@ -366,7 +366,8 @@ def _fake_blocks(monkeypatch, pages):
                 n[0] += 1
                 new.append(f"new{n[0]}")
             pos = body.get("position")
-            at = pages[page].index(pos["after_block"]["id"]) + 1 if pos else len(pages[page])
+            at = (0 if pos and pos["type"] == "start" else
+                  pages[page].index(pos["after_block"]["id"]) + 1 if pos else len(pages[page]))
             pages[page][at:at] = new
             return {"results": [{"id": i} for i in new]}
         if method == "DELETE":
@@ -412,3 +413,13 @@ def test_move_blocks_to_a_chosen_spot(monkeypatch):
         if bid in pages[page_id] else (_ for _ in ()).throw(nt.InputError("not on page")))
     r = nt.move("t", "dst", from_page_id="src", block_ids=["b1"], after_block_id="h-info")
     assert pages == {"src": [], "dst": ["h-info", "new1", "x"]} and r["after_block_id"] == "h-info"
+
+
+def test_insert_blocks_at_page_top(monkeypatch):
+    pages = {"pg": ["h-info", "old"]}
+    calls = _fake_blocks(monkeypatch, pages)
+    assert nt.preview_edit("t", "insert_blocks", page_id="pg", block_id="START", text="x")["after"] == "(페이지 맨 위)"
+    nt.edit("t", "insert_blocks", page_id="pg", block_id="start", text="\n".join(f"줄{i}" for i in range(120)))
+    assert pages["pg"][:120] == [f"new{i}" for i in range(1, 121)] and pages["pg"][120:] == ["h-info", "old"]
+    bodies = [b for m, _, b in calls if m == "PATCH"]
+    assert bodies[0]["position"] == {"type": "start"} and bodies[1]["position"]["after_block"]["id"] == "new100"

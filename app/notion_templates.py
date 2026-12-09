@@ -136,13 +136,18 @@ def paragraphs(text: str) -> list[dict]:
     return out
 
 
+START = "start"  # 블록 id 대신 쓰면 페이지 맨 위
+
+
 def append_children(token: str, block_id: str, blocks: list[dict], after_block_id: str | None = None) -> list[str]:
-    """100개씩 붙이고 새 블록 id들을 돌려준다. after_block_id가 있으면 그 블록 바로 뒤에(다음 묶음은 앞 묶음의 마지막
-    블록 뒤에) 넣어 순서를 지킨다. 없으면 끝에."""
+    """100개씩 붙이고 새 블록 id들을 돌려준다. after_block_id가 있으면 그 블록 바로 뒤에, START("start")면 맨 위에
+    (다음 묶음은 앞 묶음의 마지막 블록 뒤에) 넣어 순서를 지킨다. 없으면 끝에."""
     ids: list[str] = []
     for i in range(0, len(blocks), MAX_CHILDREN):
         body: dict = {"children": blocks[i:i + MAX_CHILDREN]}
-        if after_block_id:
+        if after_block_id == START:
+            body["position"] = {"type": "start"}
+        elif after_block_id:
             body["position"] = {"type": "after_block", "after_block": {"id": after_block_id}}
         got = [b["id"] for b in (request(token, "PATCH", f"/blocks/{block_id}/children", body) or {}).get("results", [])
                if isinstance(b, dict) and b.get("id")]
@@ -501,6 +506,12 @@ def _props_payload(token: str, ds_id: str, values: dict) -> tuple[dict, dict]:
     return {n: _prop_value(schema[n], v) for n, v in values.items()}, schema
 
 
+def _anchor(block_id: str | None) -> str | None:
+    """넣을 자리: 'start'(대소문자·공백 무시)면 START, 그 밖엔 그대로."""
+    b = (block_id or "").strip()
+    return START if b.lower() == START else (b or None)
+
+
 def _own_block(token: str, page_id: str, block_id: str) -> dict:
     b = request(token, "GET", f"/blocks/{block_id}")
     parent = b.get("parent") or {}
@@ -555,7 +566,8 @@ def edit(token: str, action: str, *, page_id: str | None = None, database_id: st
     if action == "insert_blocks":
         if not page_id or not (text or "").strip():
             raise InputError("insert_blocks에는 page_id와 text(넣을 내용)가 필요합니다")
-        if block_id:
+        block_id = _anchor(block_id)
+        if block_id and block_id != START:
             _own_block(token, page_id, block_id)  # 이 페이지 맨 위 단계의 블록 뒤에만 넣는다
         new_ids = append_children(token, page_id, paragraphs(normalize_newlines(text)), block_id or None)
         return {"action": action, "page_id": page_id, "after_block_id": block_id or None, "inserted": new_ids,
@@ -600,10 +612,11 @@ def preview_edit(token: str, action: str, *, page_id: str | None = None, databas
     if action == "insert_blocks":
         if not page_id or not (text or "").strip():
             raise InputError("insert_blocks에는 page_id와 text(넣을 내용)가 필요합니다")
-        anchor = _preview(_own_block(token, page_id, block_id)) if block_id else None
+        block_id = _anchor(block_id)
+        where = ("(페이지 맨 위)" if block_id == START else _preview(_own_block(token, page_id, block_id)) if block_id
+                 else "(페이지 끝)")
         n = 200
-        return {"action": action, "target_title": _page_title(token, page_id),
-                "after": anchor if block_id else "(페이지 끝)",
+        return {"action": action, "target_title": _page_title(token, page_id), "after": where,
                 "content_preview": text[:n] + ("…" if len(text) > n else "")}
     if action == "add_row":
         if not database_id or not values:
@@ -650,7 +663,8 @@ def move(token: str, target_page_id: str, page_ids: list[str] | None = None,
                 raise InputError(f"하위 페이지는 page_ids로 옮기세요: {b['id']}")
             if b["type"] not in MOVABLE_BLOCKS or b.get("has_children"):
                 raise InputError(f"이 블록은 옮길 수 없습니다 ({b['type']}{', 안에 다른 블록이 있음' if b.get('has_children') else ''}): {b['id']}")
-        if after_block_id:
+        after_block_id = _anchor(after_block_id)
+        if after_block_id and after_block_id != START:
             _own_block(token, target_page_id, after_block_id)
         append_children(token, target_page_id, [_restorable(b) for b in blocks], after_block_id)
         for b in blocks:
@@ -685,7 +699,8 @@ def preview_move(token: str, target_page_id: str, page_ids: list[str] | None = N
     if after_block_id:
         if not block_ids:
             raise InputError("after_block_id는 block_ids를 옮길 때만 쓸 수 있습니다 (페이지는 대상 페이지 끝에 들어갑니다)")
-        after = _preview(_own_block(token, target_page_id, after_block_id))
+        after_block_id = _anchor(after_block_id)
+        after = "(페이지 맨 위)" if after_block_id == START else _preview(_own_block(token, target_page_id, after_block_id))
     return {"target_page_id": target_page_id, "target_title": _page_title(token, target_page_id), "pages": pages, "blocks": blocks,
             "after": after}
 

@@ -2472,7 +2472,7 @@ class NotionEditIn(BaseModel):
     action: str = Field(description="update_block | delete_blocks | insert_blocks | add_row | update_row")
     page_id: str = Field("", description="update_block·delete_blocks·insert_blocks: 대상 페이지")
     database_id: str = Field("", description="add_row·update_row: 대상 데이터베이스")
-    block_id: str = Field("", description="update_block: 고칠 블록. insert_blocks: 이 블록 바로 뒤에 넣는다(비우면 페이지 끝). 둘 다 notion_read의 block_id")
+    block_id: str = Field("", description="update_block: 고칠 블록. insert_blocks: 이 블록 바로 뒤에 넣는다(비우면 페이지 끝, 'start'면 페이지 맨 위). notion_read의 block_id")
     block_ids: list[str] = Field(default_factory=list, description="delete_blocks: 지울 block_id 목록 (최대 20)")
     row_id: str = Field("", description="update_row: notion_read의 row_id")
     text: str | None = Field(None, description="update_block: 새 글. insert_blocks: 넣을 내용(줄마다 문단, **굵게**·==하이라이트== 가능)")
@@ -2486,7 +2486,7 @@ def notion_edit(body: NotionEditIn):
     """block_id·row_id는 notion_read 결과의 것만 쓰고, 서버가 그 페이지·DB 소속인지 확인한다. 결과의 before(수정 전
     내용)로 되돌릴 수 있다. update_block·delete_blocks·update_row는 사람 확인을 반드시 거친다(status가
     pending_confirmation) — 아직 안 바뀐 것이니 사용자에게 다시 물을 필요 없이 홈페이지에서 승인해 달라고만 안내할 것.
-    insert_blocks는 이미 있는 페이지 안의 원하는 자리(block_id 바로 뒤, 비우면 끝)에 새 내용을 넣는다: 새 페이지를 만들지 말고
+    insert_blocks는 이미 있는 페이지 안의 원하는 자리(block_id 바로 뒤, 'start'면 맨 위, 비우면 끝)에 새 내용을 넣는다: 새 페이지를 만들지 말고
     '「시험 정보」 제목 아래에 넣어줘'처럼 페이지 안에 넣어 달라고 하면 이것을 쓴다. 제목 바로 아래면 그 제목의 block_id,
     그 제목 구역 끝이면 다음 제목 바로 앞 블록의 block_id를 쓴다.
     add_row·insert_blocks는 평소엔 바로 되지만, 방금 웹 도구를 썼다면 마찬가지로 확인을 거친다."""
@@ -2517,7 +2517,7 @@ class NotionMoveIn(BaseModel):
     from_page_id: str = Field("", description="block_ids가 있는 원래 페이지")
     block_ids: list[str] = Field(default_factory=list, description="옮길 블록 (notion_read의 block_id, 최대 50). 대상 페이지 끝에 붙는다")
     after_block_id: str = Field("", description="block_ids를 대상 페이지의 이 블록 바로 뒤에 넣는다 (대상 페이지를 notion_read한 block_id). "
-                                               "비우면 끝. 같은 페이지 안에서 순서를 바꿀 때도 쓴다")
+                                               "비우면 끝, 'start'면 맨 위. 같은 페이지 안에서 순서를 바꿀 때도 쓴다")
 
 
 @app.post("/notion/move", dependencies=[Depends(require_key)], operation_id="notion_move",
