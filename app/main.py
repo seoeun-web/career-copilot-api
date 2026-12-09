@@ -59,6 +59,7 @@ SOURCES = {  # source_type → (출처 이름, 공식 사이트, 등급)
 
 
 QNET_JM_PAGE = "https://www.q-net.or.kr/crf005.do?id=crf00503&jmCd={jm}"  # 큐넷 종목별 상세(시험일정)
+QNET_FEE_PAGE = "https://www.q-net.or.kr/crf005.do?id=crf00503s02&jmCd={jm}"  # 같은 종목의 '시험정보' 탭: 수수료(응시료)가 여기 있다
 
 
 def tech_plan(year: int) -> dict | None:
@@ -348,7 +349,12 @@ def exam_schedule(
         site = "국시원" if "국시원" in (resp.source or "") else "큐넷"
         names = ", ".join(resp.query.get("matched") or [name])
         missing_fee = all(i.fee is None for i in resp.items)
+        fee_pages = _qnet_fee_pages(resp.query.get("matched") or [name]) if missing_fee and site == "큐넷" else []
         resp.next_action = " ".join(filter(None, [
+            ("응시료는 큐넷 종목 페이지의 '시험정보' 탭에 있다: fetch_page로 "
+             + ", ".join(f"url={u}" for u in fee_pages)
+             + " 를 sections=['수수료']로 먼저 읽을 것 (기본정보 탭 crf00503에는 수수료가 없다). "
+             "거기서 찾은 필기·실기 수수료를 쓰고, 아래 웹 검색은 그 밖의 비용을 찾는 데 쓸 것.") if fee_pages else None,
             f"웹 검색 도구(naver_search, kind=web)를 한 번 호출해 queries에 "
             + (f"'{names} 응시료 {site}', " if missing_fee else "")
             + f"'{names} 자격증 발급 수수료', '{names} 필수 교육 비용'을 넣고, "
@@ -586,6 +592,21 @@ def _ncs_info(name: str, duty_cd: str = "", with_elements: bool = False) -> NcsR
                            reason=f"직무코드 {duty_cd or ', '.join(f['duty_cd'] for f in found)}의 정보가 없습니다.")
     return NcsResponse(status="ok", query=query, fetched_at=now, duties=duties, source=N.SOURCE, official_url=N.PAGE,
                        reason=f"{', '.join(d.name for d in duties)}: 능력단위 {sum(len(d.units) for d in duties)}개.")
+
+
+def _qnet_fee_pages(names: list[str]) -> list[str]:
+    """큐넷 국가기술·전문자격 종목의 수수료 탭 주소 (종목 코드를 찾은 것만, 최대 MAX_QUALS개)."""
+    pages = []
+    for n in names:
+        try:
+            cands = [c for c in find_candidates(n, set(), set()) if c.get("qual") and c["name"] == n]
+        except Exception:  # 종목 목록을 못 읽어도 일정 응답은 그대로 돌려준다
+            cands = []
+        for c in cands:
+            url = QNET_FEE_PAGE.format(jm=c["qual"]["jmcd"])
+            if url not in pages:
+                pages.append(url)
+    return pages[:MAX_QUALS]
 
 
 def _qualification_info(name: str, sections: str) -> QualInfoResponse:

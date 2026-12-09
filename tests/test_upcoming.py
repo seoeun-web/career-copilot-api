@@ -132,3 +132,12 @@ def test_fee_search_only_when_asked(at):
     assert "next_action" not in d or "응시료" not in d["next_action"]
     d = get(at(2026, 11, 20), name="정보처리기사", ask_cost="true")
     assert "naver_search" in d["next_action"] and "자격증 발급 수수료" in d["next_action"]
+
+
+def test_qnet_fee_points_to_the_fee_tab(at):
+    # 큐넷 일정에는 응시료가 없다: 기본정보 탭(crf00503)이 아니라 '시험정보' 탭(crf00503s02)을 먼저 읽게 한다
+    d = get(at(2026, 11, 20), name="정보처리기사", ask_cost="true")
+    assert "https://www.q-net.or.kr/crf005.do?id=crf00503s02&jmCd=1320" in d["next_action"]
+    assert "sections=['수수료']" in d["next_action"]
+    d = get(at(2026, 11, 20), name="정보처리기사")
+    assert "next_action" not in d or "crf00503s02" not in d["next_action"]  # 비용을 안 물으면 붙이지 않는다
