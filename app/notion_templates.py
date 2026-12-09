@@ -337,16 +337,40 @@ def _data_source(token: str, database_id: str) -> str:
     return sources[0]["id"]
 
 
+READ_TEXT_LIMIT = 2000  # preview(80자)가 잘린 블록의 전체 글 상한
+
+
+def _read_block(token: str, i: int, b: dict) -> dict:
+    """{index, block_id, type, preview}에 더해: 글이 80자를 넘으면 text(전체), 안에 블록이 있으면(콜아웃·토글·컬럼 등)
+    has_children과 inner(안쪽 글, 들여쓰기로 깊이 표시). 콜아웃에 두 줄 이상 쓰면 둘째 줄부터는 안쪽 블록으로 저장된다."""
+    out = {"index": i, "block_id": b["id"], "type": b["type"], "preview": _preview(b)}
+    t = b["type"]
+    full = _plain((b.get(t) or {}).get("rich_text"))
+    if len(full) > 80:
+        out["text"] = full[:READ_TEXT_LIMIT] + ("…" if len(full) > READ_TEXT_LIMIT else "")
+    if b.get("has_children") and t not in ("child_page", "child_database"):
+        from app import notion_profile as npf  # notion_profile이 이 모듈을 import하므로 여기서
+        r = npf._Reader(token)
+        try:
+            r.blocks_of(b["id"], 0)
+        except NotionError as e:
+            out.update(has_children=True, inner=None, inner_error=f"안쪽 블록을 읽지 못함 (HTTP {e.status} {e.code})")
+            return out
+        out.update(has_children=True, inner="\n".join(r.lines)[:npf.PAGE_CHARS])
+        if r.cut:
+            out["inner_truncated"] = True
+    return out
+
+
 def read(token: str, page_id: str | None = None, database_id: str | None = None) -> dict:
-    """Page → its top-level blocks {index, block_id, type, preview} (an inline
-    database shows up as type child_database, block_id = its database_id).
+    """Page → its top-level blocks {index, block_id, type, preview, text?, has_children?, inner?} (an inline
+    database shows up as type child_database, block_id = its database_id). 콜아웃·토글 안쪽 글은 inner.
     Database → its rows {index, row_id, values}."""
     if bool(page_id) == bool(database_id):
         raise InputError("page_id 또는 database_id 중 하나만 주세요")
     if page_id:
         blocks = _paginate(token, "GET", f"/blocks/{page_id}/children?page_size=100")
-        return {"page_id": page_id, "blocks": [
-            {"index": i, "block_id": b["id"], "type": b["type"], "preview": _preview(b)} for i, b in enumerate(blocks)]}
+        return {"page_id": page_id, "blocks": [_read_block(token, i, b) for i, b in enumerate(blocks)]}
     ds_id = _data_source(token, database_id)
     rows = _paginate(token, "POST", f"/data_sources/{ds_id}/query", {"page_size": 100})
     return {"database_id": database_id, "rows": [

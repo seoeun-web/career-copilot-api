@@ -2404,7 +2404,7 @@ class NotionCreateIn(BaseModel):
     agent_token: str = Field(description=AGENT_TOKEN_DESC)
     template_id: str = Field(description="notion_templates의 id (예: cert-prep)")
     inputs: dict[str, Any] = Field(default_factory=dict, description='템플릿 입력값 {"필드 name": 값}. 날짜는 YYYY-MM-DD')
-    parent_page_id: str = Field("", description="만들 위치 (notion_pages의 page_id). 비우면 노션 최상위(개인 페이지). " + HOME_DESC)
+    parent_page_id: str = Field("", description="만들 위치 (notion_pages의 page_id). 비우면 연결된 홈페이지 아래. " + HOME_DESC)
 
 
 @app.post("/notion/create", dependencies=[Depends(require_key)], operation_id="notion_create",
@@ -2416,7 +2416,7 @@ def notion_create(body: NotionCreateIn):
     user, token, fail = _agent_notion(body.agent_token)
     if fail:
         return fail
-    parent, fail2 = _resolve_home(token, body.parent_page_id)
+    parent, fail2 = _resolve_home(token, body.parent_page_id.strip() or HOME)  # 위치를 안 주면 연결된 홈페이지 아래
     if fail2:
         return fail2
     preview = _notion_call(nt.preview_create, token, body.template_id, body.inputs, parent)
@@ -2430,9 +2430,11 @@ def notion_create(body: NotionCreateIn):
 @app.get("/notion/read", dependencies=[Depends(require_key)], operation_id="notion_read",
          summary="사용자 노션 페이지의 블록 목록 또는 데이터베이스 행 목록 읽기")
 def notion_read(agent_token: str = Query(..., description=AGENT_TOKEN_DESC),
-                page_id: str = Query("", description="페이지 → blocks {index, block_id, type, preview}"),
+                page_id: str = Query("", description="페이지 → blocks {index, block_id, type, preview, text, has_children, inner}"),
                 database_id: str = Query("", description="데이터베이스 → rows {index, row_id, values}")):
-    """notion_edit 전에 호출해 block_id·row_id를 얻는다. 둘 중 하나만 넣을 것."""
+    """notion_edit 전에 호출해 block_id·row_id를 얻는다. 둘 중 하나만 넣을 것.
+    preview는 80자까지만이다. 글이 더 길면 text에 전체가, 콜아웃·토글·컬럼처럼 안에 블록이 있으면 inner에 안쪽 글이 있다.
+    페이지 내용을 답할 때는 preview가 아니라 text·inner까지 읽고 답할 것."""
     from app import notion_templates as nt
     _, token, fail = _agent_notion(agent_token)
     return fail or _notion_call(nt.read, token, page_id=page_id or None, database_id=database_id or None)
@@ -2442,7 +2444,7 @@ class NotionNoteIn(BaseModel):
     agent_token: str = Field(description=AGENT_TOKEN_DESC)
     title: str = Field(min_length=1, max_length=2000, description="사용자가 정한 제목 그대로")
     content: str = Field("", max_length=50000, description="사용자가 준 내용 그대로 (요약·수정하지 말 것). 줄바꿈은 그대로 문단이 된다")
-    parent_page_id: str = Field("", description="저장 위치 (notion_pages의 page_id). 비우면 노션 최상위(개인 페이지). " + HOME_DESC)
+    parent_page_id: str = Field("", description="저장 위치 (notion_pages의 page_id). 비우면 연결된 홈페이지 아래. " + HOME_DESC)
 
 
 @app.post("/notion/note", dependencies=[Depends(require_key)], operation_id="notion_note",
@@ -2454,7 +2456,7 @@ def notion_note(body: NotionNoteIn):
     user, token, fail = _agent_notion(body.agent_token)
     if fail:
         return fail
-    parent, fail2 = _resolve_home(token, body.parent_page_id)
+    parent, fail2 = _resolve_home(token, body.parent_page_id.strip() or HOME)  # 위치를 안 주면 연결된 홈페이지 아래
     if fail2:
         return fail2
     preview = _notion_call(nt.preview_note, token, body.title, body.content, parent)

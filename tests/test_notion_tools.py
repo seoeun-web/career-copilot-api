@@ -62,8 +62,11 @@ def test_create_uses_that_users_token(monkeypatch):
                                                   "inputs": {"exam_name": "정보처리기사"}, "parent_page_id": "parent-1"}).json()
     assert r["status"] == "ok" and r["page_url"] == "https://notion.so/pg"
     assert seen == [("ntn_B", "cert-prep", {"exam_name": "정보처리기사"}, "parent-1")]
+    from app import notion_todos as todo
+    monkeypatch.setattr(todo, "_call", lambda token, m, path, body=None: {"results": [
+        {"id": "home-pg", "created_time": "2025-03-01T00:00:00Z", "parent": {"type": "workspace"}, "properties": {}}]})
     c.post("/notion/create", headers=K, json={"agent_token": tok("uid-b"), "template_id": "cert-prep"})
-    assert seen[-1][3] is None  # 위치를 안 주면 None → 노션 최상위
+    assert seen[-1][3] == "home-pg"  # 위치를 안 주면 연결된 홈페이지 아래 (최상위에 흩어지지 않게)
 
 
 def test_errors_become_status(monkeypatch):
@@ -114,8 +117,12 @@ def test_tools_in_dify_openapi_with_agent_token():
     assert any(p["name"] == "agent_token" for p in ops["notion_read"][1]["parameters"])
 
 
-def test_note_saves_verbatim_at_workspace_top_by_default_with_that_users_token(monkeypatch):
+def test_note_saves_verbatim_under_connected_home_by_default_with_that_users_token(monkeypatch):
+    from app import notion_todos as todo
     calls = []
+    monkeypatch.setattr(todo, "_call", lambda token, m, path, body=None: {"results": [
+        {"id": "later-note", "created_time": "2026-11-23T00:00:00Z", "parent": {"type": "workspace"}, "properties": {}},
+        {"id": "home-pg", "created_time": "2025-03-01T00:00:00Z", "parent": {"type": "workspace"}, "properties": {}}]})
 
     def fake_preview_note(token, title, content, parent_page_id=None):
         if not title.strip():
@@ -129,11 +136,11 @@ def test_note_saves_verbatim_at_workspace_top_by_default_with_that_users_token(m
     monkeypatch.setattr(nt, "request", req)
     content = "  첫 줄 그대로  \n\n" + "가" * 2500 + "\n" + "\n".join(f"줄{i}" for i in range(150))
     r = c.post("/notion/note", headers=K, json={"agent_token": tok("uid-a"), "title": " 내 제목 (원문) ", "content": content}).json()
-    assert r["status"] == "ok" and r["page_url"] == "https://notion.so/note-1" and r["in_workspace_root"]
+    assert r["status"] == "ok" and r["page_url"] == "https://notion.so/note-1" and not r["in_workspace_root"]
     assert {t for t, *_ in calls} == {"ntn_A"}  # 그 사용자의 노션 토큰만
     assert [p for _, m, p, _ in calls if m == "POST"] == ["/pages"]  # 폴더를 찾거나 만들지 않는다
     note = calls[0][3]
-    assert note["parent"] == {"type": "workspace", "workspace": True}  # 위치를 안 주면 노션 최상위
+    assert note["parent"] == {"type": "page_id", "page_id": "home-pg"}  # 위치를 안 주면 연결된 홈페이지(처음 페이지) 아래
     assert note["properties"]["title"]["title"][0]["text"]["content"] == " 내 제목 (원문) "  # 제목 그대로
     appended = [b for _, m, p, b in calls if m == "PATCH"]
     blocks = note["children"] + [x for b in appended for x in b["children"]]
@@ -234,14 +241,14 @@ def test_conditional_create_executes_without_recent_web_tool_but_pends_after_it(
     created = []
     monkeypatch.setattr(nt, "create", lambda *a, **k: created.append(1) or
                         {"page_id": "pg", "page_url": "u", "databases": {}, "manual_steps": []})
-    r = c.post("/notion/create", headers=K, json={"agent_token": tok("uid-a"), "template_id": "cert-prep"}).json()
+    r = c.post("/notion/create", headers=K, json={"agent_token": tok("uid-a"), "template_id": "cert-prep", "parent_page_id": "p"}).json()
     assert r["status"] == "ok" and created == [1]  # 웹 도구를 안 썼으니 바로 실행
 
     monkeypatch.setattr(PA, "recently_used_web_tool", lambda user: True)
     created.clear()
     pended = {}
     monkeypatch.setattr(PA, "create_pending", lambda user, kind, action, params, preview: pended.update(kind=kind) or {"id": "pend-2"})
-    r = c.post("/notion/create", headers=K, json={"agent_token": tok("uid-a"), "template_id": "cert-prep"}).json()
+    r = c.post("/notion/create", headers=K, json={"agent_token": tok("uid-a"), "template_id": "cert-prep", "parent_page_id": "p"}).json()
     assert r["status"] == "pending_confirmation" and not created  # 방금 웹 도구를 썼으니 확인부터
 
 
@@ -267,3 +274,30 @@ def test_agent_token_carries_no_email():
     body = json.loads(base64.urlsafe_b64decode(t.split(".")[0] + "=="))
     assert set(body) == {"uid", "exp"} and "example" not in t
     assert users.verify_agent_token(t).id == "uid-a"
+
+
+def test_read_includes_callout_inner_text_and_full_text(monkeypatch):
+    def rt(text):
+        return [{"plain_text": text}]
+    long = "가" * 120
+    children = {
+        "pg": [{"id": "co", "type": "callout", "has_children": True, "callout": {"rich_text": rt("목표: 정처기 합격")}},
+               {"id": "p1", "type": "paragraph", "has_children": False, "paragraph": {"rich_text": rt(long)}},
+               {"id": "sub", "type": "child_page", "has_children": True, "child_page": {"title": "하위"}}],
+        "co": [{"id": "c1", "type": "paragraph", "has_children": False, "paragraph": {"rich_text": rt("필기 3월, 실기 6월")}},
+               {"id": "c2", "type": "bulleted_list_item", "has_children": True, "bulleted_list_item": {"rich_text": rt("과목")}}],
+        "c2": [{"id": "c3", "type": "to_do", "has_children": False, "to_do": {"rich_text": rt("데이터베이스"), "checked": True}}],
+    }
+    seen = []
+
+    def req(token, method, path, body=None):
+        bid = path.split("/")[2]
+        seen.append(bid)
+        return {"results": children[bid], "has_more": False}
+    monkeypatch.setattr(nt, "request", req)
+    blocks = nt.read("tok", page_id="pg")["blocks"]
+    co, p1, sub = blocks
+    assert co["preview"] == "목표: 정처기 합격" and co["has_children"]
+    assert co["inner"] == "필기 3월, 실기 6월\n- 과목\n  [x] 데이터베이스"  # 콜아웃 둘째 줄부터(안쪽 블록)와 그 안까지
+    assert p1["text"] == long and p1["preview"].endswith("…")  # 80자 넘는 글은 전체도
+    assert "inner" not in sub and "sub" not in seen  # 하위 페이지 내용은 따로 읽는다
