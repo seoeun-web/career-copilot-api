@@ -884,7 +884,7 @@
     const p = u.preview || {};
     if (u.kind === "notion_create" || u.kind === "notion_note") return `'${p.page_title || p.title || ""}' 만들기`;
     if (u.kind === "notion_edit") {
-      return { update_block: "블록 수정", delete_blocks: "블록 삭제", add_row: "행 추가", update_row: "행 수정" }[u.action] || "노션 편집";
+      return { update_block: "블록 수정", delete_blocks: "블록 삭제", insert_blocks: "내용 넣기", add_row: "행 추가", update_row: "행 수정" }[u.action] || "노션 편집";
     }
     if (u.kind === "notion_move") return "이동";
     if (u.kind === "notion_schedule_save" || u.kind === "notion_schedule_edit") {
@@ -905,7 +905,10 @@
     } else if (u.kind === "notion_edit") {
       if (u.action === "update_block") lines.push(`지금 내용: ${p.before || ""}`);
       else if (u.action === "delete_blocks") (p.blocks || []).forEach((b) => lines.push(`지울 내용: ${b.preview || ""}`));
-      else if (u.action === "add_row") Object.entries(p.values || {}).forEach(([k, v]) => lines.push(`${k}: ${fmtVal(v)}`));
+      else if (u.action === "insert_blocks") {
+        lines.push(`위치: ${p.target_title || ""} · ${p.after || ""} 바로 뒤`);
+        if (p.content_preview) lines.push(`내용: ${p.content_preview}`);
+      } else if (u.action === "add_row") Object.entries(p.values || {}).forEach(([k, v]) => lines.push(`${k}: ${fmtVal(v)}`));
       else if (u.action === "update_row") {
         Object.entries(p.after || {}).forEach(([k, v]) => lines.push(`${k}: ${fmtVal((p.before || {})[k])} → ${fmtVal(v)}`));
       }
@@ -913,6 +916,7 @@
       lines.push(`대상: ${p.target_title || ""}`);
       (p.pages || []).forEach((x) => lines.push(`페이지: ${x.title || ""}`));
       (p.blocks || []).forEach((x) => lines.push(`내용: ${x.preview || ""}`));
+      if (p.after) lines.push(`넣을 자리: '${p.after}' 바로 뒤`);
     } else if (u.kind === "notion_schedule_save") {
       lines.push(`${p.title || ""} · ${fmtVal({ start: p.start, end: p.end })} · ${p.category || ""}`);
       if (p.memo) lines.push(`메모: ${p.memo}`);

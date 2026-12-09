@@ -155,7 +155,7 @@ def test_note_saves_verbatim_under_connected_home_by_default_with_that_users_tok
 def test_move_pages_and_blocks(monkeypatch):
     calls = []
 
-    def fake_preview_move(token, target_page_id, page_ids=None, from_page_id=None, block_ids=None):
+    def fake_preview_move(token, target_page_id, page_ids=None, from_page_id=None, block_ids=None, after_block_id=None):
         # 실제 move()와 같은 검증만 흉내 낸다(네트워크 없이): b2는 하위 블록이 있어 못 옮긴다
         if block_ids and "b2" in block_ids:
             raise nt.InputError("이 블록은 옮길 수 없습니다: b2")
@@ -343,3 +343,83 @@ def test_read_handles_other_block_types(monkeypatch):
     assert b["sy"]["inner"] == "동기화 원본 글"  # 붙여 넣은 동기화 블록은 원본에서
     assert b["sy2"]["inner"] is None and "404" in b["sy2"]["inner_error"]
     assert b["un"]["preview"] == "(노션 API로 읽을 수 없는 블록: unsupported)"
+
+
+def _fake_blocks(monkeypatch, pages):
+    """pages = {page_id: [block_id...]}. append는 position대로 실제로 끼워 넣어, 순서를 확인할 수 있게 한다."""
+    calls, n = [], [0]
+
+    def req(token, method, path, body=None):
+        calls.append((method, path, body))
+        parts = path.split("?")[0].split("/")
+        if method == "GET" and parts[1] == "blocks" and len(parts) == 3:
+            bid = parts[2]
+            owner = next((p for p, ids in pages.items() if bid in ids), "elsewhere")
+            return {"id": bid, "type": "heading_2", "parent": {"type": "page_id", "page_id": owner},
+                    "heading_2": {"rich_text": [{"plain_text": f"제목 {bid}"}]}}
+        if method == "GET" and parts[1] == "pages":
+            return {"properties": {"t": {"type": "title", "title": [{"plain_text": "정보처리기사 준비"}]}}}
+        if method == "PATCH" and path.endswith("/children"):
+            page = parts[2]
+            new = []
+            for _ in body["children"]:
+                n[0] += 1
+                new.append(f"new{n[0]}")
+            pos = body.get("position")
+            at = (0 if pos and pos["type"] == "start" else
+                  pages[page].index(pos["after_block"]["id"]) + 1 if pos else len(pages[page]))
+            pages[page][at:at] = new
+            return {"results": [{"id": i} for i in new]}
+        if method == "DELETE":
+            for ids in pages.values():
+                if parts[2] in ids:
+                    ids.remove(parts[2])
+            return {}
+        return {}
+    monkeypatch.setattr(nt, "request", req)
+    return calls
+
+
+def test_insert_blocks_goes_right_after_the_chosen_block_and_keeps_order_past_100(monkeypatch):
+    pages = {"pg": ["h-info", "old", "h-subj"]}
+    calls = _fake_blocks(monkeypatch, pages)
+    p = nt.preview_edit("t", "insert_blocks", page_id="pg", block_id="h-info", text="시험일: 공식 일정 확인\n**응시료**")
+    assert p["after"] == "제목 h-info" and p["target_title"] == "정보처리기사 준비"
+    r = nt.edit("t", "insert_blocks", page_id="pg", block_id="h-info", text="\n".join(f"줄{i}" for i in range(150)))
+    assert pages["pg"][0] == "h-info" and pages["pg"][1:151] == [f"new{i}" for i in range(1, 151)]  # 제목 바로 아래, 순서 그대로
+    assert pages["pg"][151:] == ["old", "h-subj"] and r["inserted"] == [f"new{i}" for i in range(1, 151)]
+    second = [b for m, _, b in calls if m == "PATCH"][1]
+    assert second["position"]["after_block"]["id"] == "new100"  # 두 번째 묶음은 첫 묶음 끝 뒤에
+    nt.edit("t", "insert_blocks", page_id="pg", text="끝에")
+    assert pages["pg"][-1] == "new151"
+    with pytest.raises(nt.InputError):
+        nt.edit("t", "insert_blocks", page_id="pg", block_id="not-on-page", text="x")  # 다른 페이지 블록 뒤에는 못 넣음
+    with pytest.raises(nt.InputError):
+        nt.preview_edit("t", "insert_blocks", page_id="pg", text="   ")
+
+
+def test_insert_blocks_endpoint_is_conditional_like_add_row(monkeypatch):
+    monkeypatch.setattr(PA, "recently_used_web_tool", lambda user: False)
+    assert _real_needs_confirmation(users.User("uid-a", "", None), "notion_edit", "insert_blocks") is False
+    monkeypatch.setattr(PA, "recently_used_web_tool", lambda user: True)
+    assert _real_needs_confirmation(users.User("uid-a", "", None), "notion_edit", "insert_blocks") is True
+
+
+def test_move_blocks_to_a_chosen_spot(monkeypatch):
+    pages = {"src": ["b1"], "dst": ["h-info", "x"]}
+    _fake_blocks(monkeypatch, pages)
+    monkeypatch.setattr(nt, "_own_block", lambda token, page_id, bid: {
+        "id": bid, "type": "paragraph", "has_children": False, "paragraph": {"rich_text": [{"text": {"content": "옮길 글"}}]}}
+        if bid in pages[page_id] else (_ for _ in ()).throw(nt.InputError("not on page")))
+    r = nt.move("t", "dst", from_page_id="src", block_ids=["b1"], after_block_id="h-info")
+    assert pages == {"src": [], "dst": ["h-info", "new1", "x"]} and r["after_block_id"] == "h-info"
+
+
+def test_insert_blocks_at_page_top(monkeypatch):
+    pages = {"pg": ["h-info", "old"]}
+    calls = _fake_blocks(monkeypatch, pages)
+    assert nt.preview_edit("t", "insert_blocks", page_id="pg", block_id="START", text="x")["after"] == "(페이지 맨 위)"
+    nt.edit("t", "insert_blocks", page_id="pg", block_id="start", text="\n".join(f"줄{i}" for i in range(120)))
+    assert pages["pg"][:120] == [f"new{i}" for i in range(1, 121)] and pages["pg"][120:] == ["h-info", "old"]
+    bodies = [b for m, _, b in calls if m == "PATCH"]
+    assert bodies[0]["position"] == {"type": "start"} and bodies[1]["position"]["after_block"]["id"] == "new100"

@@ -98,3 +98,22 @@ def test_live_note(content):
         assert "\n".join(nt._plain(b["paragraph"]["rich_text"]) for b in blocks) == content
     finally:
         nt.request(token, "PATCH", f"/pages/{r['page_id']}", {"in_trash": True})
+
+
+def test_note_turns_bold_and_highlight_marks_into_notion_formatting(calls):
+    nt.note("t", "공부 기록", "오늘 **정규화**가 ==헷갈렸다==\nif a == b and c == d\n짝 없는 ** 별표\n==**둘 다**==", "parent")
+    paras = calls[0][2]["children"]
+    first = paras[0]["paragraph"]["rich_text"]
+    assert [(r["text"]["content"], r.get("annotations")) for r in first] == [
+        ("오늘 ", None), ("정규화", {"bold": True}), ("가 ", None), ("헷갈렸다", {"color": "yellow_background"})]
+    for i, line in ((1, "if a == b and c == d"), (2, "짝 없는 ** 별표")):  # 코드·짝 없는 기호는 글자 그대로
+        runs = paras[i]["paragraph"]["rich_text"]
+        assert "".join(r["text"]["content"] for r in runs) == line and not any("annotations" in r for r in runs)
+    assert paras[3]["paragraph"]["rich_text"][0]["annotations"] == {"color": "yellow_background", "bold": True}
+    assert calls[0][2]["properties"]["title"]["title"][0]["text"]["content"] == "공부 기록"  # 제목은 꾸미지 않는다
+
+
+def test_template_callout_is_colored_and_formatted():
+    b = nt._block({"callout": "목표: {goal}"}, {"goal": "**필기** 한 번에 합격"})
+    assert b["callout"]["color"] == "blue_background"
+    assert b["callout"]["rich_text"][1] == {"type": "text", "text": {"content": "필기"}, "annotations": {"bold": True}}

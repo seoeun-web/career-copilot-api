@@ -1592,7 +1592,7 @@ def _pending_label(row: dict) -> str:
     if kind in ("notion_create", "notion_note"):
         return f"'{p.get('page_title') or p.get('title') or ''}' 만들기".strip()
     if kind == "notion_edit":
-        return {"update_block": "블록 수정", "delete_blocks": "블록 삭제", "add_row": "행 추가",
+        return {"update_block": "블록 수정", "delete_blocks": "블록 삭제", "insert_blocks": "내용 넣기", "add_row": "행 추가",
                "update_row": "행 수정"}.get(action, "노션 편집")
     if kind == "notion_move":
         return "이동"
@@ -2469,13 +2469,13 @@ def notion_note(body: NotionNoteIn):
 
 class NotionEditIn(BaseModel):
     agent_token: str = Field(description=AGENT_TOKEN_DESC)
-    action: str = Field(description="update_block | delete_blocks | add_row | update_row")
-    page_id: str = Field("", description="update_block·delete_blocks: 대상 페이지")
+    action: str = Field(description="update_block | delete_blocks | insert_blocks | add_row | update_row")
+    page_id: str = Field("", description="update_block·delete_blocks·insert_blocks: 대상 페이지")
     database_id: str = Field("", description="add_row·update_row: 대상 데이터베이스")
-    block_id: str = Field("", description="update_block: notion_read의 block_id")
+    block_id: str = Field("", description="update_block: 고칠 블록. insert_blocks: 이 블록 바로 뒤에 넣는다(비우면 페이지 끝, 'start'면 페이지 맨 위). notion_read의 block_id")
     block_ids: list[str] = Field(default_factory=list, description="delete_blocks: 지울 block_id 목록 (최대 20)")
     row_id: str = Field("", description="update_row: notion_read의 row_id")
-    text: str | None = Field(None, description="update_block: 새 글")
+    text: str | None = Field(None, description="update_block: 새 글. insert_blocks: 넣을 내용(줄마다 문단, **굵게**·==하이라이트== 가능)")
     checked: bool | None = Field(None, description="update_block: to_do 체크 상태")
     values: dict[str, Any] = Field(default_factory=dict, description='add_row·update_row: {"속성 이름": 값}')
 
@@ -2486,7 +2486,10 @@ def notion_edit(body: NotionEditIn):
     """block_id·row_id는 notion_read 결과의 것만 쓰고, 서버가 그 페이지·DB 소속인지 확인한다. 결과의 before(수정 전
     내용)로 되돌릴 수 있다. update_block·delete_blocks·update_row는 사람 확인을 반드시 거친다(status가
     pending_confirmation) — 아직 안 바뀐 것이니 사용자에게 다시 물을 필요 없이 홈페이지에서 승인해 달라고만 안내할 것.
-    add_row는 평소엔 바로 되지만, 방금 웹 도구를 썼다면 마찬가지로 확인을 거친다."""
+    insert_blocks는 이미 있는 페이지 안의 원하는 자리(block_id 바로 뒤, 'start'면 맨 위, 비우면 끝)에 새 내용을 넣는다: 새 페이지를 만들지 말고
+    '「시험 정보」 제목 아래에 넣어줘'처럼 페이지 안에 넣어 달라고 하면 이것을 쓴다. 제목 바로 아래면 그 제목의 block_id,
+    그 제목 구역 끝이면 다음 제목 바로 앞 블록의 block_id를 쓴다.
+    add_row·insert_blocks는 평소엔 바로 되지만, 방금 웹 도구를 썼다면 마찬가지로 확인을 거친다."""
     from app import notion_templates as nt
     user, token, fail = _agent_notion(body.agent_token)
     if fail:
@@ -2495,7 +2498,7 @@ def notion_edit(body: NotionEditIn):
         return {"status": "invalid", "reason": "한 번에 최대 20개까지 지울 수 있습니다"}
     preview = _notion_call(nt.preview_edit, token, body.action, page_id=body.page_id or None, database_id=body.database_id or None,
                            block_id=body.block_id or None, block_ids=body.block_ids or None, row_id=body.row_id or None,
-                           values=body.values or None)
+                           values=body.values or None, text=body.text)
     if preview["status"] != "ok":
         return preview
     params = {"page_id": body.page_id or None, "database_id": body.database_id or None, "block_id": body.block_id or None,
@@ -2513,6 +2516,8 @@ class NotionMoveIn(BaseModel):
     page_ids: list[str] = Field(default_factory=list, description="통째로 옮길 페이지 id 목록 (하위 내용·링크 그대로)")
     from_page_id: str = Field("", description="block_ids가 있는 원래 페이지")
     block_ids: list[str] = Field(default_factory=list, description="옮길 블록 (notion_read의 block_id, 최대 50). 대상 페이지 끝에 붙는다")
+    after_block_id: str = Field("", description="block_ids를 대상 페이지의 이 블록 바로 뒤에 넣는다 (대상 페이지를 notion_read한 block_id). "
+                                               "비우면 끝, 'start'면 맨 위. 같은 페이지 안에서 순서를 바꿀 때도 쓴다")
 
 
 @app.post("/notion/move", dependencies=[Depends(require_key)], operation_id="notion_move",
@@ -2531,14 +2536,16 @@ def notion_move(body: NotionMoveIn):
     if fail2:
         return fail2
     preview = _notion_call(nt.preview_move, token, target, page_ids=body.page_ids or None,
-                           from_page_id=body.from_page_id or None, block_ids=body.block_ids or None)
+                           from_page_id=body.from_page_id or None, block_ids=body.block_ids or None,
+                           after_block_id=body.after_block_id or None)
     if preview["status"] != "ok":
         return preview
     params = {"target_page_id": target, "page_ids": body.page_ids or None, "from_page_id": body.from_page_id or None,
-             "block_ids": body.block_ids or None}
+             "block_ids": body.block_ids or None, "after_block_id": body.after_block_id or None}
     gated = _maybe_confirm(user, "notion_move", None, params, preview)
     return gated or _notion_call(lambda: nt.move(token, target, page_ids=body.page_ids or None,
-                                                 from_page_id=body.from_page_id or None, block_ids=body.block_ids or None))
+                                                 from_page_id=body.from_page_id or None, block_ids=body.block_ids or None,
+                                                 after_block_id=body.after_block_id or None))
 
 
 class ScheduleIn(BaseModel):
