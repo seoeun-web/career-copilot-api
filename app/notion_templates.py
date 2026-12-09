@@ -136,9 +136,20 @@ def paragraphs(text: str) -> list[dict]:
     return out
 
 
-def append_children(token: str, block_id: str, blocks: list[dict]) -> None:
+def append_children(token: str, block_id: str, blocks: list[dict], after_block_id: str | None = None) -> list[str]:
+    """100개씩 붙이고 새 블록 id들을 돌려준다. after_block_id가 있으면 그 블록 바로 뒤에(다음 묶음은 앞 묶음의 마지막
+    블록 뒤에) 넣어 순서를 지킨다. 없으면 끝에."""
+    ids: list[str] = []
     for i in range(0, len(blocks), MAX_CHILDREN):
-        request(token, "PATCH", f"/blocks/{block_id}/children", {"children": blocks[i:i + MAX_CHILDREN]})
+        body: dict = {"children": blocks[i:i + MAX_CHILDREN]}
+        if after_block_id:
+            body["position"] = {"type": "after_block", "after_block": {"id": after_block_id}}
+        got = [b["id"] for b in (request(token, "PATCH", f"/blocks/{block_id}/children", body) or {}).get("results", [])
+               if isinstance(b, dict) and b.get("id")]
+        ids += got
+        if after_block_id and got:
+            after_block_id = got[-1]
+    return ids
 
 
 def create_page(token: str, body: dict, blocks: list[dict]) -> dict:
@@ -541,6 +552,14 @@ def edit(token: str, action: str, *, page_id: str | None = None, database_id: st
             request(token, "DELETE", f"/blocks/{i}")
         return {"action": action, "deleted": ids, "before": [
             {"block_id": b["id"], "block": _restorable(b)} for b in blocks]}
+    if action == "insert_blocks":
+        if not page_id or not (text or "").strip():
+            raise InputError("insert_blocks에는 page_id와 text(넣을 내용)가 필요합니다")
+        if block_id:
+            _own_block(token, page_id, block_id)  # 이 페이지 맨 위 단계의 블록 뒤에만 넣는다
+        new_ids = append_children(token, page_id, paragraphs(normalize_newlines(text)), block_id or None)
+        return {"action": action, "page_id": page_id, "after_block_id": block_id or None, "inserted": new_ids,
+                "before": None}
     if action == "add_row":
         if not database_id or not values:
             raise InputError("add_row에는 database_id와 values가 필요합니다")
@@ -558,12 +577,12 @@ def edit(token: str, action: str, *, page_id: str | None = None, database_id: st
         request(token, "PATCH", f"/pages/{row_id}", {"properties": payload})
         return {"action": action, "row_id": row_id,
                 "before": {n: _simple(r["properties"][n]) for n in values}}
-    raise InputError(f"알 수 없는 action: {action} (update_block, delete_blocks, add_row, update_row)")
+    raise InputError(f"알 수 없는 action: {action} (update_block, delete_blocks, insert_blocks, add_row, update_row)")
 
 
 def preview_edit(token: str, action: str, *, page_id: str | None = None, database_id: str | None = None,
                  block_id: str | None = None, block_ids: list[str] | None = None, row_id: str | None = None,
-                 values: dict | None = None) -> dict:
+                 values: dict | None = None, text: str | None = None) -> dict:
     """edit()과 같은 확인(소속·형식)만 하고 아무것도 바꾸지 않는다. 사람 확인 카드에 쓸 "지금 상태"를 돌려준다."""
     if action == "update_block":
         if not page_id or not block_id:
@@ -578,6 +597,14 @@ def preview_edit(token: str, action: str, *, page_id: str | None = None, databas
             raise InputError("delete_blocks에는 page_id와 block_ids가 필요합니다")
         blocks = [_own_block(token, page_id, i) for i in ids]
         return {"action": action, "blocks": [{"block_id": b["id"], "preview": _preview(b)} for b in blocks]}
+    if action == "insert_blocks":
+        if not page_id or not (text or "").strip():
+            raise InputError("insert_blocks에는 page_id와 text(넣을 내용)가 필요합니다")
+        anchor = _preview(_own_block(token, page_id, block_id)) if block_id else None
+        n = 200
+        return {"action": action, "target_title": _page_title(token, page_id),
+                "after": anchor if block_id else "(페이지 끝)",
+                "content_preview": text[:n] + ("…" if len(text) > n else "")}
     if action == "add_row":
         if not database_id or not values:
             raise InputError("add_row에는 database_id와 values가 필요합니다")
@@ -591,7 +618,7 @@ def preview_edit(token: str, action: str, *, page_id: str | None = None, databas
         _props_payload(token, ds_id, values)  # 속성 이름이 유효한지는 여기서 미리 확인 (실행 때와 같은 오류를 미리 알림)
         return {"action": action, "row_id": row_id, "before": {n: _simple(r["properties"][n]) for n in values if n in r["properties"]},
                 "after": values}
-    raise InputError(f"알 수 없는 action: {action} (update_block, delete_blocks, add_row, update_row)")
+    raise InputError(f"알 수 없는 action: {action} (update_block, delete_blocks, insert_blocks, add_row, update_row)")
 
 
 # --- move -------------------------------------------------------------------
@@ -599,8 +626,9 @@ MOVABLE_BLOCKS = TEXT_BLOCKS + ("code", "divider")
 
 
 def move(token: str, target_page_id: str, page_ids: list[str] | None = None,
-         from_page_id: str | None = None, block_ids: list[str] | None = None) -> dict:
-    """페이지는 노션 이동 API로 옮기고(링크·하위 내용 그대로), 블록은 API로 옮길 수 없어 대상 끝에 복사한 뒤 원본을 지운다.
+         from_page_id: str | None = None, block_ids: list[str] | None = None, after_block_id: str | None = None) -> dict:
+    """페이지는 노션 이동 API로 옮기고(링크·하위 내용 그대로), 블록은 API로 옮길 수 없어 대상에 복사한 뒤 원본을 지운다
+    (after_block_id가 있으면 대상 페이지의 그 블록 바로 뒤에, 없으면 끝에).
     블록은 모두 확인한 뒤에 복사하고, 복사가 끝난 뒤에만 지운다 (중간에 실패해도 원본은 남는다)."""
     if not target_page_id or not (page_ids or block_ids):
         raise InputError("target_page_id와 page_ids 또는 block_ids가 필요합니다")
@@ -622,15 +650,19 @@ def move(token: str, target_page_id: str, page_ids: list[str] | None = None,
                 raise InputError(f"하위 페이지는 page_ids로 옮기세요: {b['id']}")
             if b["type"] not in MOVABLE_BLOCKS or b.get("has_children"):
                 raise InputError(f"이 블록은 옮길 수 없습니다 ({b['type']}{', 안에 다른 블록이 있음' if b.get('has_children') else ''}): {b['id']}")
-        append_children(token, target_page_id, [_restorable(b) for b in blocks])
+        if after_block_id:
+            _own_block(token, target_page_id, after_block_id)
+        append_children(token, target_page_id, [_restorable(b) for b in blocks], after_block_id)
         for b in blocks:
             request(token, "DELETE", f"/blocks/{b['id']}")
         moved_blocks = [b["id"] for b in blocks]
-    return {"target_page_id": target_page_id, "moved_pages": moved_pages, "moved_blocks": moved_blocks}
+    return {"target_page_id": target_page_id, "moved_pages": moved_pages, "moved_blocks": moved_blocks,
+            "after_block_id": after_block_id}
 
 
 def preview_move(token: str, target_page_id: str, page_ids: list[str] | None = None,
-                 from_page_id: str | None = None, block_ids: list[str] | None = None) -> dict:
+                 from_page_id: str | None = None, block_ids: list[str] | None = None,
+                 after_block_id: str | None = None) -> dict:
     """move()와 같은 확인만 하고 아무것도 옮기지 않는다."""
     if not target_page_id or not (page_ids or block_ids):
         raise InputError("target_page_id와 page_ids 또는 block_ids가 필요합니다")
@@ -649,7 +681,13 @@ def preview_move(token: str, target_page_id: str, page_ids: list[str] | None = N
             if b["type"] not in MOVABLE_BLOCKS or b.get("has_children"):
                 raise InputError(f"이 블록은 옮길 수 없습니다 ({b['type']}{', 안에 다른 블록이 있음' if b.get('has_children') else ''}): {b['id']}")
             blocks.append({"block_id": b["id"], "preview": _preview(b)})
-    return {"target_page_id": target_page_id, "target_title": _page_title(token, target_page_id), "pages": pages, "blocks": blocks}
+    after = None
+    if after_block_id:
+        if not block_ids:
+            raise InputError("after_block_id는 block_ids를 옮길 때만 쓸 수 있습니다 (페이지는 대상 페이지 끝에 들어갑니다)")
+        after = _preview(_own_block(token, target_page_id, after_block_id))
+    return {"target_page_id": target_page_id, "target_title": _page_title(token, target_page_id), "pages": pages, "blocks": blocks,
+            "after": after}
 
 
 # --- notes (free-form, verbatim) ---------------------------------------------

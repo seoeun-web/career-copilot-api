@@ -27,7 +27,7 @@ ALWAYS_CONFIRM = {
 }
 # 평소엔 바로 실행, 최근 웹 도구를 불렀으면 확인 (새로 만들기 계열)
 CONDITIONAL_CONFIRM = {
-    ("notion_create", None), ("notion_note", None), ("notion_edit", "add_row"), ("notion_schedule_save", None),
+    ("notion_create", None), ("notion_note", None), ("notion_edit", "add_row"), ("notion_edit", "insert_blocks"), ("notion_schedule_save", None),
 }
 KINDS = {k for k, _ in ALWAYS_CONFIRM | CONDITIONAL_CONFIRM}
 
@@ -158,7 +158,8 @@ def _execute(user, token: str, kind: str, action: str | None, params: dict) -> d
                        values=params.get("values") or None)
     if kind == "notion_move":
         return nt.move(token, params["target_page_id"], page_ids=params.get("page_ids") or None,
-                       from_page_id=params.get("from_page_id") or None, block_ids=params.get("block_ids") or None)
+                       from_page_id=params.get("from_page_id") or None, block_ids=params.get("block_ids") or None,
+                       after_block_id=params.get("after_block_id") or None)
     if kind == "notion_schedule_save":
         return exams.add_record(user, token, params["title"], params["start"], params.get("end"), params["category"],
                                 params.get("memo"), params.get("source"), params.get("fee"))
