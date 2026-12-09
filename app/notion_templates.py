@@ -87,16 +87,50 @@ def _rt(text: str) -> list[dict]:
     return [{"type": "text", "text": {"content": text[i:i + TEXT_LIMIT]}} for i in range(0, len(text), TEXT_LIMIT)] if text else []
 
 
+HIGHLIGHT = "yellow_background"
+CALLOUT_COLOR = "blue_background"
+# 기호 바로 안쪽이 공백이면 강조가 아니다: 'if a == b and c == d' 같은 코드·수식은 그대로 둔다
+_EMPH = re.compile(r"\*\*(?P<b>\S(?:.*?\S)?)\*\*|==(?P<h>\S(?:.*?\S)?)==")
+
+
+def _spans(text: str, ann: dict) -> list[tuple[str, dict]]:
+    """**굵게**·==하이라이트== 표시를 (글, 꾸밈) 조각으로. 짝이 없는 기호는 글자 그대로 둔다."""
+    out, pos = [], 0
+    for m in _EMPH.finditer(text):
+        if m.start() > pos:
+            out.append((text[pos:m.start()], ann))
+        if m.group("b") is not None:
+            out += _spans(m.group("b"), {**ann, "bold": True})
+        else:
+            out += _spans(m.group("h"), {**ann, "color": HIGHLIGHT})
+        pos = m.end()
+    if pos < len(text):
+        out.append((text[pos:], ann))
+    return out
+
+
+def rich(text: str) -> list[dict]:
+    """_rt와 같되 **굵게**는 굵게, ==하이라이트==는 노란 배경으로 저장한다 (기호는 빼고 글은 그대로)."""
+    runs = []
+    for part, ann in _spans(text or "", {}):
+        for r in _rt(part):
+            if ann:
+                r["annotations"] = dict(ann)
+            runs.append(r)
+    return runs
+
+
 def normalize_newlines(text: str) -> str:
     """<br>와 글자 그대로의 \\n(백슬래시+n)을 실제 줄바꿈으로. 공백은 건드리지 않는다."""
     return _BR.sub("\n", text).replace("\\n", "\n")
 
 
 def paragraphs(text: str) -> list[dict]:
-    """줄마다 문단 하나(빈 줄도 그대로). 긴 줄은 2000자 조각으로, 조각이 100개를 넘으면 다음 문단으로 잇는다."""
+    """줄마다 문단 하나(빈 줄도 그대로). **굵게**·==하이라이트==는 노션 서식으로. 긴 줄은 2000자 조각으로,
+    조각이 100개를 넘으면 다음 문단으로 잇는다."""
     out = []
     for line in text.split("\n"):
-        runs = _rt(line)
+        runs = rich(line)
         for i in range(0, max(len(runs), 1), MAX_RUNS):
             out.append({"object": "block", "type": "paragraph", "paragraph": {"rich_text": runs[i:i + MAX_RUNS]}})
     return out
@@ -178,11 +212,12 @@ def _block(b: dict, values: dict) -> dict | None:
     if text is None:
         return None
     kind = SHORT[short]
-    body: dict = {"rich_text": _rt(text)}
+    body: dict = {"rich_text": rich(text)}
     if kind == "to_do":
         body["checked"] = False
     if kind == "callout":
         body["icon"] = {"type": "emoji", "emoji": "💡"}
+        body["color"] = CALLOUT_COLOR
     return {"type": kind, kind: body}
 
 
@@ -493,7 +528,7 @@ def edit(token: str, action: str, *, page_id: str | None = None, database_id: st
             raise InputError(f"이 블록 형식은 글 수정이 안 됩니다: {t}")
         if checked is not None and t != "to_do":
             raise InputError("checked는 to_do 블록에만 쓸 수 있습니다")
-        patch = {**({"rich_text": _rt(text)} if text is not None else {}),
+        patch = {**({"rich_text": rich(text)} if text is not None else {}),
                  **({"checked": checked} if checked is not None else {})}
         request(token, "PATCH", f"/blocks/{block_id}", {t: patch})
         return {"action": action, "block_id": block_id, "before": _restorable(b)}
