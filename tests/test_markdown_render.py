@@ -21,6 +21,7 @@ CASES = {
     "table": "| 회차 | 시험일 |\n|---|---|\n| 1회 | 2026-03-07 |",
     "link": "공식 사이트: [큐넷](https://www.q-net.or.kr) 확인",
     "rich": "# 제목\n**굵게** *기울임*\n- 하나\n- 둘\n\n`code`\n\n> 인용",
+    "tilde": "접수 2027-01-18~2027-01-21 · 시험 2027-02-12~2027-03-02 · 발표 2027-03-10",
 }
 
 
@@ -70,6 +71,12 @@ def test_table_and_links_render(out):
     rich = out["rich"]
     assert "<h3>제목</h3>" in rich and "<strong>굵게</strong>" in rich and "<em>기울임</em>" in rich
     assert "<li>하나</li>" in rich and "<code>code</code>" in rich and "<blockquote>" in rich
+
+
+def test_date_range_tildes_survive(out):
+    # 물결 두 개가 취소선으로 묶여 사라지던 문제: 날짜 범위의 ~가 그대로 보여야 한다
+    assert "2027-01-18~2027-01-21" in out["tilde"] and "2027-02-12~2027-03-02" in out["tilde"]
+    assert "<del>" not in out["tilde"] and "<s>" not in out["tilde"]
 
 
 def test_vendor_files_served():
