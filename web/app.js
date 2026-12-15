@@ -679,7 +679,8 @@
       $("tgSideDot").className = "dot" + (s.linked ? " ok" : "");
       $("tgSideText").textContent = s.linked ? "텔레그램 연결됨" : "텔레그램 연결 안 됨";
       connectSummary();
-      if (s.linked) { $("tgMorningOn").checked = s.morning_on; $("tgMorningTime").value = s.morning_time; }
+      $("tgCustomRow").hidden = !s.linked;
+      if (s.linked) { $("tgMorningOn").checked = s.morning_on; $("tgMorningTime").value = s.morning_time; if (s.report) fillReport(s.report); }
     } catch (err) {
       $("tgText").textContent = "알림 연결 상태를 확인하지 못했어요: " + err.message;
     }
@@ -696,6 +697,71 @@
       await api("/notify/settings", { method: "PATCH", body: JSON.stringify({ morning_on: $("tgMorningOn").checked, morning_time: $("tgMorningTime").value || "09:00" }) });
       toast($("tgMorningOn").checked ? `매일 ${$("tgMorningTime").value}에 아침 리포트를 보내 드릴게요` : "아침 리포트를 껐어요");
     } catch (err) { toast("저장하지 못했어요: " + err.message); }
+  };
+
+  // ---------- 텔레그램 리포트 꾸미기: 말로 요청하거나 직접 고르기 ----------
+  const TG_SECTIONS = { weather: "날씨", todos: "할 일", reminders: "오늘 알림", exams: "시험 일정 변경", news: "관심 키워드 뉴스", briefing: "주간 브리핑 (Paperclip)" };
+  let tgOrder = [], tgOn = new Set(), tgBriefingTouched = false, tgOffer = true;
+  function renderSections() {
+    const list = $("tgSections");
+    list.replaceChildren(...tgOrder.map((k, i) => {
+      const li = el("li", tgOn.has(k) ? null : "off");
+      const lab = el("label", "check-inline"), box = el("input");
+      box.type = "checkbox"; box.checked = tgOn.has(k);
+      box.onchange = () => { box.checked ? tgOn.add(k) : tgOn.delete(k); if (k === "briefing") tgBriefingTouched = true; li.className = box.checked ? "" : "off"; };
+      lab.append(box, " " + TG_SECTIONS[k]);
+      const up = el("button", "tg-move", "↑"), down = el("button", "tg-move", "↓");
+      up.type = down.type = "button";
+      up.setAttribute("aria-label", TG_SECTIONS[k] + " 위로"); down.setAttribute("aria-label", TG_SECTIONS[k] + " 아래로");
+      up.disabled = i === 0; down.disabled = i === tgOrder.length - 1;
+      const move = (d) => { [tgOrder[i], tgOrder[i + d]] = [tgOrder[i + d], tgOrder[i]]; renderSections(); list.children[i + d].querySelector(d < 0 ? ".tg-move" : ".tg-move:last-child").focus(); };
+      up.onclick = () => move(-1); down.onclick = () => move(1);
+      li.append(lab, up, down);
+      return li;
+    }));
+  }
+  function fillReport(r) {
+    tgOrder = [...r.sections, ...Object.keys(TG_SECTIONS).filter((k) => !r.sections.includes(k))];
+    tgOn = new Set(r.sections); tgOffer = r.briefing_offer; tgBriefingTouched = false;
+    renderSections();
+    $("tgGreeting").value = r.greeting || "";
+    $("tgTodoDays").value = String(r.todo_days);
+    if (!$("tgTodoDays").value) { $("tgTodoDays").append(new Option(`${r.todo_days}일 안`, r.todo_days)); $("tgTodoDays").value = String(r.todo_days); }
+    $("tgNewsCount").value = String(r.news_per_keyword);
+    $("tgPlaylist").checked = r.playlist; $("tgSummary").checked = r.news_summary; $("tgLinks").checked = r.links; $("tgEmoji").checked = r.emoji;
+    $("tgPrefix").value = r.reminder_prefix || "";
+    if (r.request) $("tgAsk").placeholder = "지난 요청: " + r.request;
+  }
+  $("tgCustomSave").onclick = async () => {
+    const body = {
+      greeting: $("tgGreeting").value.trim(), sections: tgOrder.filter((k) => tgOn.has(k)),
+      todo_days: Number($("tgTodoDays").value), news_per_keyword: Number($("tgNewsCount").value),
+      playlist: $("tgPlaylist").checked, news_summary: $("tgSummary").checked, links: $("tgLinks").checked, emoji: $("tgEmoji").checked,
+      reminder_prefix: $("tgPrefix").value.trim(), briefing_offer: tgBriefingTouched ? false : tgOffer,
+    };
+    try { fillReport(await api("/notify/report", { method: "PATCH", body: JSON.stringify(body) })); toast("리포트 설정을 저장했어요. 다음 리포트부터 적용돼요"); }
+    catch (err) { toast("저장하지 못했어요: " + err.message); }
+  };
+  $("tgAskForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const text = $("tgAsk").value.trim();
+    if (text.length < 2) { toast("원하는 리포트를 2자 이상 적어 주세요"); return; }
+    const btn = e.submitter || $("tgAskForm").querySelector("button");
+    btn.disabled = true;
+    try {
+      const r = await api("/notify/report/request", { method: "POST", body: JSON.stringify({ text }) });
+      fillReport(r.report);
+      $("tgChanges").replaceChildren(...(r.changes.length ? r.changes : ["바꿀 점을 찾지 못했어요. 예: '뉴스는 빼 줘', '짧게', '할 일은 7일 안까지'"]).map((c) => el("li", null, c)));
+      $("tgChanges").hidden = false;
+      if (r.changes.length) { $("tgAsk").value = ""; toast("요청대로 바꿨어요"); }
+    } catch (err) { toast("반영하지 못했어요: " + err.message); }
+    finally { btn.disabled = false; }
+  };
+  $("tgTest").onclick = async () => {
+    $("tgTest").disabled = true;
+    try { await api("/notify/test", { method: "POST" }); toast("텔레그램으로 보냈어요. 저장한 설정 기준이에요"); }
+    catch (err) { toast(err.message); }
+    finally { setTimeout(() => { $("tgTest").disabled = false; }, 3000); }
   };
 
   // 처음 로그인했을 때 한 번만 안내한다 (이후엔 설정에서). 이 브라우저에 사용자별로 기억.

@@ -1935,6 +1935,24 @@ class MorningIn(BaseModel):
     morning_time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="HH:MM (한국 시간)")
 
 
+class ReportPrefsIn(BaseModel):
+    greeting: str = Field("", max_length=60, description="첫 줄 인사 (비우면 보내는 시각·계절·날씨에 맞춘 자동 인사)")
+    sections: list[str] = Field(default_factory=lambda: ["weather", "todos", "reminders", "exams", "news"], max_length=6,
+                                description="보낼 칸과 순서: weather, todos, reminders, exams, news, briefing(Paperclip 주간 브리핑)")
+    playlist: bool = True
+    todo_days: int = Field(3, ge=0, le=7)
+    news_per_keyword: int = Field(3, ge=1, le=5)
+    news_summary: bool = True
+    links: bool = True
+    emoji: bool = True
+    reminder_prefix: str = Field("⏰ 알림:", max_length=20)
+    briefing_offer: bool = True
+
+
+class ReportRequestIn(BaseModel):
+    text: str = Field(min_length=2, max_length=300, description="원하는 리포트를 말로 (예: 뉴스는 빼고 시험 일정 먼저)")
+
+
 class ReminderIn(BaseModel):
     title: str = Field(min_length=2, max_length=200)
     remind_at: datetime = Field(description="알림 시각 (ISO 8601, 시간대가 없으면 한국 시간)")
@@ -1996,6 +2014,28 @@ def notify_unlink(user=Depends(_login_user)):
 def notify_settings(body: MorningIn, user=Depends(_login_user)):
     from app import notify
     return _notion(notify.set_morning, user, body.morning_on, body.morning_time)
+
+
+@app.patch("/notify/report", include_in_schema=False)
+def notify_report(body: ReportPrefsIn, user=Depends(_login_user)):
+    """아침 리포트·알림 메시지 꾸미기 (인사, 칸 순서·켜고 끄기, 할 일 기간, 뉴스 수, 요약, 알림 머리말)."""
+    from app import notify
+    cur = _notion(notify.get_prefs, user.id)
+    return _notion(notify.set_prefs, user, {**body.model_dump(), "request": cur["request"]})
+
+
+@app.post("/notify/report/request", include_in_schema=False)
+def notify_report_request(body: ReportRequestIn, user=Depends(_login_user)):
+    """말로 한 요청을 리포트 설정으로 바꿔 저장하고, 바뀐 점을 돌려준다."""
+    from app import notify
+    return _notion(notify.apply_request, user, body.text)
+
+
+@app.post("/notify/test", include_in_schema=False)
+def notify_test(user=Depends(_login_user)):
+    """지금 설정으로 아침 리포트를 한 번 보내 본다 (2분에 한 번)."""
+    from app import notify
+    return _notion(notify.send_test, user)
 
 
 @app.get("/home/reminders", include_in_schema=False)

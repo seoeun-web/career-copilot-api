@@ -19,7 +19,8 @@ c = TestClient(app)
 class FakeDB:
     """PostgREST 흉내: table?col=eq.x&col=is.null&col=lte.t&col=lt.t, POST(on_conflict 병합), PATCH, DELETE."""
     def __init__(self):
-        self.t = {"telegram_links": [], "reminders": [], "user_keywords": [], "user_settings": [], "user_interests": []}
+        self.t = {"telegram_links": [], "reminders": [], "user_keywords": [], "user_settings": [], "user_interests": [],
+                  "briefings": [], "fields": []}
         self.next_id = 1
 
     def _match(self, row, filters):
@@ -27,6 +28,7 @@ class FakeDB:
             cur = row.get(k)
             if op == "eq" and str(cur) != v: return False
             if op == "is" and cur is not None: return False
+            if op == "gte" and not str(cur) >= v: return False
             if op in ("lte", "lt"):
                 a, b = datetime.fromisoformat(str(cur)), datetime.fromisoformat(v)
                 if not (a <= b if op == "lte" else a < b): return False
@@ -130,7 +132,7 @@ def test_reminder_validation_and_tick_sends_once(env):
 def test_morning_report_once_per_day_after_time(env, monkeypatch):
     db, sent = env
     db.t["telegram_links"].append({"user_id": UID, "chat_id": 777, "morning_on": True, "morning_time": "08:00:00", "last_morning_date": None, "linked_at": "x"})
-    monkeypatch.setattr(notify, "morning_report", lambda uid, today: f"리포트 {today}")
+    monkeypatch.setattr(notify, "morning_report", lambda uid, today, **kw: f"리포트 {today}")
     day = datetime(2026, 11, 13, 7, 59, tzinfo=KST)
     assert notify.tick(day)["morning"] == 0
     assert notify.tick(day + timedelta(minutes=1))["morning"] == 1 and sent[-1] == (777, "리포트 2026-11-13")
@@ -271,3 +273,168 @@ def test_admin_summary(env, monkeypatch):
     assert post("y" * 1001).status_code == 422
     monkeypatch.setenv("ADMIN_USER_ID", "nobody")
     assert post("x").status_code == 404
+
+
+# ---------- 리포트 꾸미기: 시각에 맞춘 인사, 칸 고르기, 말로 한 요청, Paperclip 브리핑 ----------
+def _link(db, **kw):
+    db.t["telegram_links"].append({"user_id": UID, "chat_id": 777, "morning_on": True, "morning_time": "08:00:00",
+                                   "last_morning_date": None, "linked_at": "x", **kw})
+
+
+@pytest.fixture
+def quiet(env, monkeypatch):
+    """바깥 호출 없이: 날씨·뉴스·노션 가짜, Dify 없음."""
+    from app import news as NEWS
+    from app import weather as W
+    monkeypatch.delenv("DIFY_API_BASE", raising=False)
+    monkeypatch.setattr(W, "today_weather", lambda region: {"region": "서울", "desc": "맑음", "mood": "m", "min": 1, "max": 5, "rain": 0})
+    monkeypatch.setattr(NEWS, "search_all", lambda kw, days: ([{"title": "기사", "url": "https://n/1", "summary": "발췌. 끝"}], "now"))
+    monkeypatch.setattr(nc, "token_for", lambda u: (_ for _ in ()).throw(users.UserError(409, "x")))
+    return env
+
+
+def test_greeting_follows_time_season_and_weather():
+    k = lambda m, h: datetime(2026, m, 10, h, tzinfo=KST)  # noqa: E731
+    assert notify.time_greeting(k(10, 19)) == "선선한 저녁이에요."
+    assert notify.time_greeting(k(12, 8)).startswith("쌀쌀한 아침이에요")
+    assert notify.time_greeting(k(7, 12)).startswith("더운 점심")
+    assert notify.time_greeting(k(4, 23)) == "고요한 밤이에요." and notify.time_greeting(k(4, 3)) == "고요한 밤이에요."
+    assert notify.time_greeting(k(10, 8), {"desc": "비", "rain": 80}) == "비 소식이 있는 아침이에요. 우산 챙기세요."
+    assert notify.time_greeting(k(1, 19), {"desc": "눈", "rain": 30}).startswith("눈 소식이 있는 저녁")
+
+
+def test_default_report_keeps_old_shape_with_time_greeting(quiet):
+    db, _ = quiet
+    text = notify.morning_report(UID, datetime(2026, 10, 13).date(), now=datetime(2026, 10, 13, 19, 0, tzinfo=KST))
+    assert text.startswith("선선한 저녁이에요. 10월 13일 리포트예요.")
+    assert text.index("날씨") < text.index("할 일") < text.index("관심 키워드 뉴스") and "브리핑" not in text
+
+
+def test_normalize_prefs_is_safe():
+    p = notify.normalize_prefs({"sections": ["news", "bogus", "news", "weather"], "todo_days": 99, "news_per_keyword": 0,
+                                "greeting": "안녕\n\x00하세요" + "가" * 100, "emoji": "no", "evil": 1})
+    assert p["sections"] == ["news", "weather"] and p["todo_days"] == 7 and p["news_per_keyword"] == 1
+    assert p["greeting"].startswith("안녕 하세요") and len(p["greeting"]) == notify.GREETING_MAX and p["emoji"] is True and "evil" not in p
+    assert notify.normalize_prefs(None)["sections"] == notify.DEFAULT_SECTIONS
+    assert notify.normalize_prefs({"sections": ["briefing"]})["briefing_offer"] is False
+
+
+def test_custom_sections_order_greeting_and_style(quiet):
+    db, _ = quiet
+    prefs = {"sections": ["news", "weather"], "greeting": "오늘도 화이팅!", "playlist": False, "news_summary": False,
+             "links": False, "emoji": False}
+    text = notify.morning_report(UID, datetime(2026, 11, 13).date(), prefs=prefs)
+    assert text.startswith("오늘도 화이팅! 11월 13일 리포트예요.")
+    assert text.index("관심 키워드 뉴스") < text.index("날씨") and "할 일" not in text and "플레이리스트" not in text
+    assert "https://n/1" not in text and "↳" not in text and "📰" not in text and "🌤" not in text
+    assert "모두 껐어요" in notify.morning_report(UID, datetime(2026, 11, 13).date(), prefs={"sections": []})
+
+
+def test_prefs_api_and_reminder_prefix(quiet):
+    db, sent = quiet
+    assert c.patch("/notify/report", headers=H, json={"sections": ["news"]}).status_code == 409  # 연결 전
+    _link(db)
+    r = c.patch("/notify/report", headers=H, json={"sections": ["exams", "news"], "todo_days": 7, "reminder_prefix": "🔔"}).json()
+    assert r["sections"] == ["exams", "news"] and r["todo_days"] == 7
+    assert c.get("/notify/telegram", headers=H).json()["report"]["reminder_prefix"] == "🔔"
+    assert c.patch("/notify/report", headers=H, json={"todo_days": 8}).status_code == 422
+    db.t["reminders"].append({"id": 1, "user_id": UID, "title": "접수", "remind_at": "2026-11-13T10:00:00+09:00", "sent_at": None})
+    notify.tick(datetime(2026, 11, 13, 7, 0, tzinfo=KST) + timedelta(hours=4))
+    assert (777, "🔔 접수") in sent
+
+
+def test_old_db_without_prefs_column_still_sends(quiet, monkeypatch):
+    """마이그레이션 전: report_prefs·report_state 열이 없어 DB가 오류를 내도 기본 리포트를 보낸다."""
+    db, sent = quiet
+    _link(db)
+    real = nc._db
+    def old_db(method, path, **kw):
+        if "report_" in path or "report_" in str(kw.get("json")):
+            raise users.UserError(503, "column does not exist")
+        return real(method, path, **kw)
+    monkeypatch.setattr(nc, "_db", old_db)
+    assert notify.tick(datetime(2026, 11, 13, 8, 1, tzinfo=KST))["morning"] == 1 and "11월 13일 리포트" in sent[-1][1]
+
+
+def test_request_by_rules_when_no_dify(quiet):
+    db, sent = quiet
+    _link(db)
+    r = c.post("/notify/report/request", headers=H, json={"text": "뉴스는 빼 줘"}).json()
+    assert "news" not in r["report"]["sections"] and r["changes"] and r["report"]["request"] == "뉴스는 빼 줘"
+    r = c.post("/notify/report/request", headers=H, json={"text": "시험이랑 할 일만 보내줘"}).json()
+    assert r["report"]["sections"] == ["todos", "exams"]
+    r = c.post("/notify/report/request", headers=H, json={"text": "짧게, 이모지 빼고, 할 일은 7일 안까지"}).json()["report"]
+    assert r["news_per_keyword"] == 1 and not r["news_summary"] and not r["emoji"] and r["todo_days"] == 7
+    # 화면에서 저장해도 마지막 요청 문장은 남는다
+    assert c.patch("/notify/report", headers=H, json={}).json()["request"] == "짧게, 이모지 빼고, 할 일은 7일 안까지"
+
+
+def test_request_by_dify(quiet, monkeypatch):
+    from app import briefing as B
+    db, _ = quiet
+    _link(db)
+    monkeypatch.setattr(B, "_ask_dify", lambda u, q, timeout=60: '{"sections": ["exams", "news", "briefing"], "greeting": "", '
+                                                                 '"news_per_keyword": 2, "hack": true}')
+    r = c.post("/notify/report/request", headers=H, json={"text": "시험 먼저, 뉴스 2개씩, 페이퍼클립 브리핑도 붙여줘"}).json()
+    assert r["report"]["sections"] == ["exams", "news", "briefing"] and r["report"]["news_per_keyword"] == 2
+    assert r["report"]["briefing_offer"] is False and "hack" not in r["report"]
+    assert any("주간 브리핑" in x for x in r["changes"])
+
+
+def test_bot_free_text_and_briefing_reply(quiet):
+    db, sent = quiet
+    hook("뉴스 빼줘")
+    assert "먼저 연결" in sent[-1][1]
+    _link(db)
+    hook("뉴스 빼줘")
+    assert "바꿨어요" in sent[-1][1] and "news" not in notify.get_prefs(UID)["sections"]
+    hook("오늘 날씨 어때?")  # 리포트와 관계없는 말 (켜고 끄는 말이 없음)
+    assert "알아듣지 못했어요" in sent[-1][1]
+    hook("브리핑 받기")
+    assert "briefing" in notify.get_prefs(UID)["sections"] and "붙여 드릴게요" in sent[-1][1]
+    hook("브리핑 안 받기")
+    p = notify.get_prefs(UID)
+    assert "briefing" not in p["sections"] and p["briefing_offer"] is False
+
+
+BR = {"user_id": UID, "field_id": "f1", "base_date": "2026-11-10", "notice": None,
+      "picks": [{"title": f"추천 {i}", "url": f"https://b/{i}", "why": "관심 항목과 관련"} for i in range(5)]}
+
+
+def test_briefing_offered_weekly_when_not_mentioned(quiet):
+    db, _ = quiet
+    _link(db)
+    day = datetime(2026, 11, 13).date()
+    assert "💡" not in notify.morning_report(UID, day)  # 받을 브리핑이 없으면 제안하지 않음
+    db.t["briefings"].append(dict(BR))
+    db.t["fields"].append({"id": "f1", "name": "AI·개발"})
+    assert "브리핑 받기" in notify.morning_report(UID, day, record=False)  # 보내 보기는 기록하지 않음
+    assert "브리핑 받기" in notify.morning_report(UID, day)
+    assert "브리핑 받기" not in notify.morning_report(UID, day + timedelta(days=3))  # 주 1회
+    db.t["briefings"].append({**BR, "base_date": "2026-11-17"})
+    assert "브리핑 받기" in notify.morning_report(UID, day + timedelta(days=7))
+    db.t["telegram_links"][0]["report_prefs"] = {"briefing_offer": False}  # 안 받는다고 했으면 더 묻지 않음
+    assert "브리핑 받기" not in notify.morning_report(UID, day + timedelta(days=14))
+
+
+def test_briefing_section_sent_once_per_new_week(quiet):
+    db, _ = quiet
+    _link(db, report_prefs={"sections": ["briefing"]})
+    db.t["briefings"].append(dict(BR))
+    db.t["fields"].append({"id": "f1", "name": "AI·개발"})
+    day = datetime(2026, 11, 13).date()
+    text = notify.morning_report(UID, day)
+    assert "이번 주 관심 분야 브리핑 (11/10 기준)" in text and "[AI·개발]" in text and "추천 2" in text and "추천 3" not in text
+    assert "↳ 관심 항목과 관련" in text and "https://b/0" in text and "💡" not in text
+    assert "추천 0" not in notify.morning_report(UID, day + timedelta(days=1))  # 같은 주 브리핑은 한 번만
+    db.t["briefings"].append({**BR, "base_date": "2026-11-17", "picks": [{"title": "새 주 추천", "url": "javascript:x"}]})
+    text = notify.morning_report(UID, day + timedelta(days=4))
+    assert "새 주 추천" in text and "javascript" not in text
+
+
+def test_send_test_cooldown(quiet):
+    db, sent = quiet
+    assert c.post("/notify/test", headers=H).status_code == 409
+    _link(db)
+    assert c.post("/notify/test", headers=H).json() == {"sent": True} and sent[-1][0] == 777
+    assert c.post("/notify/test", headers=H).status_code == 429

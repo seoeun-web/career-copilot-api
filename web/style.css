@@ -192,3 +192,23 @@
 .bubble.md pre code { background: none; padding: 0; }
 .bubble.md blockquote { margin: 0 0 12px; padding: 2px 12px; border-left: 3px solid var(--accent-line); color: var(--text-2); }
 .bubble.md h3 { font-size: 16px; } .bubble.md h4 { font-size: 15px; margin: 14px 0 6px; }
+
+/* 텔레그램 리포트 꾸미기 */
+.tg-custom { display: block; }
+.tg-custom-in { display: grid; gap: 12px; }
+.tg-ask { display: flex; gap: 8px; flex-wrap: wrap; }
+.tg-custom input:not([type=checkbox]), .tg-custom select { font: inherit; font-size: 14px; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--text); min-width: 0; }
+.tg-ask input { flex: 1 1 260px; }
+.tg-custom input:focus-visible, .tg-custom select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tg-changes { margin: 0; padding: 8px 12px 8px 28px; font-size: 13px; color: var(--muted); border: 1px solid var(--line); border-radius: 10px; }
+.tg-grid { display: grid; grid-template-columns: max-content 1fr; gap: 10px 16px; align-items: center; font-size: 13px; }
+.tg-grid > span, .tg-grid > label { color: var(--muted); }
+.tg-sections { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.tg-sections li { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 10px; }
+.tg-sections li .check-inline { flex: 1; }
+.tg-sections li.off { opacity: .55; }
+.tg-move { width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 8px; background: transparent; cursor: pointer; line-height: 1; }
+.tg-move:disabled { opacity: .3; cursor: default; }
+.tg-checks { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.tg-actions { justify-content: flex-start; }
+@media (max-width: 560px) { .tg-grid { grid-template-columns: 1fr; gap: 4px; } .tg-grid > span, .tg-grid > label { margin-top: 6px; } }
