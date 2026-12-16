@@ -6,7 +6,7 @@
   "trend": {"label": "최근 트렌드", "query_terms": ["트렌드", "동향"]}
  },
  "default_days": 30,
- "max_days": 90,
+ "max_days": 1095,
  "default_limit": 10,
  "max_limit": 30,
  "cache_seconds": 3600,
