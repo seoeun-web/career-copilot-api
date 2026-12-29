@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from app import schedule as S
 from app import news as NEWS
 from app import sources as src
+from app import public_jobs as PJ
 
 log = logging.getLogger("training")
 
@@ -1408,6 +1409,221 @@ def training_search(
         return _tresp("no_result", reason + " 대면 과정이 없습니다. offline_only를 끄거나 지역을 넓혀 보세요.", query,
                       truncated=not scanned_all)
     return _tresp("ok", reason, query, results, truncated=not scanned_all)
+
+
+# ======================= 공공기관 채용공고 (재정경제부·잡알리오, data.go.kr 15125273) =======================
+PUBLIC_JOBS_SOURCE = ("재정경제부 공공기관 채용정보 조회서비스 (잡알리오, 공공데이터포털 15125273)", "https://job.alio.go.kr")
+PJ_PAGE_SIZE = 100
+PJ_MAX_PAGES = 10
+
+
+class PublicJobFile(BaseModel):
+    file_no: int | None = Field(None, description="채용공시 첨부파일번호")
+    sort_no: int | None = Field(None, description="정렬번호")
+    file_name: str | None = Field(None, description="첨부파일명")
+    file_type: str | None = Field(None, description="첨부파일유형 코드 (코드정의서 참조)")
+    url: str | None = Field(None, description="다운로드 URL")
+
+
+class PublicJobStep(BaseModel):
+    step_no: int | None = Field(None, description="채용전형단계일련번호")
+    sort_no: int | None = Field(None, description="전형 순서 (0부터)")
+    title: str | None = Field(None, description="전형 단계 제목. 원본에 따라 공고 제목이 아니라 전형 구분 라벨(예: '진료교수')이 들어 있기도 함")
+    headcount: int | None = Field(None, description="채용인원")
+    applicants: int | None = Field(None, description="신청인원")
+    competition_rate: float | None = Field(None, description="경쟁률")
+    reason_date: str | None = Field(None, description="사유발생일자 YYYY-MM-DD")
+    min_step_no: int | None = Field(None, description="최소단계일련번호")
+    max_step_no: int | None = Field(None, description="최대단계일련번호")
+
+
+class PublicJobItem(BaseModel):
+    sn: int | None = Field(None, description="채용공시일련번호 (recrutPblntSn). 상세 조회 /jobs/public/{sn}에 넣는 값")
+    institution: str | None = Field(None, description="기관명")
+    title: str | None = Field(None, description="채용공고 제목")
+    start_date: str | None = Field(None, description="공고 시작일 YYYY-MM-DD (원본 pbancBgngYmd)")
+    end_date: str | None = Field(None, description="공고 종료일(접수 마감일) YYYY-MM-DD (원본 pbancEndYmd)")
+    status: str | None = Field(None, description="오늘(KST) 기준 상태: 접수 중 | 접수 예정 | 접수 마감. 날짜를 읽지 못하면 null")
+    days_left: int | None = Field(None, description="마감까지 남은 일수 (종료일 - 오늘). 0이면 오늘 마감, 음수면 지난 공고")
+    recruitment_type: str | None = Field(None, description="채용 구분명: 신입 | 경력 | 신입+경력")
+    employment_types: list[str] = Field([], description="고용유형명 (예: 정규직, 비정규직, 청년인턴(체험형))")
+    job_fields: list[str] = Field([], description="NCS 직무분야명 (예: 정보통신, 경영.회계.사무)")
+    regions: list[str] = Field([], description="근무지역명 (시도 약칭. 예: 서울, 경기, 전남광주)")
+    education: list[str] = Field([], description="학력조건명 (예: 학력무관, 대졸(4년))")
+    headcount: int | None = Field(None, description="채용인원 (원본 recrutNope)")
+    replacement: bool | None = Field(None, description="대체인력 여부 (replmprYn)")
+    ongoing: bool | None = Field(None, description="API의 진행 여부 (ongoingYn). 상세 응답에서는 null일 수 있음")
+    source_url: str | None = Field(None, description="기관 원문 페이지 (원본 srcUrl 중 http(s) 주소만)")
+    detail_url: str | None = Field(None, description="잡알리오 공고 원문 페이지. 공고를 안내할 때마다 [공고명](detail_url) 링크로 붙일 것")
+
+
+class PublicJobDetail(PublicJobItem):
+    qualification: str | None = Field(None, description="신청자격 내용 (원문 aplyQlfcCn, 줄바꿈 포함)")
+    disqualification: str | None = Field(None, description="결격사유 (원문 disqlfcRsn)")
+    preference_condition: str | None = Field(None, description="우대조건 요약 (원문 prefCondCn)")
+    preference_detail: str | None = Field(None, description="우대내용 상세 (원문 prefCn)")
+    screening_method: str | None = Field(None, description="전형절차 방법 설명 (원문 scrnprcdrMthdExpln)")
+    no_attachment_reason: str | None = Field(None, description="첨부파일 미첨부 사유 (원문 nonatchRsn)")
+    files: list[PublicJobFile] = Field([], description="첨부파일 목록 (파일명·다운로드 URL)")
+    steps: list[PublicJobStep] = Field([], description="채용 전형 단계·경쟁률 목록 (API에 입력된 경우만)")
+
+
+class PublicJobResponse(BaseModel):
+    status: str = Field(description="ok | no_result | api_error | invalid_input")
+    reason: str = Field(description="무엇을 어떤 조건으로 찾았는지, 실패했다면 왜인지 (한국어)")
+    query: dict[str, Any] = Field(description="실제 적용된 조건")
+    source: str | None = None
+    data_as_of: str | None = Field(None, description="데이터 기준일 (실시간 API 조회일, Asia/Seoul)")
+    official_url: str | None = None
+    fetched_at: str
+    truncated: bool = Field(False, description="true면 조건에 맞는 공고가 limit보다 더 있을 수 있음. 전체를 다 확인하지 못한 결과")
+    total_count: int | None = Field(None, description="공공데이터 API가 알려준 전체 건수 (totalCount). 서버 필터 전 기준")
+    items: list[PublicJobItem] = []
+
+
+class PublicJobDetailResponse(BaseModel):
+    status: str = Field(description="ok | not_found | api_error | invalid_input")
+    reason: str = Field(description="조회 결과와 원문 사용 시 주의사항 (한국어)")
+    query: dict[str, Any] = Field(description="실제 적용된 조건")
+    source: str | None = None
+    data_as_of: str | None = Field(None, description="데이터 기준일 (실시간 API 조회일, Asia/Seoul)")
+    official_url: str | None = None
+    fetched_at: str
+    item: PublicJobDetail | None = None
+
+
+def _pjresp(status, reason, query, items=(), ok_source=True, truncated=False, total_count=None):
+    now = datetime.now(src.KST)
+    return PublicJobResponse(
+        status=status, reason=reason, query=query, truncated=truncated, total_count=total_count,
+        source=PUBLIC_JOBS_SOURCE[0] if ok_source else None,
+        data_as_of=now.date().isoformat() if ok_source else None,
+        official_url=PUBLIC_JOBS_SOURCE[1], fetched_at=now.isoformat(timespec="seconds"), items=list(items))
+
+
+def _pjdresp(status, reason, query, item=None, ok_source=True):
+    now = datetime.now(src.KST)
+    return PublicJobDetailResponse(
+        status=status, reason=reason, query=query, item=item,
+        source=PUBLIC_JOBS_SOURCE[0] if ok_source else None,
+        data_as_of=now.date().isoformat() if ok_source else None,
+        official_url=PUBLIC_JOBS_SOURCE[1], fetched_at=now.isoformat(timespec="seconds"))
+
+
+@app.get(
+    "/jobs/public",
+    response_model=PublicJobResponse,
+    operation_id="searchPublicJobs",
+    summary="공공기관 채용공고 검색 (잡알리오·재정경제부, 진행 중 공고·키워드·지역)",
+    description=(
+        "공공기관(알리오 공시)이 올린 채용공고를 찾을 때 사용한다. 재정경제부 공공데이터포털 '공공기관 채용정보 조회서비스'(15125273)의 "
+        "목록 API를 서버가 호출해 정리한다. 기본은 오늘 기준 진행 중인 공고만(ongoingYn=Y). "
+        "keyword는 공고 제목·기관명·NCS 직무분야명 부분 일치(공백·대소문자 무시), region은 근무지역명 부분 일치(예: 서울, 경기, 부산). "
+        "start_from·start_to는 공고 시작일(공시 시작일) 범위다. 결과는 API 순서(최신 공고 번호 순)이며, "
+        "자격요건·전형절차·첨부파일 등 자세한 내용은 sn으로 /jobs/public/{sn} 상세를 조회할 것. "
+        "마감일·상태는 공고 시작·종료일로 계산한 값이니 최종 확인은 detail_url(잡알리오 원문)에서 하라고 안내할 것."
+    ),
+    dependencies=[Depends(require_key)],
+)
+def public_jobs_search(
+    keyword: str | None = Query(None, description="공고 제목·기관명·NCS 직무분야명 부분 일치. 예: 데이터, 정보통신, 한국전력"),
+    region: str | None = Query(None, description="근무지역명 부분 일치. 예: 서울, 경기, 부산, 대구 (광주는 전남광주에도 일치)"),
+    start_from: str | None = Query(None, description="공고 시작일(공시 시작일) 범위 시작 YYYY-MM-DD"),
+    start_to: str | None = Query(None, description="공고 시작일(공시 시작일) 범위 끝 YYYY-MM-DD"),
+    ongoing_only: bool = Query(True, description="true(기본)면 진행 중인 공고만(ongoingYn=Y). false면 마감된 공고도 포함해 전체"),
+    limit: int = Query(20, description="최대 결과 수 (1~50)"),
+):
+    today = datetime.now(src.KST).date()
+    query = dict(keyword=keyword, region=region, start_from=start_from, start_to=start_to,
+                 ongoing_only=ongoing_only, limit=limit)
+    try:
+        sf, st = _valid_date(start_from), _valid_date(start_to)
+    except ValueError as e:
+        return _pjresp("invalid_input", str(e), query, ok_source=False)
+    if not 1 <= limit <= 50:
+        return _pjresp("invalid_input", "limit은 1~50 사이여야 합니다.", query, ok_source=False)
+    if sf and st and sf > st:
+        return _pjresp("invalid_input", "start_from이 start_to보다 늦습니다.", query, ok_source=False)
+    kw = " ".join((keyword or "").split()) or None
+    rg = " ".join((region or "").split()) or None
+    query.update(keyword=kw, region=rg, start_from=sf, start_to=st)
+    api_params = {}
+    if ongoing_only:
+        api_params["ongoingYn"] = "Y"
+    if sf:
+        api_params["pbancBgngYmd"] = sf
+    if st:
+        api_params["pbancEndYmd"] = st
+
+    matched, scanned, total, page = [], 0, 0, 1
+    try:
+        while page <= PJ_MAX_PAGES:
+            total, rows = src.public_jobs_list_page(api_params, page, PJ_PAGE_SIZE)
+            scanned += len(rows)
+            matched += PJ.filter_items([PJ.from_row(r, today) for r in rows], keyword=kw, region=rg)
+            if not rows or len(matched) >= limit or len(rows) < PJ_PAGE_SIZE or scanned >= total:
+                break
+            page += 1
+    except src.ApiError as e:
+        return _pjresp("api_error", f"공공기관 채용정보 목록 조회 실패 — {e.korean()}", query, ok_source=False)
+
+    truncated = bool((kw or rg) and scanned < total and len(matched) >= limit)
+    cond = ", ".join(x for x in (
+        "진행 중인 공고만" if ongoing_only else "마감된 공고 포함 전체",
+        f"공고 시작일 {sf or '제한 없음'}~{st or '제한 없음'}" if (sf or st) else None,
+        f"키워드 '{kw}'" if kw else None, f"지역 '{rg}'" if rg else None) if x)
+    local = " (키워드·지역은 API가 아닌 응답 기준 부분 일치)" if (kw or rg) else ""
+    shown = matched[:limit]
+    if total == 0:
+        return _pjresp("no_result", f"{cond} 조건으로 API 전체 0건.{local} 진행 중만(ongoing_only)을 끄거나 기간·키워드를 넓혀 보세요.",
+                       query, total_count=0)
+    if not matched:
+        scope = f" 전체 {total}건 중 {scanned}건만 확인함" if scanned < total else f" 전체 {total}건 확인함"
+        return _pjresp("no_result", f"{cond} 조건의 API 후보 {total}건{scope} 중 조건에 맞는 공고가 없습니다.{local} "
+                       "키워드·지역을 줄이거나 기간을 넓혀 보세요.", query,
+                       truncated=scanned < total and bool(kw or rg), total_count=total)
+    if not (kw or rg):
+        scan_note = f" 전체 {total}건 중 API 순서(최신 공고 번호 순)로 {len(shown)}건."
+    elif scanned >= total:
+        scan_note = f" 전체 {total}건 모두 확인해 조건에 맞는 {len(matched)}건 중 {len(shown)}건."
+    else:
+        scan_note = f" 전체 {total}건 중 {scanned}건만 확인해 조건에 맞는 {len(matched)}건 중 {len(shown)}건."
+    reason = (f"{cond} 조건{local}으로 {len(shown)}건.{scan_note} {PJ.STATUS_NOTE}. {PJ.DETAIL_NOTE}")
+    if truncated:
+        reason += " 조건에 맞는 공고가 limit보다 더 있을 수 있음(truncated=true). 조건을 좁히라고 안내할 것."
+    return _pjresp("ok", reason, query, shown, truncated=truncated, total_count=total)
+
+
+@app.get(
+    "/jobs/public/{sn}",
+    response_model=PublicJobDetailResponse,
+    operation_id="getPublicJobDetail",
+    summary="공공기관 채용공고 상세 (자격요건·전형절차·전형단계·첨부파일)",
+    description=(
+        "공공기관 채용공고 하나의 상세를 조회할 때 사용한다. sn은 /jobs/public 결과의 sn(채용공시일련번호, recrutPblntSn). "
+        "신청자격·결격사유·우대사항·전형절차 설명과 전형 단계·경쟁률, 첨부파일 목록(다운로드 URL)을 API 원문 그대로 돌려준다. "
+        "공고문 텍스트에 담당자 이메일·전화번호가 섞여 있을 수 있으니 그대로 옮겨 적지 말고 문의처는 공고문 확인으로 안내할 것."
+    ),
+    dependencies=[Depends(require_key)],
+)
+def public_job_detail(sn: int):
+    query = {"sn": sn}
+    if sn < 1:
+        return _pjdresp("invalid_input", "sn은 1 이상의 채용공시일련번호여야 합니다.", query, ok_source=False)
+    try:
+        row = src.public_job_detail(sn)
+    except src.ApiError as e:
+        return _pjdresp("api_error", f"공공기관 채용공고 상세 조회 실패 — {e.korean()}", query, ok_source=False)
+    if not row:
+        return _pjdresp("not_found", f"채용공시일련번호 {sn}인 공고를 찾지 못했습니다. /jobs/public에서 sn을 확인해 주세요.", query)
+    today = datetime.now(src.KST).date()
+    item = PJ.from_row(row, today)
+    item.update(PJ.detail_fields(row))
+    reason = (f"채용공시 {sn} 상세. 자격·결격·우대·전형절차는 API 원문을 그대로 옮긴 값. {PJ.STATUS_NOTE}. "
+              "지원 전에 detail_url의 공고문·첨부파일로 최종 확인할 것. 전형 단계(steps)는 API에 입력된 경우에만 있으니 "
+              "없거나 비어 있으면 공고문 확인으로 안내할 것. 공고문에 담당자 이메일·전화번호가 섞여 있을 수 있으니 "
+              "문의처는 공고문 확인으로 안내할 것.")
+    return _pjdresp("ok", reason, query, item=item)
 
 
 # ======================= 노션 연결 (홈페이지 전용, Dify 도구 아님) =======================

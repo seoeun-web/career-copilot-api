@@ -1,0 +1,107 @@
+{
+ "resultCode": 200,
+ "resultMsg": "성공했습니다.",
+ "result": {
+  "recrutPblntSn": 307032,
+  "pblntInstCd": "C0008",
+  "pbadmsStdInstCd": "B550484",
+  "instNm": "경북대학교병원",
+  "ncsCdLst": "R600006",
+  "ncsCdNmLst": "보건.의료",
+  "hireTypeLst": "R1010",
+  "hireTypeNmLst": "정규직",
+  "workRgnLst": "R3013",
+  "workRgnNmLst": "대구",
+  "recrutSe": "R2010",
+  "recrutSeNm": "신입",
+  "prefCondCn": "없음",
+  "recrutNope": 8,
+  "pbancBgngYmd": "20261113",
+  "pbancEndYmd": "20261120",
+  "recrutPbancTtl": "2026년 의료요원(진료교수, 진료의사) 28차 초빙(긴급) 공고",
+  "srcUrl": "https://www.knuh.kr/content/04information/02_01.asp",
+  "replmprYn": "N",
+  "aplyQlfcCn": "1. 의사 면허증 소지자 및 해당 분야 전문의 자격증 소지자\r\n - 진료의사는 의사면허증만 해당\r\n 2.「경북대학교병원 인사규정」 제12조에서 따른 임용 결격사유에 해당하지 않는 자",
+  "disqlfcRsn": "경북대학교병원 인사규정 제12조에 따름",
+  "scrnprcdrMthdExpln": "1차: 서류심사(필요 시 면접)\r\n2차: 인사위원회 심의",
+  "prefCn": "없음",
+  "acbgCondLst": "R7010",
+  "acbgCondNmLst": "학력무관",
+  "nonatchRsn": null,
+  "ongoingYn": null,
+  "decimalDay": 5,
+  "files": [
+   {
+    "recrutAtchFileNo": 3087369,
+    "sortNo": 4,
+    "atchFileNm": "2026년 의료요원(진료교수(의사)) 28차 초빙(긴급) 공고문.pdf",
+    "atchFileType": "A",
+    "url": "https://opendata.alio.go.kr/recruit/downloadAtchFile?recrutAtchFileNo=3087369"
+   },
+   {
+    "recrutAtchFileNo": 3087370,
+    "sortNo": 5,
+    "atchFileNm": "입사지원서 양식.pdf",
+    "atchFileType": "B",
+    "url": "https://opendata.alio.go.kr/recruit/downloadAtchFile?recrutAtchFileNo=3087370"
+   },
+   {
+    "recrutAtchFileNo": 3087371,
+    "sortNo": 6,
+    "atchFileNm": "직무기술서 의사직.pdf",
+    "atchFileType": "C",
+    "url": "https://opendata.alio.go.kr/recruit/downloadAtchFile?recrutAtchFileNo=3087371"
+   }
+  ],
+  "steps": [
+   {
+    "recrutStepSn": 1297352,
+    "recrutPblntSn": 307032,
+    "recrutPbancTtl": "진료교수",
+    "recrutNope": null,
+    "aplyNope": null,
+    "cmpttRt": null,
+    "rsnOcrnYmd": null,
+    "sortNo": 0,
+    "minStepSn": 1297352,
+    "maxStepSn": 1297353
+   },
+   {
+    "recrutStepSn": 1297353,
+    "recrutPblntSn": 307032,
+    "recrutPbancTtl": "진료교수",
+    "recrutNope": null,
+    "aplyNope": null,
+    "cmpttRt": 0.0,
+    "rsnOcrnYmd": null,
+    "sortNo": 0,
+    "minStepSn": 1297352,
+    "maxStepSn": 1297353
+   },
+   {
+    "recrutStepSn": 1297354,
+    "recrutPblntSn": 307032,
+    "recrutPbancTtl": "진료의사",
+    "recrutNope": null,
+    "aplyNope": null,
+    "cmpttRt": null,
+    "rsnOcrnYmd": null,
+    "sortNo": 1,
+    "minStepSn": 1297354,
+    "maxStepSn": 1297355
+   },
+   {
+    "recrutStepSn": 1297355,
+    "recrutPblntSn": 307032,
+    "recrutPbancTtl": "진료의사",
+    "recrutNope": null,
+    "aplyNope": null,
+    "cmpttRt": 0.0,
+    "rsnOcrnYmd": null,
+    "sortNo": 1,
+    "minStepSn": 1297354,
+    "maxStepSn": 1297355
+   }
+  ]
+ }
+}
