@@ -6,6 +6,8 @@ Dify 에이전트가 커스텀 도구(OpenAPI)로 호출하는 FastAPI 서버입
 |---|---|
 | `GET /exam/schedule` | 구현됨 (국가기술자격·국가전문자격·국시원) |
 | `GET /training/search` | 구현됨 (고용24 국민내일배움카드 훈련과정 목록·상세) |
+| `GET /jobs/public` | 구현됨 (재정경제부 공공기관 채용정보 조회서비스·잡알리오 목록) |
+| `GET /jobs/public/{sn}` | 구현됨 (공공기관 채용공고 상세: 자격요건·전형절차·전형단계·첨부파일) |
 
 ## 실행
 
@@ -21,6 +23,8 @@ cp .env.example .env        # 키 입력
 ```bash
 curl -H "X-API-Key: <SERVER_API_KEY 값>" "http://localhost:8000/exam/schedule?name=정보처리기사"
 curl -H "X-API-Key: <SERVER_API_KEY 값>" "http://localhost:8000/training/search?region=서울&keyword=파이썬"
+curl -H "X-API-Key: <SERVER_API_KEY 값>" "http://localhost:8000/jobs/public?keyword=데이터&region=서울"
+curl -H "X-API-Key: <SERVER_API_KEY 값>" "http://localhost:8000/jobs/public/307032"
 ```
 
 테스트: `.venv/bin/python -m pytest -q tests` (tests/fixtures 의 실제 응답 원본 사용, 네트워크 불필요)
@@ -31,7 +35,7 @@ curl -H "X-API-Key: <SERVER_API_KEY 값>" "http://localhost:8000/training/search
 
 | 이름 | 로컬 `.env` | Vercel 환경변수 | GitHub Secrets | 설명 |
 |---|---|---|---|---|
-| `DATA_GO_KR_SERVICE_KEY` | ✅ | ✅ | ✅ | 공공데이터포털 인증키 (16진수 64자리). 시험일정·종목 목록·국시원 공통 |
+| `DATA_GO_KR_SERVICE_KEY` | ✅ | ✅ | ✅ | 공공데이터포털 인증키 (16진수 64자리). 시험일정·종목 목록·국시원·공공기관 채용공고 공통 |
 | `WORK24_TRAINING_AUTH_KEY` | ✅ | ✅ | ✅ | 고용24 훈련과정 목록·상세 API 키 |
 | `SERVER_API_KEY` | ✅ | ✅ | — | 이 서버 접근 키. 요청 헤더 `X-API-Key`. 없으면 모든 요청이 503 |
 | `PUBLIC_BASE_URL` | 터널 쓸 때 | ✅ | — | `/openapi.json`의 `servers` 주소. 예: `https://career-copilot-api.vercel.app` |
@@ -55,6 +59,7 @@ curl -H "X-API-Key: <SERVER_API_KEY 값>" "http://localhost:8000/training/search
 | 국가전문자격 | `InquiryTestDatesNationalProfessionalQualificationSVC/getList` | `seriesCd` | 계열 단위 일정. 1차/2차는 `description`에서 파싱 |
 | 국시원 | `api.odcloud.kr/api/15061941/v1/uddi:…` | 전체 조회 후 필터 | 2026-06-02 기준 데이터. 이후 공고 회차 없음 |
 | 자격명 → 코드 | `InquiryListNationalQualifcationSVC/getList` | — | 613개 종목. 실패 시 `config/qualifications.json` 사용 |
+| 공공기관 채용공고 | `1051000/recruitment/list` · `1051000/recruitment/detail` | `ongoingYn`·`sn` 등 | data.go.kr 15125273 (잡알리오). 목록은 `result` 객체 배열, 상세는 `files`·`steps` 포함 |
 
 - 캐시: 시험일정·종목 목록은 자정(Asia/Seoul)까지 메모리 캐시
 - 외부 호출: 타임아웃 10초, 실패 시 1회 재시도. 오류는 타임아웃/인증 오류/서버 오류로 구분해 `reason`에 표시
@@ -70,6 +75,16 @@ curl -H "X-API-Key: <SERVER_API_KEY 값>" "http://localhost:8000/training/search
 - 정렬: 대면 → 혼합 → 확인 불가 → 원격, 같은 방식 안에서는 개강일 순.
 - 인원: `capacity`=정원, `confirmed_count`=수강확정 인원, `seats_left_estimate`=정원-확정 (확정 전 신청자가 있으면 실제 남은 자리는 더 적음)
 - 담당자 이메일/전화는 응답에만 넣고 로그·fixture에는 남기지 않는다.
+
+공공기관 채용공고 (`/jobs/public`, `/jobs/public/{sn}`):
+- 재정경제부 공공기관 채용정보 조회서비스(잡알리오, data.go.kr 15125273) `GET /list`·`GET /detail`을 호출한다.
+- 목록은 기본으로 진행 중인 공고만(`ongoingYn=Y`). `keyword`(공고 제목·기관명·NCS 직무분야명 부분 일치, 공백·대소문자 무시)와 `region`(근무지역명 부분 일치)은 API가 아니라 서버가 응답 기준으로 거른다. `start_from`·`start_to`는 공고 시작일 범위다.
+- 목록은 100건씩 최대 10페이지(1000건)까지 확인하고 `limit`(기본 20, 최대 50)만큼 돌려준다. 조건(keyword·region)에 맞는 공고가 limit보다 더 있을 수 있는데 전체를 다 보지 못하면 `truncated=true`.
+- 상태(`접수 중`·`접수 예정`·`접수 마감`)와 `days_left`는 오늘(KST) 날짜와 공고 시작·종료일(`pbancBgngYmd`·`pbancEndYmd`)로 계산한다. API의 `decimalDay`는 쓰지 않는다.
+- 상세는 `aplyQlfcCn`(신청자격)·`disqlfcRsn`(결격사유)·`prefCondCn`/`prefCn`(우대조건·우대내용)·`scrnprcdrMthdExpln`(전형절차)을 원문 그대로, `files`(첨부파일 메타·다운로드 URL)와 `steps`(전형 단계·경쟁률)를 함께 돌려준다.
+- 응답의 성공 `resultCode`는 실제로 200(명세상 0도 성공). swagger는 배열 항목을 `item`·`file` 키로 한 겹 감싼다고 적지만 실제 응답은 감싸지 않아 둘 다 받는다.
+- 목록 1시간·상세 하루 메모리 캐시. `srcUrl`(기관 페이지)은 http(s) 주소만 남기고, 원문 링크는 `https://job.alio.go.kr/recruitview.do?idx={sn}`을 쓴다.
+- 실데이터 호출에는 공공데이터포털에서 이 서비스(15125273) 활용신청이 되어 있어야 한다(개발계정 자동승인).
 
 설정 파일:
 - `config/qualifications.json`: 종목 목록 캐시 (API 성공 시 자동 갱신)
