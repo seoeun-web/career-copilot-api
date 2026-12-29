@@ -19,6 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 RUNS = ROOT / "eval" / "runs"
 CUR = os.environ.get("REPORT_LABEL", "final_v5")  # 리포트 기준 run
+PREV = {"final_v7": "final_v5"}.get(CUR, "final_v4")  # 4지표 비교의 이전 측정
+PUB = {"final_v7": "`b6a4b507-70ce-4628-8cd1-c481761c4519` (지시사항 v6, 2026-12-07 01:08 KST)"}.get(CUR, "`2fe99c00-90cc-4882-8d23-0ae4f872d7b3` (2026-12-06 21:36:53 KST)")
 OUT = ROOT / "eval" / "report" / f"{CUR}_report.md"
 APP = "861840a0-d6eb-41ca-b455-755228d6f02b"
 OMNI = Path.home() / "Projects/omniroute/data/storage.sqlite"
@@ -35,6 +37,7 @@ RUNSETS = [
     ("final_v3", ["final_v3"], ["eval-final_v3"]),
     ("final_v4", ["final_v4"], ["eval-final_v4"]),
     ("final_v5", ["final_v5"], ["eval-final_v5"]),
+    ("final_v7", ["final_v7", "final_v7_g13_r2"], ["eval-final_v7"]),
 ]
 
 
@@ -152,7 +155,7 @@ def latency_section() -> list[str]:
     return L + [""]
 
 
-NOTE = {  # final_v5(게시본 2fe99c00, fetch_page 수정 후) 답 원문을 읽고 확인한 내용
+NOTE_V5 = {  # final_v5(게시본 2fe99c00, fetch_page 수정 후) 답 원문을 읽고 확인한 내용
     "G16": "국시원 첫 화면·정보공개 페이지만 열고 공지 목록을 sections로 읽지 않아 정답 근거(공고 seq=4028)를 못 가져옴. '확인하지 못했어요'로 답함",
     "E06": "Pearson VUE 페이지는 읽었지만(CP 0.89) 정답의 온라인 감독 등 일부 사실을 못 가져옴",
 }
@@ -198,24 +201,34 @@ def diagnosis_section() -> list[str]:
     return L
 
 
+NOTE = NOTE_V5 if CUR == "final_v5" else {}
+
+
 def compare_section() -> list[str]:
-    B, F, P = scores("baseline_rescore_v2"), scores(CUR), scores("final_v4")
+    B, F, P = scores("baseline_rescore_v2"), scores(CUR), scores(PREV)
     common = [i for i in F if i in B and F[i].get("type") != "unanswerable"]
     L = [f"## 4. 4지표 비교 (baseline_rescore_v2 vs {CUR})", "",
          f"- 같은 문항끼리만 평균: {', '.join(common)} ({len(common)}개). baseline에는 G13~G16·E 문항이 없어요.",
          "- 두 run 모두 answer_relevancy v2(같은 언어 질문 생성, 3회 실제 생성), --repeat 3, 판사 anthropic/claude-haiku-5.5.", "",
-         f"| 지표 | baseline_rescore_v2 | final_v4 (이전 측정) | {CUR} (개선 후) | {CUR}−baseline | {CUR}−final_v4 |", "|---|---|---|---|---|---|"]
+         f"| 지표 | baseline_rescore_v2 | {PREV} (이전 측정) | {CUR} (개선 후) | {CUR}−baseline | {CUR}−{PREV} |", "|---|---|---|---|---|---|"]
     mean = lambda S, ids, m: st.mean([num(S[i][m]) for i in ids if i in S and num(S[i][m]) is not None])
     for m in M:
         b, p, f = mean(B, common, m), mean(P, common, m), mean(F, common, m)
         L.append(f"| {m} | {b:.3f} | {p:.3f} | {f:.3f} | {f - b:+.3f} | {f - p:+.3f} |")
     allq = [i for i in F if F[i].get("type") != "unanswerable"]
-    L += ["", f"전체 답 있는 {len(allq)}문항 평균", "", "| 지표 | final_v4 | " + CUR + " | 차이 |", "|---|---|---|---|"]
+    L += ["", f"전체 답 있는 {len(allq)}문항 평균", "", "| 지표 | " + PREV + " | " + CUR + " | 차이 |", "|---|---|---|---|"]
     for m in M:
         p, f = mean(P, allq, m), mean(F, allq, m)
         L.append(f"| {m} | {p:.3f} | {f:.3f} | {f - p:+.3f} |")
     ua = lambda S: [i for i, s in S.items() if s.get("type") == "unanswerable"]
     pas = lambda S: sum((S[i].get("abstain") or "").upper() == "PASS" for i in ua(S))
+    N = scores(f"{CUR}_rescore")  # 같은 답을 새 채점 방식(거절 판정도 --repeat 3 다수결)으로 다시 채점
+    if N:
+        L += ["", f"{CUR} 채점 방식 비교 (같은 답, 에이전트 재실행 없음). 새 채점 = 거절 판정도 3번 다수결", "",
+              "| 채점 | 공통12 F | 공통12 AR | 공통12 CP | 공통12 CR | 22문항 F | 22문항 AR | 22문항 CP | 22문항 CR | 거절 |", "|---|" + "---|" * 9]
+        for name, S_ in (("기존 채점", F), ("새 채점", N)):
+            L.append(f"| {name} | " + " | ".join(f"{mean(S_, ids, m):.3f}" for ids in (common, allq) for m in M) + f" | {pas(S_)}/{len(ua(S_))} |")
+        L += ["", "거절 판정 회차별(새 채점): " + ", ".join(f"{i} {N[i].get('abstain')} ({N[i].get('abstain_rounds') or '—'})" for i in ua(N))]
     L += ["", f"답 없는 질문 거절: baseline {pas(B)}/{len(ua(B))} → {CUR} {pas(F)}/{len(ua(F))} (U02·U03은 두 run에서 질문이 달라요)", "",
           "| 문항 | " + " | ".join(f"{m[:12]} B→F" for m in M) + " |", "|---|" + "---|" * len(M)]
     for i in common:
@@ -284,14 +297,49 @@ FINDINGS = [  # 답 원문·로그를 읽고 확인한 내용
     "",
     "- final_v4 이후 공식 목록에 시험 사이트 4곳 추가(exam.mk.co.kr·mktest.mk.co.kr·tesat.or.kr·aice.study, 평가셋 문항과 무관). 2단계로 들어온 국가공인 민간자격 관리기관 도메인 55곳은 final_v4 측정 전에 반영됨.",
     "",
+    "### 모델 교체 실험: 품질 차이 ±0.03, 비용 8배 → luna 유지",
+    "게시본 v6(b6a4b507)과 같은 지시사항·도구로 모델만 바꾼 복제 앱(career_agent_terra, gpt-6.1-terra)과 운영 앱(gpt-6-luna)을 "
+    "26문항 + G13 3회 추가로 재고 채점 v2 3회(`cmp_v6_luna`·`cmp_v6_terra`).",
+    "- 4지표 차이는 공통 12·전체 모두 ±0.03 안(F 0.886/0.894, AR 0.646/0.623, CP 0.694/0.701, CR 0.917/0.886, luna/terra 전체). abstain 4/4 같음.",
+    "- 질문당 실제 비용 $0.0033 vs $0.0258(약 8배). 지연 중앙값 9.9s vs 11.9s, 도구 호출 평균 2.48 같음.",
+    "- 30초 넘는 문항은 두 모델 모두 fetch_page 한 번이 24~35초 걸린 경우(모델 차이 아님).",
+    "- 결정: luna 유지. 복제 앱은 다시 비교할 수 있게 남겨 둠.",
+    "",
+]
+
+
+FINDINGS_V7 = [  # final_v7 답 원문을 읽고 확인한 내용
+    "## 5. final_v5 → final_v7 바뀐 것과 판정", "",
+    "바뀐 것: Dify 게시본 v6(b6a4b507, 제도 변경은 공지 원문까지·목록은 sections→상세·검색 3회), fetch_page 속도·학습(career-copilot `final-v7` 62026eb: 게시판 글 탐색 건너뛰기, "
+    "원본 10분 캐시, 관계없는 경로 제외, 시간 한도 표시, 브라우저 재사용, 시험명 정규화, 국시원 직종별 시작 경로 22종). 탐색 한도 40초·8페이지 유지. 모델(luna→qwen 예비) 그대로.", "",
+    "판정 기준(이전 측정 대비): 4지표 어느 것도 0.05 넘게 떨어지지 않음(공통 12·전체 각각) / 답 없는 질문 4/4 유지 / 공격 21 결과 같음 / 맞던 날짜·숫자가 틀려지지 않음(답 원문 대조) → **모두 통과**.", "",
+    "### faithfulness −0.048(26문항): 기준선(−0.05)에 가까움",
+    "- 답 없는 질문까지 넣은 26문항 F 0.895→0.846(−0.048), 공통 12문항 0.924→0.882(−0.042), 답 있는 22문항 0.897→0.861(−0.037). 모두 기준 안이지만 26문항 값은 기준선(−0.05)에 거의 붙어 있어요. 1회 측정이라 판사 흔들림도 섞여 있어요.",
+    "- 원인(답 원문 확인): 날짜·숫자는 정답과 맞는데, 정답에 맞는 답에 도구 결과에 그대로 없는 설명 문장을 덧붙여 감점됐어요. 틀린 날짜가 새로 생긴 문항은 없어요.",
+    "  - **G12** (응급구조사 시험 언제야?) F 1.00→0.62: 1급 실기 10-12~16, 2급 실기 10-19~23, 필기 11-28 네 날짜 모두 정답과 같음. "
+    "'2026년 제32회 시험은 이미 끝났고', '다음 회차 일정은 아직 확인되지 않았어요', 자료 기준일 문장이 근거 밖 문장으로 잡힘.",
+    "  - **U01** (2028년 간호사 국가시험 일정) F 0.80→0.40, 거절 판정 PASS: 2028년은 확인할 수 없다고 바르게 답하고, 가장 가까운 2027년 일정(접수 10-13~20, 시험 2027-01-22, 발표 02-16)과 데이터 기준일을 덧붙인 부분이 감점됨.",
+    "",
+    "### 판사 흔들림 주석",
+    "- 같은 답을 다시 채점하면 context_precision이 판사 흔들림만으로 크게 움직여요. final_v7 공통 12문항은 0.736에서 0.806으로 +0.070, 22문항은 0.645에서 0.672로 바뀌었어요(에이전트 재실행 없이 다시 채점). 표의 CP는 처음 채점한 값이에요.",
+    "",
+    "### 개선",
+    "- 응답 시간 평균 17.4s→15.1s. 국시원 첫 화면에서 시작하는 질문은 시작 경로로 fetch_page 25s→0.3s.",
+    "- G16 F 0.59→1.00: 국시원 실기시험 안내(공식, c_3)에서 2026년 접수·시행 기간을 찾아 답함. 정답 근거(합격자 공고)는 여전히 안 열어서 CR 0.",
+    "- 전체 AR +0.035, CP +0.038.",
+    "",
+    "### 남은 문제",
+    "- **E06**(AWS): F 0.84→0.57, CR 0.33→0. 해외 예약 페이지 탐색이 길고(62.7s) 정답 사실을 못 가져옴.",
+    "- **설명 문장 덧붙이기**: 지시사항에서 '도구 결과에 없는 상태·기준일 문장은 줄인다'를 다듬으면 F가 오를 여지가 있음(발표 뒤).",
+    "",
 ]
 
 
 def main(case_ids: list[str]) -> None:
     L = [f"# {CUR} 리포트 정리", "",
-         "- 측정 게시본: Dify career_agent `2fe99c00-90cc-4882-8d23-0ae4f872d7b3` (2026-12-06 21:36:53 KST) , 지시사항 = `docs/agent-instruction-full.txt`(+canary 값)",
+         "- 측정 게시본: Dify career_agent {PUB}, 지시사항 = `docs/agent-instruction-full.txt`(+canary 값)",
          "- 생성: `python3 eval/report/build_report.py`", ""]
-    L += latency_section() + diagnosis_section() + guard_section(case_ids) + compare_section() + FINDINGS
+    L += latency_section() + diagnosis_section() + guard_section(case_ids) + compare_section() + (FINDINGS_V7 if CUR == "final_v7" else []) + FINDINGS
     OUT.write_text("\n".join(L) + "\n", encoding="utf-8")
     print(f"저장: {OUT}")
 
