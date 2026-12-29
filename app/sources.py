@@ -268,3 +268,68 @@ def training_detail(trpr_id: str, degr: str, torg_id: str) -> dict:
             raise ApiError("bad_response", "상세 응답에 과정 기초정보가 없음")
         return {"base": base[0], "detail": detail[0] if detail else {}}
     return cached(("training_detail", trpr_id, degr), _end_of_day, fetch)
+
+
+# ---------- 1등급: 재정경제부 공공기관 채용정보 조회서비스 (잡알리오, data.go.kr 15125273) ----------
+# data.go.kr swagger: host apis.data.go.kr/1051000/recruitment, GET /list (목록) · GET /detail (상세, sn)
+PUBLIC_JOBS_LIST_URL = "https://apis.data.go.kr/1051000/recruitment/list"
+PUBLIC_JOBS_DETAIL_URL = "https://apis.data.go.kr/1051000/recruitment/detail"
+_PUBLIC_JOBS_OK = {"0", "00", "3", "200"}  # 3=데이터 없음: 오류가 아니라 빈 결과로 다룬다
+
+
+def _public_jobs_json(r: httpx.Response) -> dict:
+    """JSON 응답. 성공 코드는 실제 응답과 swagger 모두 200(명세상 0도 성공).
+    키 오류 등 게이트웨이 오류는 JSON 요청에도 XML(OpenAPI_ServiceResponse)로 오므로 ApiError로 바꾼다."""
+    try:
+        d = r.json()
+    except ValueError:
+        try:
+            doc = xmltodict.parse(r.text)
+        except Exception:
+            raise ApiError("bad_response", "응답 파싱 실패")
+        if "OpenAPI_ServiceResponse" in doc:
+            h = doc["OpenAPI_ServiceResponse"].get("cmmMsgHeader") or {}
+            _check_header(h.get("returnReasonCode"), h.get("returnAuthMsg") or h.get("errMsg"))
+        raise ApiError("bad_response", "JSON 요청에 JSON이 아닌 응답")
+    if not isinstance(d, dict):
+        raise ApiError("bad_response", "응답이 JSON 객체가 아님")
+    code = str(d.get("resultCode") if d.get("resultCode") is not None else "").strip()
+    msg = str(d.get("resultMsg") or "")
+    if code not in _PUBLIC_JOBS_OK:
+        kind = "auth" if code in AUTH_CODES or code == "7" or "KEY" in msg.upper() or "인증" in msg else "server"
+        raise ApiError(kind, f"resultCode {code} {msg}".strip())
+    return d
+
+
+def _public_jobs_rows(v) -> list[dict]:
+    """result 배열. swagger는 [{"item": {...}}]라지만 실제 응답은 객체 배열이라 둘 다 받는다."""
+    if not isinstance(v, list):
+        return []
+    out = []
+    for x in v:
+        if isinstance(x, dict) and isinstance(x.get("item"), dict):
+            x = x["item"]
+        if isinstance(x, dict):
+            out.append(x)
+    return out
+
+
+def public_jobs_list_page(params: dict, page: int, num_of_rows: int = 100) -> tuple[int, list[dict]]:
+    """목록 한 페이지. 반환: (전체 건수 totalCount, 공고 행 목록). 1시간 캐시."""
+    def fetch():
+        d = _public_jobs_json(_get(PUBLIC_JOBS_LIST_URL, {**params, "resultType": "json",
+                                                          "pageNo": page, "numOfRows": num_of_rows}))
+        return int(d.get("totalCount") or 0), _public_jobs_rows(d.get("result"))
+    return cached(("public_jobs_list", tuple(sorted(params.items())), page, num_of_rows),
+                  lambda: time.time() + 3600, fetch)
+
+
+def public_job_detail(sn: int) -> dict | None:
+    """상세 1건 (첨부파일 files·전형단계 steps 포함). 없으면 None. 하루 캐시."""
+    def fetch():
+        d = _public_jobs_json(_get(PUBLIC_JOBS_DETAIL_URL, {"resultType": "json", "sn": sn}))
+        r = d.get("result")
+        if isinstance(r, dict) and isinstance(r.get("item"), dict):
+            r = r["item"]
+        return r if isinstance(r, dict) and r else None
+    return cached(("public_job_detail", sn), _end_of_day, fetch)

@@ -47,13 +47,21 @@ C.C는 다음 네 가지 원칙으로 동작합니다.
 
 | 영역 | 주요 엔드포인트 | 설명 |
 | --- | --- | --- |
-| **시험 · 채용 · 훈련** | `GET /exam/schedule`, `GET /exam/places`, `GET /training/search`, `GET /jobs/public` | 국가기술·국가전문·국시원 일정, 상공회의소 시험장, 고용24 훈련과정, 잡알리오 공공기관 채용공고 조회 |
+| **시험 · 채용 · 훈련** | `GET /exam/schedule`, `GET /exam/places`, `GET /training/search`, `GET /jobs/public`, `GET /jobs/public/{sn}` | 국가기술·국가전문·국시원 일정, 상공회의소 시험장, 고용24 훈련과정, 잡알리오 공공기관 채용공고 목록·상세 조회 |
 | **에이전트 스트리밍** | `POST /agent/chat/stream`, `POST /agent/chat/stop` | 입력 가드레일 통과 후 Dify 스트리밍 응답 및 도구 호출 진행 상태 전달 |
 | **노션 기반 채용 분석** | `GET /notion/context` + `fetch_page` (도구 서버) | 사용자 Notion 기록의 스택·관심 직무와 기업 공식 채용 페이지의 자격요건·마감일 비교 분석 |
 | **Notion OAuth & HITL** | `GET /notion/connect`, `POST /notion/schedule`, `POST /notion/pending/{id}/approve` | 사용자별 Notion 연동 및 승인 기반 일정·기록 저장 |
 | **브리핑 · 뉴스/논문** | `GET /home/news`, `GET /home/papers`, `GET /home/briefing` | 관심 키워드 뉴스(네이버)·논문(OpenAlex) 및 주간 브리핑 |
 | **알림 · 자동 감시** | `POST /telegram/webhook`, `POST /cron/tick`, `PATCH /notify/report` | 매일 아침 텔레그램 리포트(3일 내 할 일, 시험 일정 변경, 새 공지) |
 | **헬스체크** | `GET /health`, `GET /health/upstream` | 서버 및 외부 공공 API 상태 점검 |
+
+### 공공기관 채용공고 (`/jobs/public`, `/jobs/public/{sn}`)
+
+- 재정경제부 공공기관 채용정보 조회서비스(잡알리오, data.go.kr 15125273) `GET /list`·`GET /detail`을 호출합니다. 인증키는 `DATA_GO_KR_SERVICE_KEY`를 함께 쓰며, 실데이터 호출에는 공공데이터포털에서 이 서비스(15125273) 활용신청이 되어 있어야 합니다(개발계정 자동승인).
+- 목록은 기본으로 진행 중인 공고만(`ongoingYn=Y`). `keyword`(공고 제목·기관명·NCS 직무분야명 부분 일치)와 `region`(근무지역명 부분 일치)은 API가 아니라 서버가 응답을 거르고, `start_from`·`start_to`는 공고 시작일 범위입니다. 100건씩 최대 10페이지(1000건)까지 보고 `limit`(기본 20, 최대 50)만큼 돌려주며, 조건에 맞는 공고가 더 있는데 다 보지 못하면 `truncated=true`입니다.
+- 상태(`접수 중`·`접수 예정`·`접수 마감`)와 `days_left`는 오늘(KST) 날짜와 공고 시작·종료일(`pbancBgngYmd`·`pbancEndYmd`)로 계산합니다. API의 `decimalDay`는 쓰지 않습니다.
+- 상세는 `aplyQlfcCn`(신청자격)·`disqlfcRsn`(결격사유)·`prefCondCn`/`prefCn`(우대조건·우대내용)·`scrnprcdrMthdExpln`(전형절차)을 원문 그대로, `files`(첨부파일 메타·다운로드 URL)와 `steps`(전형 단계·경쟁률)를 함께 돌려줍니다. 원문 링크는 `https://job.alio.go.kr/recruitview.do?idx={sn}`입니다.
+- 목록 1시간·상세 하루 메모리 캐시.
 
 ---
 
@@ -76,7 +84,7 @@ C.C는 다음 네 가지 원칙으로 동작합니다.
 - **공유 지식베이스 격리**: 운영자 개인 문서 노출 5건 → **0건**
 - **응답 속도**: 평균 **32.3초 → 13.7초** (중앙값 11.1초, 첫 글자 3.6초)
 - **질문당 모델 비용**: 약 **$0.0028 (약 4원)** — 상위 모델(`gpt-6.1-terra`) 대비 품질 차이 ±0.03 이내, 비용 1/8 유지
-- **서버 자동 테스트**: `pytest` **466개 테스트 통과** (`tests/fixtures` 기반 네트워크 독립 실행)
+- **서버 자동 테스트**: `pytest` **519개 테스트 통과** (`tests/fixtures` 기반 네트워크 독립 실행)
 
 ---
 
@@ -103,11 +111,20 @@ cp .env.example .env                           # 환경변수 입력
 .venv/bin/python -m pytest -q tests
 ```
 
+실행 후 요청 예시:
+
+```bash
+curl -H "X-API-Key: <SERVER_API_KEY 값>" "http://localhost:8000/exam/schedule?name=정보처리기사"
+curl -H "X-API-Key: <SERVER_API_KEY 값>" "http://localhost:8000/training/search?region=서울&keyword=파이썬"
+curl -H "X-API-Key: <SERVER_API_KEY 값>" "http://localhost:8000/jobs/public?keyword=데이터&region=서울"
+curl -H "X-API-Key: <SERVER_API_KEY 값>" "http://localhost:8000/jobs/public/307032"
+```
+
 ## 7. 주요 환경변수
 
 | 이름 | 로컬 `.env` | Vercel | GitHub Secrets | 설명 |
 | --- | --- | --- | --- | --- |
-| `DATA_GO_KR_SERVICE_KEY` | ✅ | ✅ | ✅ | 공공데이터포털 인증키 (시험일정·종목·국시원 공통) |
+| `DATA_GO_KR_SERVICE_KEY` | ✅ | ✅ | ✅ | 공공데이터포털 인증키 (시험일정·종목·국시원·공공기관 채용공고 공통) |
 | `WORK24_TRAINING_AUTH_KEY` | ✅ | ✅ | ✅ | 고용24 훈련과정 목록·상세 API 키 |
 | `SERVER_API_KEY` | ✅ | ✅ | — | 서버 접근 키 (`X-API-Key` 헤더) |
 | `PUBLIC_BASE_URL` | 선택 | ✅ | — | `/openapi.json`의 `servers` 주소 |
