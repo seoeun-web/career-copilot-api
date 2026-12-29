@@ -12,6 +12,12 @@
         const level = depth <= 3 ? 3 : 4;
         return `<h${level}>${this.parser.parseInline(tokens)}</h${level}>\n`;
       },
+      // 취소선(~)은 쓰지 않는다: 날짜 범위 '2027-01-18~2027-01-21 · 2027-02-12~2027-03-02'의 물결 두 개가
+      // 취소선으로 묶이고, del 태그는 허용 목록에 없어 물결만 사라졌다. 물결을 글자 그대로 되돌린다.
+      del({ tokens, raw }) {
+        const mark = raw.startsWith("~~") ? "~~" : "~";
+        return `${mark}${this.parser.parseInline(tokens)}${mark}`;
+      },
     },
   });
 
